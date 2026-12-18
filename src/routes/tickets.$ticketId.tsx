@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { ArrowLeftIcon } from "lucide-react"
 import { useTicket } from "@/lib/queries"
-import { Skeleton } from "@/components/ui/skeleton"
+import { TicketDetailSkeleton } from "@/components/skeletons"
 import { Page } from "@/components/page"
 import { TicketDetailContent } from "@/components/ticket/ticket-detail"
 import { Button } from "@/components/ui/button"
@@ -19,11 +19,7 @@ function TicketDetailPage() {
   if (isPending) {
     return (
       <Page crumbs={[{ label: "Inbox", to: "/inbox" }, { label: "Loading" }]}>
-        <div className="space-y-4">
-          <Skeleton className="h-10 w-2/3" />
-          <Skeleton className="h-40 w-full" />
-          <Skeleton className="h-24 w-full" />
-        </div>
+        <TicketDetailSkeleton />
       </Page>
     )
   }

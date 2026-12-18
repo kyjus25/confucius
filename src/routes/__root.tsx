@@ -4,7 +4,7 @@ import { ThemeProvider } from "next-themes"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { Toaster } from "@/components/ui/sonner"
-import { Skeleton } from "@/components/ui/skeleton"
+import { DashboardSkeleton, InboxSkeleton, SidebarSkeleton, TicketDetailSkeleton } from "@/components/skeletons"
 import { AppSidebar } from "@/components/app-sidebar"
 import { CommandMenu, ShortcutsDialog } from "@/components/command-menu"
 import { useTickets, useMe, useMockChangeSync } from "@/lib/queries"
@@ -13,19 +13,25 @@ export const Route = createRootRoute({
   component: Root,
 })
 
-function ShellSkeleton() {
+function ShellSkeleton({ path }: { path: string }) {
   return (
     <div className="flex min-h-svh">
-      <div className="hidden w-64 shrink-0 space-y-3 border-r p-4 md:block">
-        <Skeleton className="h-8 w-32" />
-        <Skeleton className="h-8 w-full" />
-        <Skeleton className="h-8 w-full" />
-        <Skeleton className="h-8 w-3/4" />
-      </div>
-      <div className="flex-1 space-y-4 p-6 sm:p-8">
-        <Skeleton className="h-10 w-64" />
-        <Skeleton className="h-40 w-full" />
-        <Skeleton className="h-24 w-full" />
+      <SidebarSkeleton />
+      <div className="min-w-0 flex-1">
+        {/* Page header bar */}
+        <div className="flex h-14 items-center gap-2 border-b px-3 sm:px-4" aria-hidden>
+          <div className="h-4 w-20 animate-pulse rounded-md bg-muted-foreground/15" />
+          <div className="ml-auto h-8 w-40 animate-pulse rounded-md bg-muted-foreground/15" />
+        </div>
+        <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+          {path.startsWith("/inbox") ? (
+            <InboxSkeleton />
+          ) : path.startsWith("/tickets/") ? (
+            <TicketDetailSkeleton />
+          ) : (
+            <DashboardSkeleton />
+          )}
+        </main>
       </div>
     </div>
   )
@@ -52,9 +58,9 @@ function Root() {
         {onLogin ? (
           <Outlet />
         ) : me.isPending || (me.isSuccess && tickets.isPending) ? (
-          <ShellSkeleton />
+          <ShellSkeleton path={path} />
         ) : unauthed ? (
-          <ShellSkeleton />
+          <ShellSkeleton path={path} />
         ) : (
           <SidebarProvider>
             <AppSidebar />
@@ -69,7 +75,7 @@ function Root() {
             <ShortcutsDialog />
           </>
         )}
-        <Toaster position="bottom-right" />
+        <Toaster position="top-right" />
       </TooltipProvider>
     </ThemeProvider>
   )
