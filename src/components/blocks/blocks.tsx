@@ -458,7 +458,7 @@ function ComparisonBlock({ columns, rows, context }: Extract<Block, { type: "com
           </TableBody>
         </Table>
       </div>
-      <ConfirmPickDialog agent={context?.sourceAgent ?? "dex"} pending={pending} onCancel={() => setPending(null)} onConfirm={confirmPick} />
+      <ConfirmPickDialog agent={context?.sourceAgent ?? "sage"} pending={pending} onCancel={() => setPending(null)} onConfirm={confirmPick} />
     </div>
   )
 }

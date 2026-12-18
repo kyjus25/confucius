@@ -27,7 +27,7 @@ const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
     purpose: "Markdown-lite text.",
     block: {
       type: "text",
-      body: "The rerun finished with **45 of 46** passing. The only failure is `auth/refresh-token` on the second rotation. See [no-carrier #412](#) for Cosmo's read.",
+      body: "The rerun finished with **45 of 46** passing. The only failure is `auth/refresh-token` on the second rotation. See [relay #412](#) for Orin's read.",
     },
   },
   {
@@ -36,7 +36,7 @@ const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
     block: {
       type: "stat_row",
       stats: [
-        { label: "Cherry tests", value: "45/46", delta: "same as Tue", tone: "warn" },
+        { label: "CI tests", value: "45/46", delta: "same as Tue", tone: "warn" },
         { label: "Coverage", value: "81.4%", delta: "+0.6%", tone: "ok", sparkline: [78, 79, 79.5, 80.2, 80.8, 81.4] },
         { label: "Flake rate", value: "6.1%", delta: "+1.2%", tone: "bad", sparkline: [2.0, 2.4, 3.1, 4.5, 4.9, 6.1] },
       ],
@@ -54,9 +54,9 @@ const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
         { key: "hours", label: "Hours", align: "right" },
       ],
       rows: [
-        { ticket: "PB-1880", what: "Rebuilt invoice PDF renderer", hours: { value: 6, tone: "ok" } },
-        { ticket: "PB-1896", what: "Webhook backoff for Stripe 429s", hours: { value: "-", tone: "bad" } },
-        { ticket: "PB-1902", what: "Admin customer search index", hours: { value: 8.5, tone: "warn" } },
+        { ticket: "NW-1880", what: "Rebuilt invoice PDF renderer", hours: { value: 6, tone: "ok" } },
+        { ticket: "NW-1896", what: "Webhook backoff for Stripe 429s", hours: { value: "-", tone: "bad" } },
+        { ticket: "NW-1902", what: "Admin customer search index", hours: { value: 8.5, tone: "warn" } },
       ],
     },
   },
@@ -66,8 +66,8 @@ const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
     block: {
       type: "timeline",
       events: [
-        { at: ago(12), title: "Cherry rerun finished: still 1 failing", detail: "Run #2219", tone: "warn" },
-        { at: hoursAgo(4), title: "Cosmo reviewed on no-carrier #412", detail: "Called it a real regression" },
+        { at: ago(12), title: "CI rerun finished: still 1 failing", detail: "Run #2219", tone: "warn" },
+        { at: hoursAgo(4), title: "Orin reviewed on relay #412", detail: "Called it a real regression" },
         { at: hoursAgo(9), title: "PR #75 opened", detail: "3 files, +146 −40", tone: "ok" },
       ],
     },
@@ -94,7 +94,7 @@ const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
       files: [
         { path: "src/auth/refresh.ts", added: 84, removed: 31 },
         { path: "src/auth/session-store.ts", added: 22, removed: 9 },
-        { path: "test/cherry/auth.refresh.spec.ts", added: 40, removed: 0 },
+        { path: "test/ci/auth.refresh.spec.ts", added: 40, removed: 0 },
       ],
     },
   },
@@ -104,8 +104,8 @@ const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
     block: {
       type: "quote",
       body: "The refresh test is failing on the second rotation, which is exactly the code path this PR rewrites. I would not call this flaky.",
-      author: "Cosmo on the no-carrier board",
-      source: { label: "no-carrier #412", href: "#", kind: "board" },
+      author: "Orin on the relay board",
+      source: { label: "relay #412", href: "#", kind: "board" },
     },
   },
   {
@@ -125,7 +125,7 @@ const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
     block: {
       type: "key_value",
       items: [
-        { key: "Server", value: "AX41-NVMe · fsn1-dc14" },
+        { key: "Server", value: "Dedicated server · eu-central" },
         { key: "Avg load (30d)", value: "11% CPU · 3.1 / 64 GB RAM" },
         { key: "Lapses", value: "Tonight, 11:59 PM CST" },
       ],
@@ -149,8 +149,8 @@ const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
       title: "Related sources",
       links: [
         { label: "PR #75 · token refresh rewrite", href: "#", kind: "pr" },
-        { label: "no-carrier #412", href: "#", kind: "board" },
-        { label: "PB-1896 · Webhook retries", href: "#", kind: "ticket" },
+        { label: "relay #412", href: "#", kind: "board" },
+        { label: "NW-1896 · Webhook retries", href: "#", kind: "ticket" },
       ],
     },
   },
@@ -160,7 +160,7 @@ const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
     block: {
       type: "callout",
       tone: "money",
-      title: "$240.00 / year, charged to Amex ••1009",
+      title: "$240.00 / year, charged to card ••1009",
       body: "Charged on approval.",
     },
   },
@@ -197,7 +197,7 @@ const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
       ],
       rows: [
         { criterion: "Effort", cells: { a: "Small: reorder existing tickets", b: "**Medium**: new drawer for yesterday", c: "Small: collapse to one list" } },
-        { criterion: "Ships to", cells: { a: "Behind `heed.layout=a`", b: ["Flag `heed.layout=b`", "You only, first week"], c: "-" } },
+        { criterion: "Ships to", cells: { a: "Behind `daybreak.layout=a`", b: ["Flag `daybreak.layout=b`", "You only, first week"], c: "-" } },
       ],
     },
   },
@@ -249,9 +249,9 @@ const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
     block: {
       type: "agenda",
       items: [
-        { at: fromNow(4 * 24 * 60), title: "Christmas Eve dinner at the Whites'", location: "The Whites'", status: "tentative" },
-        { at: fromNow(6 * 60), end: fromNow(7.5 * 60), title: "Ella's winter concert", location: "Lincoln Elementary gym", who: "dex", status: "confirmed" },
-        { at: fromNow(26 * 60), title: "Dentist follow-up, Dr. Ortiz", location: "5280 Bee Cave Rd", who: "dex", status: "conflict", href: "#" },
+        { at: fromNow(4 * 24 * 60), title: "Christmas Eve dinner at the Rivers'", location: "The Rivers'", status: "tentative" },
+        { at: fromNow(6 * 60), end: fromNow(7.5 * 60), title: "Nina's winter concert", location: "Riverside Elementary gym", who: "sage", status: "confirmed" },
+        { at: fromNow(26 * 60), title: "Dentist follow-up, Dr. Ortiz", location: "5280 Bee Cave Rd", who: "sage", status: "conflict", href: "#" },
       ],
     },
   },
@@ -263,8 +263,8 @@ const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
 ]
 
 const DEMO_ATTACHMENTS: Attachment[] = [
-  { id: "demo-csv", name: "pavlov-week-50.csv", size: "3 KB", mime: "text/csv", from: "pm-check" },
-  { id: "demo-pdf", name: "hetzner-invoice-R0049-221.pdf", size: "84 KB", mime: "application/pdf", from: "dex" },
+  { id: "demo-csv", name: "northwind-week-50.csv", size: "3 KB", mime: "text/csv", from: "pm-check" },
+  { id: "demo-pdf", name: "hosting-invoice-R0049-221.pdf", size: "84 KB", mime: "application/pdf", from: "sage" },
 ]
 
 const DEMO_OPTIONS: Option[] = [
@@ -277,7 +277,7 @@ const DEMO_OPTIONS: Option[] = [
  * picks show as toasts instead of deciding a real ticket. */
 function demoContext(): BlockContext {
   return {
-    sourceAgent: "dex",
+    sourceAgent: "sage",
     attachments: DEMO_ATTACHMENTS,
     options: DEMO_OPTIONS,
     onPickOption: (optionId, value) => {
@@ -292,7 +292,7 @@ const SAMPLE_OPTION_TICKET: Ticket = {
   schema_version: SCHEMA_VERSION,
   created_at: hoursAgo(2),
   updated_at: hoursAgo(2),
-  source_agent: "dex",
+  source_agent: "sage",
   kind: "decision",
   title: "Demo ticket for testing option patterns",
   summary: "Demo options.",
@@ -333,7 +333,7 @@ const SAMPLE_STEPPER_TICKET: Ticket = {
   questions: [
     {
       id: "q1",
-      prompt: "What should I tell Shawn to do with PR #75?",
+      prompt: "What should I tell Priya to do with PR #75?",
       options: [
         { id: "hold", label: "Keep hold", recommended: true },
         { id: "close", label: "Close PR", destructive: true, allow_note: true },
@@ -409,8 +409,8 @@ function ComponentsPage() {
   const resolutionKinds: { kind: Resolution["kind"]; who: string; note: string }[] = [
     { kind: "Done", who: "Agent", note: "Agent closed it." },
     { kind: "Resolved", who: "Agent", note: "Closed without you." },
-    { kind: "Dismissed", who: "Justin", note: "You dismissed it." },
-    { kind: "Acknowledged", who: "Justin", note: "FYI opened." },
+    { kind: "Dismissed", who: "Alex", note: "You dismissed it." },
+    { kind: "Acknowledged", who: "Alex", note: "FYI opened." },
     { kind: "Withdrawn", who: "Agent", note: "Agent withdrew it." },
   ]
 

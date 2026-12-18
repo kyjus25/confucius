@@ -227,11 +227,11 @@ export function AppSidebar() {
               <DropdownMenuTrigger asChild>
                 <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent">
                   <Avatar className="size-8 rounded-lg">
-                    <AvatarFallback className="rounded-lg bg-foreground text-xs font-semibold text-background">JW</AvatarFallback>
+                    <AvatarFallback className="rounded-lg bg-foreground text-xs font-semibold text-background">{(me?.name ?? "Alex Rivers").split(" ").map((w) => w[0]).slice(0, 2).join("")}</AvatarFallback>
                   </Avatar>
                   <div className="grid flex-1 text-left text-sm leading-tight">
-                    <span className="truncate font-medium">{me?.name ?? "Justin White"}</span>
-                    <span className="truncate text-xs text-muted-foreground">confucius.justinwhite.dev</span>
+                    <span className="truncate font-medium">{me?.name ?? "Alex Rivers"}</span>
+                    <span className="truncate text-xs text-muted-foreground">confucius.example.com</span>
                   </div>
                   <ChevronsUpDownIcon className="ml-auto size-4" />
                 </SidebarMenuButton>

@@ -1,7 +1,7 @@
 // Mocked API layer. Every function mirrors a PRD section 8 endpoint and
 // returns the same shapes the real backend will, so swapping the mock DB
 // for fetch() calls is mechanical: replace each body with a request to the
-// noted route. Auth follows the no-carrier model: paste an API key once on
+// noted route. Auth follows the key model: paste an API key once on
 // the login page; POST /api/session stores it in an httpOnly cookie (see
 // src/lib/session.ts), so SSR can gate on it and page JS never sees it.
 // Agent calls keep bearer keys.
@@ -178,7 +178,7 @@ export const api = {
     const next = update(id, (c) =>
       log(
         { ...c, status: "responded", updated_at: at, change_note: `Round ${round} answered`, decision: submission, responses: [...c.responses, submission] },
-        { who: "justin", kind: "responded", note: `Round ${round}: ${answerSummary(answers)}` },
+        { who: "owner", kind: "responded", note: `Round ${round}: ${answerSummary(answers)}` },
       ),
     )
     runDelivery(id)
@@ -252,7 +252,7 @@ export const api = {
           decision: { id: `dec-${uid()}`, at, note: reason, delivery: "recorded", attempts: 1 },
           resolution: { kind: "Dismissed", at, detail: `“${reason}”` },
         },
-        { who: "justin", kind: "dismissed", note: reason },
+        { who: "owner", kind: "dismissed", note: reason },
       ),
     )
     runDelivery(id)
@@ -264,7 +264,7 @@ export const api = {
     await latency()
     await requireAuth()
     find(id)
-    return clone(update(id, (c) => log({ ...c, status: "snoozed", snoozed_until: until }, { who: "justin", kind: "snoozed", note: `Snoozed ${label}` })))
+    return clone(update(id, (c) => log({ ...c, status: "snoozed", snoozed_until: until }, { who: "owner", kind: "snoozed", note: `Snoozed ${label}` })))
   },
 
   /** POST /api/tickets/:id/unsnooze */
@@ -272,7 +272,7 @@ export const api = {
     await latency()
     await requireAuth()
     find(id)
-    return clone(update(id, (c) => log({ ...c, status: "open", snoozed_until: undefined }, { who: "justin", kind: "snoozed", note: "Unsnoozed" })))
+    return clone(update(id, (c) => log({ ...c, status: "open", snoozed_until: undefined }, { who: "owner", kind: "snoozed", note: "Unsnoozed" })))
   },
 
   /** POST /api/tickets/:id/acknowledge (FYI opened) */
@@ -284,7 +284,7 @@ export const api = {
     const at = nowIso()
     return clone(
       update(id, (c) =>
-        log({ ...c, status: "acknowledged", resolution: { kind: "Acknowledged", at, detail: "Opened." } }, { who: "justin", kind: "acknowledged", note: "FYI opened" }),
+        log({ ...c, status: "acknowledged", resolution: { kind: "Acknowledged", at, detail: "Opened." } }, { who: "owner", kind: "acknowledged", note: "FYI opened" }),
       ),
     )
   },
@@ -294,7 +294,7 @@ export const api = {
     await requireAuth()
     const c = find(id)
     const isDash = c.kind === "dashboard"
-    update(id, (c) => log(c, { who: "justin", kind: "status_check", note: isDash ? "Asked agent to recalculate" : "Asked agent to check status" }))
+    update(id, (c) => log(c, { who: "owner", kind: "status_check", note: isDash ? "Asked agent to recalculate" : "Asked agent to check status" }))
     emit()
     await latency(2200)
     const at = nowIso()
@@ -309,7 +309,7 @@ export const api = {
     await latency(80)
     await requireAuth()
     const c = find(id)
-    const msg: ChatMessage = { id: uid(), at: nowIso(), from: "justin", body, attachments }
+    const msg: ChatMessage = { id: uid(), at: nowIso(), from: "owner", body, attachments }
     const typing: ChatMessage = { id: `typing-${uid()}`, at: nowIso(), from: c.source_agent, body: "", pending: true }
     const next = update(id, (c) => ({ ...c, chat: [...c.chat, msg] }))
     setTimeout(() => {

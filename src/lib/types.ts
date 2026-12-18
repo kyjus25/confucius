@@ -4,17 +4,17 @@
 
 export const SCHEMA_VERSION = 1
 
-export type AgentId = "dex" | "nanobot" | "ember" | "pm-check" | "pr-watcher" | "e2e-watcher" | "cosmo"
+export type AgentId = "sage" | "atlas" | "wren" | "pm-check" | "pr-watcher" | "e2e-watcher" | "orin"
 
 export type TicketKind = "decision" | "attention" | "fyi" | "dashboard"
 export type Urgency = "now" | "today" | "whenever"
 export type TicketStatus =
   | "open"
-  | "responded" // Justin answered; agent may ask more, agent marks Done
+  | "responded" // Owner answered; agent may ask more, agent marks Done
   | "done" // Agent marked Done: it has everything it needs
   | "dismissed"
   | "snoozed"
-  | "resolved" // Muse closed it without Justin
+  | "resolved" // Agent closed it without the owner
   | "withdrawn"
   | "acknowledged" // FYI opened
 
@@ -68,7 +68,7 @@ export interface Question {
   options: Option[]
 }
 
-/** Justin's answer to one question, recorded per response round. */
+/** Owner's answer to one question, recorded per response round. */
 export interface Answer {
   questionId: string
   prompt: string
@@ -166,13 +166,13 @@ export interface Attachment {
   name: string
   size: string
   mime: "text/csv" | "image/png" | "application/pdf" | "text/plain"
-  from: "justin" | AgentId
+  from: "owner" | AgentId
 }
 
 export interface ChatMessage {
   id: string
   at: string
-  from: "justin" | AgentId
+  from: "owner" | AgentId
   body: string
   attachments?: Attachment[]
   // Cross-agent suggestions (5.13) land in the thread, flagged.
@@ -182,7 +182,7 @@ export interface ChatMessage {
 
 export interface HistoryEntry {
   at: string
-  who: "justin" | AgentId | "system"
+  who: "owner" | AgentId | "system"
   kind: "created" | "updated" | "responded" | "questions" | "done" | "dismissed" | "snoozed" | "resolved" | "acknowledged" | "status_check" | "delivered" | "withdrawn" | "stale"
   note: string
 }
@@ -198,7 +198,7 @@ export interface Decision {
   lastAttemptAt?: string
 }
 
-/** One round of answers Justin submitted (all questions together), with its
+/** One round of answers the owner submitted (all questions together), with its
  * own delivery state. Rounds accumulate in Ticket.responses; the latest also
  * sits in Ticket.decision for delivery badges/retry. */
 export interface ResponseRound extends Decision {
@@ -213,7 +213,7 @@ export interface Resolution {
 }
 
 export interface Provenance {
-  basis: string // "Based on Slack thread #pavlov, 2h old"
+  basis: string // "Based on chat thread #northwind, 2h old"
   infoAge: string // ISO of when the underlying info was observed
   confidence?: "high" | "medium" | "low"
 }

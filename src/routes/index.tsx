@@ -60,7 +60,7 @@ function Home() {
             {new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })}
           </p>
           <h1 className="max-w-md text-3xl leading-[1.1] font-semibold tracking-tight sm:text-4xl">
-            {greeting()}, Justin.
+            {greeting()}, Alex.
           </h1>
           <div className="max-w-sm text-[0.95rem] leading-[22px] text-muted-foreground">
             {isPending ? (

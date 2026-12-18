@@ -214,7 +214,7 @@ export function useSendChat() {
     {
       optimistic: (c, { body, attachments }) => ({
         ...c,
-        chat: [...c.chat, { id: `tmp-${Date.now()}`, at: new Date().toISOString(), from: "justin" as const, body, attachments }],
+        chat: [...c.chat, { id: `tmp-${Date.now()}`, at: new Date().toISOString(), from: "owner" as const, body, attachments }],
       }),
     },
   )

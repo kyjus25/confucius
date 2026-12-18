@@ -40,12 +40,12 @@ function AgentsPage() {
       schema_version: SCHEMA_VERSION,
       created_at: now,
       updated_at: now,
-      source_agent: "dex",
+      source_agent: "sage",
       kind: "decision",
-      title: "Ship Confucius v0 to the Pi tonight?",
-      summary: "The SQLite schema and HTTP push endpoint pass locally. Ready to deploy the container behind Tailscale.",
-      recommendation: "Deploy tonight. It's single-container and touches nothing else on the Pi.",
-      waiting_on: "Muse deploy script",
+      title: "Ship Confucius v0 to the home server tonight?",
+      summary: "The SQLite schema and HTTP push endpoint pass locally. Ready to deploy the container behind the VPN.",
+      recommendation: "Deploy tonight. It's single-container and touches nothing else on the home server.",
+      waiting_on: "Sage deploy script",
       urgency: "today",
       tags: ["confucius", "infra"],
       status: "open",
@@ -56,8 +56,8 @@ function AgentsPage() {
         {
           type: "key_value",
           items: [
-            { key: "Host", value: "pi-01 (tailnet)" },
-            { key: "URL", value: "confucius.justinwhite.dev" },
+            { key: "Host", value: "home-01 (private network)" },
+            { key: "URL", value: "confucius.example.com" },
             { key: "Storage", value: "SQLite WAL · /data/confucius.db" },
           ],
         },
@@ -65,7 +65,7 @@ function AgentsPage() {
       questions: [
         {
           id: "q1",
-          prompt: "Ship Confucius v0 to the Pi tonight?",
+          prompt: "Ship Confucius v0 to the home server tonight?",
           options: [
             { id: "ship", label: "Deploy now", recommended: true },
             { id: "wait", label: "Wait for weekend" },
@@ -73,8 +73,8 @@ function AgentsPage() {
         },
       ],
       responses: [],
-      provenance: { basis: "Local test run on macbook", infoAge: now, confidence: "high" },
-      history: [{ at: now, who: "dex", kind: "created", note: "Pushed via simulated agent call" }],
+      provenance: { basis: "Local test run on laptop", infoAge: now, confidence: "high" },
+      history: [{ at: now, who: "sage", kind: "created", note: "Pushed via simulated agent call" }],
       history_summary: ["Simulated push from Agents & delivery"],
       chat: [],
       attachments: [],
@@ -91,9 +91,9 @@ function AgentsPage() {
             size="sm"
             variant="outline"
             onClick={() =>
-              simulateUpdateInPlace.mutate({ dedupeKey: "df6b56e5-fd0f-487c-bcce-632400ce4c17", changeNote: "Ember commented on #412: agrees with Cosmo", patch: {
+              simulateUpdateInPlace.mutate({ dedupeKey: "df6b56e5-fd0f-487c-bcce-632400ce4c17", changeNote: "Wren commented on #412: agrees with Orin", patch: {
                 summary:
-                  "The rerun Shawn asked for finished. 45 of 46 Cherry tests pass; `auth/refresh-token` fails the same way it did Tuesday. Ember just chimed in and agrees with Cosmo.",
+                  "The rerun Priya asked for finished. 45 of 46 CI tests pass; `auth/refresh-token` fails the same way it did Tuesday. Wren just chimed in and agrees with Orin.",
               } })
             }
           >

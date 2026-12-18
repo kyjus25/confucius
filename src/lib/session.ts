@@ -15,7 +15,7 @@ export interface Me {
 export const SESSION_COOKIE = "confucius_key"
 export const SESSION_MAX_AGE = 60 * 60 * 24 * 30 // 30 days, seconds
 
-const MOCK_ME: Me = { id: "justin", name: "Justin White", role: "owner" }
+const MOCK_ME: Me = { id: "owner", name: "Alex Rivers", role: "owner" }
 
 /** Mock validation: any non-empty key works. The real backend checks the
  * key against per-agent keys hashed at rest. */

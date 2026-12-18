@@ -91,7 +91,7 @@ export function TicketChat({ ticket }: { ticket: Ticket }) {
       ) : (
         <ol className="space-y-4">
           {ticket.chat.map((m) => {
-            const me = m.from === "justin"
+            const me = m.from === "owner"
             if (m.suggestion)
               return (
                 <li key={m.id} className="rounded-lg border border-dashed border-info/40 bg-info/5 p-3">
@@ -174,8 +174,8 @@ export function TicketChat({ ticket }: { ticket: Ticket }) {
                   setFiles((fs) => [
                     ...fs,
                     fs.length % 2 === 0
-                      ? { id: Math.random().toString(36), name: "pavlov-week-50-completed.csv", size: "3 KB", mime: "text/csv", from: "justin" }
-                      : { id: Math.random().toString(36), name: "screenshot.png", size: "212 KB", mime: "image/png", from: "justin" },
+                      ? { id: Math.random().toString(36), name: "northwind-week-50-completed.csv", size: "3 KB", mime: "text/csv", from: "owner" }
+                      : { id: Math.random().toString(36), name: "screenshot.png", size: "212 KB", mime: "image/png", from: "owner" },
                   ])
                 }
               >

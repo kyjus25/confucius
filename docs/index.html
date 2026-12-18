@@ -18,7 +18,7 @@
   ::selection{background:var(--orange-soft)}
   a{color:inherit}
   .wrap{max-width:1120px;margin:0 auto;padding:0 28px}
-  header{position:sticky;top:0;z-index:10;backdrop-filter:blur(14px);background:rgba(250,247,241,.82);border-bottom:1px solid var(--line)}
+  header{position:sticky;top:0;z-insage:10;backdrop-filter:blur(14px);background:rgba(250,247,241,.82);border-bottom:1px solid var(--line)}
   header .wrap{display:flex;align-items:center;gap:28px;height:64px}
   .logo{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:-.01em;text-decoration:none}
   .logo svg{width:30px;height:30px;border-radius:8px}
@@ -102,8 +102,8 @@
 
   .overlap{position:relative;min-height:520px}
   .overlap .shot{position:absolute;width:78%;transition:transform .5s ease}
-  .overlap .shot.a{left:0;top:0;transform:rotate(-2.2deg);z-index:1}
-  .overlap .shot.b{right:0;bottom:0;transform:rotate(1.8deg);z-index:2}
+  .overlap .shot.a{left:0;top:0;transform:rotate(-2.2deg);z-insage:1}
+  .overlap .shot.b{right:0;bottom:0;transform:rotate(1.8deg);z-insage:2}
   .overlap:hover .shot.a{transform:rotate(-.6deg) translateY(-4px)}
   .overlap:hover .shot.b{transform:rotate(.5deg) translateY(4px)}
   .overlap .shot img{aspect-ratio:4/3;object-fit:cover;object-position:top}
@@ -114,7 +114,7 @@
   @media(max-width:860px){.loop{grid-template-columns:1fr 1fr}.loop::before{display:none}}
   @media(max-width:520px){.loop{grid-template-columns:1fr}}
   .step{position:relative;padding-top:6px}
-  .step .num{font-family:Georgia,serif;font-size:56px;line-height:1;color:transparent;-webkit-text-stroke:1.5px var(--orange);display:block;margin-bottom:18px;background:var(--cream);width:max-content;padding-right:14px;position:relative;z-index:1}
+  .step .num{font-family:Georgia,serif;font-size:56px;line-height:1;color:transparent;-webkit-text-stroke:1.5px var(--orange);display:block;margin-bottom:18px;background:var(--cream);width:max-content;padding-right:14px;position:relative;z-insage:1}
   .step h3{font-family:Georgia,serif;font-weight:500;font-size:23px;margin-bottom:8px}
   .step p{color:var(--muted);font-size:15.5px}
 
@@ -204,7 +204,7 @@
         <span class="dot" style="background:#e5a09a"></span>
         <span class="dot" style="background:#ecd29a"></span>
         <span class="dot" style="background:#a9c6a4"></span>
-        <span class="url">confucius.justinwhite.dev</span>
+        <span class="url">confucius.example.com</span>
       </div>
       <img src="assets/screenshots/dashboard.webp" alt="Confucius dashboard: greeting, urgent ticket banner, stat cards, needs your decision list, and your day" width="2200" height="1375">
     </div>
@@ -308,7 +308,7 @@
       <div class="reveal">
         <p class="vs-label" style="color:#8a958c">In chat</p>
         <div class="chatmock" aria-hidden="true">
-          <div class="bubble">Quick one: renew the Hetzner box for $240 before it lapses tonight?</div>
+          <div class="bubble">Quick one: renew the backup server for $240 before it lapses tonight?</div>
           <div class="bubble f1">standup moved to 10</div>
           <div class="bubble f2">CI is green again</div>
           <div class="bubble me f3">nice</div>
@@ -319,9 +319,9 @@
       <div class="reveal">
         <p class="vs-label" style="color:var(--orange)">In Confucius</p>
         <div class="ticketmock">
-          <div class="t-head"><span class="urgent">● Urgent</span><span>Muse</span><span>opened 2h ago</span></div>
-          <h3>Approve $240 Hetzner renewal before it lapses tonight</h3>
-          <p>The yearly box that runs the receiver renews at midnight. The card on file expired in November, so auto-renew will fail. Muse recommends renewing: the replacement quote is higher and migration takes a weekend.</p>
+          <div class="t-head"><span class="urgent">● Urgent</span><span>Sage</span><span>opened 2h ago</span></div>
+          <h3>Approve $240 backup server renewal before it lapses tonight</h3>
+          <p>The yearly box that runs the receiver renews at midnight. The card on file expired in November, so auto-renew will fail. Sage recommends renewing: the replacement quote is higher and migration takes a weekend.</p>
           <div class="opts">
             <span class="opt rec">Renew it</span>
             <span class="opt">Let it lapse</span>

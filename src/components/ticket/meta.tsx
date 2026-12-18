@@ -22,17 +22,17 @@ import { Badge } from "@/components/ui/badge"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 
 const agentHue: Record<string, string> = {
-  dex: "bg-primary/15 text-primary",
+  sage: "bg-primary/15 text-primary",
   "pm-check": "bg-chart-2/15 text-chart-2",
   "pr-watcher": "bg-chart-3/20 text-chart-2",
   "e2e-watcher": "bg-chart-4/15 text-chart-4",
-  nanobot: "bg-chart-5/20 text-warning",
-  ember: "bg-destructive/10 text-destructive",
-  cosmo: "bg-info/15 text-info",
-  justin: "bg-foreground text-background",
+  atlas: "bg-chart-5/20 text-warning",
+  wren: "bg-destructive/10 text-destructive",
+  orin: "bg-info/15 text-info",
+  owner: "bg-foreground text-background",
 }
 
-export function AgentAvatar({ id, className }: { id: AgentId | "justin"; className?: string }) {
+export function AgentAvatar({ id, className }: { id: AgentId | "owner"; className?: string }) {
   return (
     <Avatar className={cn("size-6 shrink-0 text-[10px]", className)}>
       <AvatarFallback className={cn("font-semibold leading-none tracking-tight", agentHue[id])}>

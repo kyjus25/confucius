@@ -173,14 +173,14 @@ function SettingsPage() {
           <CardContent className="px-4">
             <dl className="grid grid-cols-[minmax(8rem,auto)_1fr] gap-x-4 gap-y-2.5 text-sm">
               <dt className="text-muted-foreground">Host</dt>
-              <dd className="font-mono text-xs">confucius.justinwhite.dev (tailnet)</dd>
+              <dd className="font-mono text-xs">confucius.example.com (private network)</dd>
               <dt className="text-muted-foreground">Storage</dt>
               <dd className="inline-flex items-center gap-1.5 text-xs">
                 <DatabaseIcon className="size-3.5 text-muted-foreground" />
                 SQLite (WAL) · <span className="font-mono">/data/confucius.db</span>
               </dd>
               <dt className="text-muted-foreground">Wake receiver</dt>
-              <dd className="font-mono text-xs">http://no-carrier-receiver.tailnet:4100/wake</dd>
+              <dd className="font-mono text-xs">http://relay-receiver.example.internal:4100/wake</dd>
               <dt className="text-muted-foreground">Schema version</dt>
               <dd>
                 <Badge variant="outline" className="font-mono text-[11px]">

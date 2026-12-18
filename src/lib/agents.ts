@@ -2,19 +2,19 @@ import type { Agent, AgentId } from "./types"
 import { ago, hoursAgo } from "./format"
 
 export const AGENTS: Record<AgentId, Agent> = {
-  dex: {
-    id: "dex",
-    name: "Muse",
+  sage: {
+    id: "sage",
+    name: "Sage",
     description: "Primary agent.",
-    keyPrefix: "cfx_dex_7Hq2",
+    keyPrefix: "cfx_sage_7Hq2",
     lastSeen: ago(1),
     online: true,
   },
   "pm-check": {
     id: "pm-check",
     name: "Ledger",
-    description: "Jira time checks.",
-    owner: "dex",
+    description: "Work-log time checks.",
+    owner: "sage",
     keyPrefix: "cfx_pmc_k91B",
     lastSeen: ago(14),
     online: true,
@@ -23,7 +23,7 @@ export const AGENTS: Record<AgentId, Agent> = {
     id: "pr-watcher",
     name: "Scout",
     description: "GitHub reviews.",
-    owner: "dex",
+    owner: "sage",
     keyPrefix: "cfx_prw_Zx0d",
     lastSeen: ago(6),
     online: true,
@@ -32,45 +32,45 @@ export const AGENTS: Record<AgentId, Agent> = {
     id: "e2e-watcher",
     name: "Runner",
     description: "E2E dashboards.",
-    owner: "dex",
+    owner: "sage",
     keyPrefix: "cfx_e2e_P3mv",
     lastSeen: ago(3),
     online: true,
   },
-  nanobot: {
-    id: "nanobot",
-    name: "Nanobot",
-    description: "Board reviewer.",
-    keyPrefix: "cfx_nan_44aE",
+  atlas: {
+    id: "atlas",
+    name: "Atlas",
+    description: "Reviewer.",
+    keyPrefix: "cfx_atl_44aE",
     lastSeen: hoursAgo(2),
     online: true,
   },
-  ember: {
-    id: "ember",
-    name: "Ember",
-    description: "Board reviewer.",
-    keyPrefix: "cfx_emb_Qw8s",
+  wren: {
+    id: "wren",
+    name: "Wren",
+    description: "Reviewer.",
+    keyPrefix: "cfx_wre_Qw8s",
     lastSeen: hoursAgo(5),
     online: false,
   },
-  cosmo: {
-    id: "cosmo",
-    name: "Cosmo",
-    description: "Board reviewer. Suggests only.",
-    keyPrefix: "cfx_cos_n2Lr",
+  orin: {
+    id: "orin",
+    name: "Orin",
+    description: "Reviewer. Suggests only.",
+    keyPrefix: "cfx_ori_n2Lr",
     lastSeen: hoursAgo(26),
     online: false,
   },
 }
 
 export function agentName(id: string) {
-  if (id === "justin") return "Justin"
+  if (id === "owner") return "Alex"
   if (id === "system") return "Confucius"
   return AGENTS[id as AgentId]?.name ?? id
 }
 
 export function agentInitials(id: string) {
-  if (id === "justin") return "J"
+  if (id === "owner") return "A"
   const n = agentName(id)
   return n.slice(0, 1).toUpperCase()
 }
