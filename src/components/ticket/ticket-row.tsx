@@ -111,12 +111,12 @@ export function TicketRow({
             }
           }}
           className={cn(
-            "flex items-start gap-3 px-4 py-3.5 transition-colors sm:px-5",
+            "flex items-start gap-3 px-4 py-3.5 transition-colors",
             severity.hover,
             expanded ? "rounded-t-xl" : "rounded-xl",
           )}
         >
-          <K.icon className={cn("mt-0.5 size-4 shrink-0", severity.icon)} />
+          <span className="flex h-[22px] shrink-0 items-center"><K.icon className={cn("size-4", severity.icon)} /></span>
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex items-center gap-1.5">
               <h3
@@ -183,7 +183,7 @@ export function TicketRow({
         </div>
 
         <CollapsibleContent className="data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down overflow-hidden">
-          <div className="space-y-5 border-t px-4 pt-4 pb-4 sm:px-5">
+          <div className="space-y-5 border-t px-4 pt-4 pb-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
               <span>Opened {dateTime(ticket.created_at)}</span>
               <ChangeNote ticket={ticket} />

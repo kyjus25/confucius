@@ -118,7 +118,7 @@ function HistoryPage() {
                 {list.map((c) => {
                   const needsRetry = c.decision && ["retrying", "failed"].includes(c.decision.delivery)
                   return (
-                    <div key={c.id} className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:px-5">
+                    <div key={c.id} className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center">
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                           {c.resolution && <ResolutionBadge kind={c.resolution.kind} />}

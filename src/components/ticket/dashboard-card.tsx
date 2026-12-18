@@ -32,7 +32,7 @@ export function DashboardCard({ ticket, className, onOpen }: { ticket: Ticket; c
           : undefined
       }
     >
-      <CardHeader className="px-5">
+      <CardHeader className="px-4">
         <div className="flex flex-wrap items-center gap-2">
           <CardTitle className="text-[0.95rem]">
             {onOpen ? (
@@ -98,7 +98,7 @@ export function DashboardCard({ ticket, className, onOpen }: { ticket: Ticket; c
           </div>
         </CardAction>
       </CardHeader>
-      <CardContent className="flex min-h-0 flex-1 flex-col px-5">
+      <CardContent className="flex min-h-0 flex-1 flex-col px-4">
         <Blocks
           blocks={ticket.components}
           className="min-h-0 flex-1"
@@ -120,7 +120,7 @@ export function DashboardCard({ ticket, className, onOpen }: { ticket: Ticket; c
         />
       </CardContent>
       {ticket.change_note && !stale && (
-        <div className="px-5 text-xs text-muted-foreground">
+        <div className="px-4 text-xs text-muted-foreground">
           <span className="font-medium text-foreground/80">Latest:</span> {ticket.change_note}
         </div>
       )}

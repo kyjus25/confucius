@@ -9,8 +9,8 @@ import { cn } from "@/lib/utils"
 
 export function TicketRowSkeleton({ title = "w-2/3", summary = "w-5/6" }: { title?: string; summary?: string }) {
   return (
-    <div className="flex items-start gap-3 rounded-xl border bg-card px-4 py-3.5 sm:px-5" aria-hidden>
-      <Skeleton className="mt-0.5 size-4 shrink-0 rounded" />
+    <div className="flex items-start gap-3 rounded-xl border bg-card px-4 py-3.5" aria-hidden>
+      <span className="flex h-[22px] shrink-0 items-center"><Skeleton className="size-4 rounded" /></span>
       <div className="min-w-0 flex-1 space-y-1">
         <Skeleton className={cn("h-[22px] max-w-full", title)} />
         <Skeleton className={cn("h-5 max-w-full", summary)} />
@@ -48,7 +48,7 @@ export function ListRowsSkeleton({ count = 4 }: { count?: number }) {
   return (
     <div className="divide-y overflow-hidden rounded-xl border bg-card" aria-hidden>
       {Array.from({ length: count }).map((_, i) => (
-        <div key={i} className="space-y-2 px-4 py-3.5 sm:px-5">
+        <div key={i} className="space-y-2 px-4 py-3.5">
           <Skeleton className={cn("h-5 max-w-full", i % 2 ? "w-1/2" : "w-2/3")} />
           <Skeleton className="h-4 w-1/3 max-w-full" />
         </div>
@@ -59,9 +59,9 @@ export function ListRowsSkeleton({ count = 4 }: { count?: number }) {
 
 export function BoardCardSkeleton() {
   return (
-    <div className="rounded-lg border bg-card px-3 py-2.5 shadow-xs" aria-hidden>
+    <div className="rounded-lg border bg-card px-4 py-3 shadow-xs" aria-hidden>
       <div className="flex items-start gap-2">
-        <Skeleton className="mt-1 size-2 shrink-0 rounded-full" />
+        <span className="flex h-5 shrink-0 items-center"><Skeleton className="size-2 rounded-full" /></span>
         <Skeleton className="h-5 w-4/5" />
       </div>
       <div className="mt-2.5 flex items-center gap-1.5 pl-4">
@@ -74,17 +74,17 @@ export function BoardCardSkeleton() {
 }
 
 export function DashboardCardSkeleton({ lines = 3 }: { lines?: number }) {
-  // Mirrors DashboardCard: py-5, gap-4, px-5 header/content.
+  // Mirrors DashboardCard: py-5, gap-4, px-4 header/content.
   return (
     <div className="flex h-full flex-col gap-4 rounded-xl border bg-card py-5 shadow-none" aria-hidden>
-      <div className="space-y-2 px-5">
+      <div className="space-y-2 px-4">
         <div className="flex flex-wrap items-center gap-2">
           <Skeleton className="h-[23px] w-40 max-w-full" />
           <Skeleton className="h-[22px] w-24 rounded-full" />
         </div>
         <Skeleton className="h-[19px] w-3/4" />
       </div>
-      <div className="space-y-2 px-5">
+      <div className="space-y-2 px-4">
         {Array.from({ length: lines }).map((_, i) => (
           <Skeleton key={i} className={cn("h-5", i === lines - 1 ? "w-1/2" : "w-full")} />
         ))}
@@ -120,7 +120,7 @@ export function TicketDetailSkeleton() {
 
         {/* Blocks card */}
         <div className="rounded-xl border bg-card py-5 shadow-none">
-          <div className="space-y-2 px-5">
+          <div className="space-y-2 px-4">
             <Skeleton className="h-5 w-full" />
             <Skeleton className="h-5 w-5/6" />
             <Skeleton className="h-5 w-2/3" />
@@ -129,7 +129,7 @@ export function TicketDetailSkeleton() {
 
         {/* Question card */}
         <div className="rounded-xl border bg-card py-4 shadow-none">
-          <div className="space-y-3 px-5">
+          <div className="space-y-3 px-4">
             <Skeleton className="h-4 w-20" />
             <Skeleton className="h-5 w-3/4" />
             <div className="flex flex-wrap gap-2 pt-1">

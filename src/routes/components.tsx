@@ -372,7 +372,7 @@ function BlockShowcase({ name, purpose, block }: { name: string; purpose: string
 
   return (
     <Card className="gap-4 py-5 shadow-none">
-      <CardHeader className="px-5">
+      <CardHeader className="px-4">
         <div className="flex items-start justify-between gap-2">
           <div className="space-y-1">
             <CardTitle className="flex items-center gap-2 text-sm">
@@ -386,7 +386,7 @@ function BlockShowcase({ name, purpose, block }: { name: string; purpose: string
           </Button>
         </div>
       </CardHeader>
-      <CardContent className="px-5">
+      <CardContent className="px-4">
         {showJson ? (
           <div className="relative">
             <Button size="icon-xs" variant="ghost" className="absolute top-2 right-2" onClick={copy} aria-label="Copy JSON">
@@ -442,32 +442,32 @@ function ComponentsPage() {
         <TabsContent value="options" className="space-y-6">
           <div className="grid gap-6 lg:grid-cols-2">
             <Card className="py-5 shadow-none">
-              <CardHeader className="px-5">
+              <CardHeader className="px-4">
                 <CardTitle className="text-sm">List layout (ticket detail)</CardTitle>
                 <CardDescription className="text-xs">Shortcuts 1-9. Custom always included.</CardDescription>
               </CardHeader>
-              <CardContent className="px-5">
+              <CardContent className="px-4">
                 <OptionButtons ticket={SAMPLE_OPTION_TICKET} layout="list" onSubmit={(a) => toast.success(a.map((x) => x.value ?? x.optionLabel).join(" · "))} />
               </CardContent>
             </Card>
 
             <div className="space-y-6">
               <Card className="py-5 shadow-none">
-                <CardHeader className="px-5">
+                <CardHeader className="px-4">
                   <CardTitle className="text-sm">Inline layout (expanded inbox row)</CardTitle>
                   <CardDescription className="text-xs">Detail in tooltip.</CardDescription>
                 </CardHeader>
-                <CardContent className="px-5">
+                <CardContent className="px-4">
                   <OptionButtons ticket={SAMPLE_OPTION_TICKET} layout="inline" onSubmit={(a) => toast.success(a.map((x) => x.value ?? x.optionLabel).join(" · "))} />
                 </CardContent>
               </Card>
 
               <Card className="py-5 shadow-none">
-                <CardHeader className="px-5">
+                <CardHeader className="px-4">
                   <CardTitle className="text-sm">Ticket exits & controls</CardTitle>
                   <CardDescription className="text-xs">Snooze, dismiss, status check.</CardDescription>
                 </CardHeader>
-                <CardContent className="flex flex-wrap items-center gap-2 px-5">
+                <CardContent className="flex flex-wrap items-center gap-2 px-4">
                   <SnoozeMenu ticket={SAMPLE_OPTION_TICKET} />
                   <DismissButton ticket={SAMPLE_OPTION_TICKET} variant="outline" />
                   <StatusCheckButton ticket={SAMPLE_OPTION_TICKET} variant="outline" />
@@ -478,11 +478,11 @@ function ComponentsPage() {
 
 
           <Card className="py-5 shadow-none">
-            <CardHeader className="px-5">
+            <CardHeader className="px-4">
               <CardTitle className="text-sm">Multi-question stepper</CardTitle>
               <CardDescription className="text-xs"><code>questions: [...]</code>. One confirm at the end.</CardDescription>
             </CardHeader>
-            <CardContent className="px-5">
+            <CardContent className="px-4">
               <OptionButtons
                 ticket={SAMPLE_STEPPER_TICKET}
                 layout="list"
@@ -492,11 +492,11 @@ function ComponentsPage() {
           </Card>
 
           <Card className="py-5 shadow-none">
-            <CardHeader className="px-5">
+            <CardHeader className="px-4">
               <CardTitle className="text-sm">Ticket kinds</CardTitle>
               
             </CardHeader>
-            <CardContent className="flex flex-wrap items-center gap-3 px-5">
+            <CardContent className="flex flex-wrap items-center gap-3 px-4">
               <KindBadge kind="decision" />
               <KindBadge kind="attention" />
               <KindBadge kind="fyi" />
@@ -521,7 +521,7 @@ function ComponentsPage() {
               title="Decision delivery pipeline"
             />
             <Card className="py-5 shadow-none">
-              <CardContent className="space-y-5 px-5">
+              <CardContent className="space-y-5 px-4">
                 <div className="flex flex-wrap items-center gap-2">
                   {(["recorded", "pinging", "delivered", "acked"] as DeliveryStatus[]).map((s, i) => (
                     <React.Fragment key={s}>

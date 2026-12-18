@@ -242,15 +242,15 @@ function InboxPage() {
         onClick={() => { setActiveId(c.id); setDrawerId(c.id) }}
         onFocus={() => setActiveId(c.id)}
         className={
-          "block w-full rounded-lg border bg-card px-3 py-2.5 text-left shadow-xs transition-colors hover:border-primary/40 " +
+          "block w-full rounded-lg border bg-card px-4 py-3 text-left shadow-xs transition-colors hover:border-primary/40 " +
           (activeId === c.id ? "border-primary/50 ring-1 ring-primary/30" : "")
         }
       >
         <span className="flex items-start gap-2">
-          <span className="mt-1.5">
+          <span className="flex h-5 shrink-0 items-center">
             <UrgencyDot urgency={c.urgency} />
           </span>
-          <span className="min-w-0 flex-1 text-sm font-medium leading-snug">{boardTitle(c)}</span>
+          <span className="min-w-0 flex-1 text-sm font-medium leading-5">{boardTitle(c)}</span>
         </span>
         {c.tags.length > 0 && (
           <span className="mt-2 flex flex-wrap gap-1 pl-4">
@@ -259,9 +259,9 @@ function InboxPage() {
             ))}
           </span>
         )}
-        <span className="mt-2.5 flex items-center gap-1.5 pl-4 text-xs text-muted-foreground">
+        <span className="mt-2.5 flex flex-wrap items-center gap-x-1.5 gap-y-1.5 pl-4 text-xs text-muted-foreground">
           <AgentAvatar id={c.source_agent} className="size-4 text-[8px]" />
-          <span className="truncate">{agentName(c.source_agent)}</span>
+          <span className="shrink-0 whitespace-nowrap">{agentName(c.source_agent)}</span>
           <span className="inline-flex shrink-0 items-center gap-1">
             <CalendarIcon className="size-3" />
             {relative(c.created_at)}
@@ -284,7 +284,7 @@ function InboxPage() {
     <div className="flex gap-3 overflow-x-auto pb-2">
       {boardColumns.map((col) => (
         <section key={col.id} className="min-w-64 flex-1 rounded-xl border bg-muted/25 p-2">
-          <h2 className="flex items-center gap-2 px-1.5 py-1 text-sm font-semibold">
+          <h2 className="flex items-center gap-2 px-2 py-1 text-sm font-semibold">
             {col.title}
             <span className="min-w-5 rounded-full bg-muted px-1.5 py-px text-center text-xs font-medium text-muted-foreground tabular">
               {isPending ? "\u00a0" : col.tickets.length}
@@ -520,7 +520,7 @@ function InboxPage() {
               />
               <div className="space-y-2">
                 {g.snoozed.map((c) => (
-                  <div key={c.id} className="flex flex-wrap items-center gap-3 rounded-xl border bg-muted/25 px-4 py-3 sm:px-5">
+                  <div key={c.id} className="flex flex-wrap items-center gap-3 rounded-xl border bg-muted/25 px-4 py-3">
                     <BellOffIcon className="size-4 shrink-0 text-muted-foreground" />
                     <div className="min-w-0 flex-1">
                       <button

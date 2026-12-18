@@ -113,7 +113,7 @@ function StatRow({ stats }: Extract<Block, { type: "stat_row" }>) {
   return (
     <div className="grid grid-cols-2 overflow-hidden rounded-lg border sm:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]">
       {stats.map((s, i) => (
-        <div key={i} className="flex flex-col gap-1 border-b border-r p-3.5 last:border-r-0 sm:border-b-0 [&:nth-child(2n)]:border-r-0 sm:[&:nth-child(2n)]:border-r sm:last:border-r-0">
+        <div key={i} className="flex flex-col gap-1 border-b border-r p-4 last:border-r-0 sm:border-b-0 [&:nth-child(2n)]:border-r-0 sm:[&:nth-child(2n)]:border-r sm:last:border-r-0">
           <span className="text-xs text-muted-foreground">{s.label}</span>
           <div className="flex flex-wrap items-end justify-between gap-x-2 gap-y-1">
             <span className="tabular text-xl font-semibold tracking-tight">{s.value}</span>
@@ -210,7 +210,7 @@ function ChecklistBlock({ items }: Extract<Block, { type: "checklist" }>) {
     <div className="space-y-2">
       <ul className="space-y-1.5">
         {items.map((it, i) => (
-          <li key={i} className="flex items-start gap-2.5 text-sm">
+          <li key={i} className="flex items-start gap-3 text-sm">
             <span className={cn("mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-[5px] border", it.done ? "border-primary bg-primary text-primary-foreground" : "border-input")}>
               {it.done && <CheckIcon className="size-3" strokeWidth={3} />}
             </span>
@@ -229,7 +229,7 @@ function DiffSummary({ files, href }: Extract<Block, { type: "diff_summary" }>) 
   const rem = files.reduce((s, f) => s + f.removed, 0)
   return (
     <div className="overflow-hidden rounded-lg border">
-      <div className="flex items-center justify-between gap-2 border-b bg-muted/50 px-3 py-2 text-xs">
+      <div className="flex items-center justify-between gap-2 border-b bg-muted/50 px-4 py-2 text-xs">
         <span className="flex items-center gap-1.5 font-medium"><FileDiffIcon className="size-3.5" />{files.length} files changed</span>
         <span className="tabular font-mono">
           <span className="text-success">+{add}</span> <span className="text-destructive">−{rem}</span>
@@ -239,7 +239,7 @@ function DiffSummary({ files, href }: Extract<Block, { type: "diff_summary" }>) 
         {files.map((f) => {
           const total = f.added + f.removed
           return (
-            <li key={f.path} className="flex items-center gap-3 px-3 py-2 text-xs">
+            <li key={f.path} className="flex items-center gap-3 px-4 py-2 text-xs">
               <span className="min-w-0 flex-1 truncate font-mono">{f.path}</span>
               <span className="tabular font-mono text-success">+{f.added}</span>
               <span className="tabular font-mono text-destructive">−{f.removed}</span>
@@ -252,7 +252,7 @@ function DiffSummary({ files, href }: Extract<Block, { type: "diff_summary" }>) 
         })}
       </ul>
       {href && (
-        <a href={href} className="flex items-center gap-1 border-t px-3 py-2 text-xs font-medium text-primary hover:bg-muted/50">
+        <a href={href} className="flex items-center gap-1 border-t px-4 py-2 text-xs font-medium text-primary hover:bg-muted/50">
           View diff on GitHub <ExternalLinkIcon className="size-3" />
         </a>
       )}
@@ -354,7 +354,7 @@ const calloutStyles = {
 function Callout({ tone, title, body }: Extract<Block, { type: "callout" }>) {
   const s = calloutStyles[tone]
   return (
-    <div className={cn("flex gap-3 rounded-lg border p-3.5", s.cls)}>
+    <div className={cn("flex gap-3 rounded-lg border p-4", s.cls)}>
       <s.icon className="mt-0.5 size-4 shrink-0" />
       <div className="space-y-0.5">
         <p className="text-sm font-medium">{title}</p>
@@ -479,7 +479,7 @@ function CodeBlock({ code, language, title, lineNumbers, highlightLines, maxLine
   }
   return (
     <div className="overflow-hidden rounded-lg border">
-      <div className="flex items-center justify-between gap-2 border-b bg-muted/50 px-3 py-2">
+      <div className="flex items-center justify-between gap-2 border-b bg-muted/50 px-4 py-2">
         <span className="min-w-0 truncate font-mono text-xs font-medium">{title ?? language ?? "Code"}</span>
         <span className="flex shrink-0 items-center gap-1">
           {language && <span className="font-mono text-[11px] text-muted-foreground">{language}</span>}
@@ -553,7 +553,7 @@ function ResultsBlock({ rows }: Extract<Block, { type: "results" }>) {
   ]
   return (
     <div className="@container overflow-hidden rounded-lg border">
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 border-b bg-muted/50 px-3 py-2 text-xs tabular">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 border-b bg-muted/50 px-4 py-2 text-xs tabular">
         {summary.filter((s) => s.n > 0 || s.label === "passed").map((s, i) => (
           <React.Fragment key={s.label}>
             {i > 0 && <span className="text-muted-foreground/50">·</span>}
@@ -563,7 +563,7 @@ function ResultsBlock({ rows }: Extract<Block, { type: "results" }>) {
       </div>
       <ul className="divide-y">
         {rows.map((r, i) => (
-          <li key={i} className={cn("flex items-start gap-2.5 px-3 py-2", r.status === "fail" && "bg-destructive/[0.06]", r.status === "flake" && "bg-warning/[0.06]")}>
+          <li key={i} className={cn("flex items-start gap-3 px-4 py-2", r.status === "fail" && "bg-destructive/[0.06]", r.status === "flake" && "bg-warning/[0.06]")}>
             <span className="mt-0.5"><ResultStatusIcon status={r.status} /></span>
             <span className="min-w-0 flex-1">
               {r.href ? (
@@ -609,7 +609,7 @@ function AgendaBlock({ items }: Extract<Block, { type: "agenda" }>) {
         const meta = [item.location, item.who ? agentName(item.who) : undefined].filter(Boolean).join(" · ")
         const day = new Date(item.at).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })
         return (
-          <li key={i} className={cn("px-3.5 py-3", status === "conflict" && "bg-destructive/[0.06]")}>
+          <li key={i} className={cn("px-4 py-3", status === "conflict" && "bg-destructive/[0.06]")}>
             <div className="flex items-start justify-between gap-3">
               {item.href ? (
                 <a href={item.href} className="group inline-flex min-w-0 items-center gap-1 text-sm font-medium leading-snug hover:underline hover:underline-offset-4">
@@ -659,7 +659,7 @@ function FileBlock({ attachment_id, context }: Extract<Block, { type: "file" }> 
           <span className="block h-1.5 w-3/5 rounded-full bg-muted-foreground/15" />
         </span>
       </div>
-      <div className="flex items-center gap-2.5 px-3 py-2.5">
+      <div className="flex items-center gap-3 px-4 py-2.5">
         <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-md", a.mime === "text/csv" ? "bg-success/10 text-success" : "bg-muted text-muted-foreground")}>
           <Icon className="size-4" />
         </span>

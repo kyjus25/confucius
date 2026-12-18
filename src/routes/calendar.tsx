@@ -174,7 +174,7 @@ function CalendarPage() {
                         key={it.id}
                         to="/tickets/$ticketId"
                         params={{ ticketId: it.ticket.id }}
-                        className="group flex items-start gap-3 px-4 py-3.5 transition-colors hover:bg-muted/40 sm:px-5"
+                        className="group flex items-start gap-3 px-4 py-3.5 transition-colors hover:bg-muted/40"
                       >
                         <div className="w-16 shrink-0 pt-0.5 text-xs font-medium text-muted-foreground tabular">{clock(it.at)}</div>
                         <div className="min-w-0 flex-1 space-y-1">

@@ -160,7 +160,7 @@ export function TicketDetailContent({
     {/* Typed component blocks */}
     {ticket.components.length > 0 && (
       <Card className="py-5 shadow-none">
-        <CardContent className="px-5">
+        <CardContent className="px-4">
           <Blocks
             blocks={ticket.components}
             context={{
@@ -187,7 +187,7 @@ export function TicketDetailContent({
 
     {ticket.status === "open" && (ticket.questions.length > 0 || ticket.kind === "decision") && (
       <Card className="gap-3 border-primary/25 bg-primary/[0.02] py-4 shadow-none">
-        <CardHeader className="px-5 pb-0">
+        <CardHeader className="px-4 pb-0">
           <div className="text-xs font-medium text-primary">{ticket.questions.length > 1 ? `Questions · ${ticket.questions.length}` : "Question"}</div>
           {ticket.recommendation && (
             <CardDescription className="flex items-start gap-2 pt-1 text-sm text-muted-foreground">
@@ -199,7 +199,7 @@ export function TicketDetailContent({
             </CardDescription>
           )}
         </CardHeader>
-        <CardContent className="space-y-2.5 px-5">
+        <CardContent className="space-y-2.5 px-4">
           <Separator className="bg-primary/10" />
           <p className="text-xs font-medium text-muted-foreground">
             {ticket.questions.length > 1 ? "Your answers" : "Your answer"}

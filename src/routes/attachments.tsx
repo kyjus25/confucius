@@ -94,7 +94,7 @@ function AttachmentsPage() {
         </Empty>
       ) : (
         <div className="overflow-hidden rounded-xl border bg-card">
-          <Table>
+          <Table className="[&_td]:px-3 [&_th]:px-3 [&_td:first-child]:pl-4 [&_th:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:last-child]:pr-4">
             <TableHeader className="bg-muted/50">
               <TableRow>
                 <TableHead className="h-9 text-xs">File</TableHead>
@@ -109,7 +109,7 @@ function AttachmentsPage() {
                 [0, 1, 2, 3].map((i) => (
                   <TableRow key={i} aria-hidden>
                     <TableCell>
-                      <div className="flex items-center gap-2.5">
+                      <div className="flex items-center gap-3">
                         <Skeleton className="size-8 shrink-0 rounded-lg" />
                         <div className="space-y-1.5">
                           <Skeleton className="h-4 w-40 max-w-full" />
@@ -134,7 +134,7 @@ function AttachmentsPage() {
                 return (
                   <TableRow key={`${r.ticket.id}-${r.attachment.id}`}>
                     <TableCell>
-                      <div className="flex items-center gap-2.5">
+                      <div className="flex items-center gap-3">
                         <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-lg", f.cls)}>
                           <f.icon className="size-4" />
                         </span>

@@ -344,7 +344,7 @@ export function OptionButtons({
             {questions.map((q, i) => {
               const a = answers[q.id]
               return (
-                <li key={q.id} className="flex items-start gap-3 px-3.5 py-3">
+                <li key={q.id} className="flex items-start gap-3 px-4 py-3">
                   <div className="min-w-0 flex-1">
                     <p className="text-xs text-muted-foreground">{q.prompt}</p>
                     <p className="text-sm font-medium">
@@ -379,7 +379,7 @@ export function OptionButtons({
                   <div
                     key={o.id}
                     className={cn(
-                      "group relative flex w-full flex-wrap items-center gap-3 rounded-lg border bg-card px-3.5 py-3 text-left transition-colors",
+                      "group relative flex w-full flex-wrap items-center gap-3 rounded-lg border bg-card px-4 py-3 text-left transition-colors",
                       o.recommended ? "border-primary/40 bg-primary/[0.04]" : "hover:bg-muted/60",
                       o.destructive && "hover:border-destructive/40",
                       selectedId === o.id && "border-primary/60 ring-[3px] ring-ring/30",
@@ -432,7 +432,7 @@ export function OptionButtons({
                     key={o.id}
                     onClick={() => pick(o)}
                     className={cn(
-                      "group relative flex w-full items-center gap-3 rounded-lg border bg-card px-3.5 py-3 text-left transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                      "group relative flex w-full items-center gap-3 rounded-lg border bg-card px-4 py-3 text-left transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
                       o.recommended ? "border-primary/40 bg-primary/[0.04] hover:bg-primary/[0.08]" : "hover:bg-muted/60",
                       o.destructive && "hover:border-destructive/40",
                       noteFor?.id === o.id && "border-primary/50 ring-[3px] ring-ring/30",

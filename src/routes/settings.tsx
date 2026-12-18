@@ -58,10 +58,10 @@ function SettingsPage() {
       <div className="max-w-3xl space-y-6">
         {/* Appearance */}
         <Card className="py-5 shadow-none">
-          <CardHeader className="px-5">
+          <CardHeader className="px-4">
             <CardTitle className="text-sm">Appearance</CardTitle>
           </CardHeader>
-          <CardContent className="px-5">
+          <CardContent className="px-4">
             <ToggleGroup type="single" value={theme} onValueChange={(v) => v && setTheme(v)} variant="outline" size="sm">
               <ToggleGroupItem value="light">
                 <SunIcon />
@@ -81,13 +81,13 @@ function SettingsPage() {
 
         {/* Inbox rules & notifications */}
         <Card className="py-5 shadow-none">
-          <CardHeader className="px-5">
+          <CardHeader className="px-4">
             <CardTitle className="flex items-center gap-2 text-sm">
               <BellIcon className="size-4 text-muted-foreground" />
               Inbox & notifications
             </CardTitle>
           </CardHeader>
-          <CardContent className="px-5">
+          <CardContent className="px-4">
             <FieldGroup>
               <Field orientation="horizontal">
                 <FieldContent>
@@ -134,13 +134,13 @@ function SettingsPage() {
 
         {/* Keyboard navigation */}
         <Card className="py-5 shadow-none">
-          <CardHeader className="px-5">
+          <CardHeader className="px-4">
             <CardTitle className="flex items-center gap-2 text-sm">
               <KeyboardIcon className="size-4 text-muted-foreground" />
               Keyboard navigation
             </CardTitle>
           </CardHeader>
-          <CardContent className="px-5">
+          <CardContent className="px-4">
             <ul className="grid gap-x-8 divide-y text-xs sm:grid-cols-2">
               {SHORTCUTS.map(([label, keys]) => (
                 <li key={label} className="flex items-center justify-between gap-2 py-2">
@@ -164,13 +164,13 @@ function SettingsPage() {
 
         {/* Hosting & wake receiver */}
         <Card className="py-5 shadow-none">
-          <CardHeader className="px-5">
+          <CardHeader className="px-4">
             <CardTitle className="flex items-center gap-2 text-sm">
               <ServerIcon className="size-4 text-muted-foreground" />
               Instance & wake receiver
             </CardTitle>
           </CardHeader>
-          <CardContent className="px-5">
+          <CardContent className="px-4">
             <dl className="grid grid-cols-[minmax(8rem,auto)_1fr] gap-x-4 gap-y-2.5 text-sm">
               <dt className="text-muted-foreground">Host</dt>
               <dd className="font-mono text-xs">confucius.justinwhite.dev (tailnet)</dd>
@@ -193,10 +193,10 @@ function SettingsPage() {
 
         {/* API sketch */}
         <Card className="py-5 shadow-none">
-          <CardHeader className="px-5">
+          <CardHeader className="px-4">
             <CardTitle className="text-sm">HTTP API contract</CardTitle>
           </CardHeader>
-          <CardContent className="px-5">
+          <CardContent className="px-4">
             <ul className="divide-y text-xs">
               {ENDPOINTS.map(([method, path, desc]) => (
                 <li key={path} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2">
