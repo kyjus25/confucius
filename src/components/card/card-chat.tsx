@@ -1,0 +1,188 @@
+import * as React from "react"
+import { ArrowUpIcon, DownloadIcon, FileSpreadsheetIcon, FileTextIcon, ImageIcon, LightbulbIcon, PaperclipIcon, XIcon } from "lucide-react"
+import type { Attachment, Card } from "@/lib/types"
+import { useStore } from "@/lib/store"
+import { agentName } from "@/lib/agents"
+import { clock, relative } from "@/lib/format"
+import { cn } from "@/lib/utils"
+import { MarkdownLite } from "@/components/blocks/blocks"
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from "@/components/ui/input-group"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { AgentAvatar } from "./meta"
+
+export function AttachmentChip({ a, onRemove, onDownload }: { a: Attachment; onRemove?: () => void; onDownload?: () => void }) {
+  const Icon = a.mime === "text/csv" ? FileSpreadsheetIcon : a.mime === "image/png" ? ImageIcon : FileTextIcon
+  const inner = (
+    <>
+      <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-md", a.mime === "text/csv" ? "bg-success/10 text-success" : "bg-muted text-muted-foreground")}>
+        <Icon className="size-3.5" />
+      </span>
+      <span className="min-w-0 flex-1 text-left">
+        <span className="block truncate font-medium">{a.name}</span>
+        <span className="text-muted-foreground">{a.size}</span>
+      </span>
+      {onDownload && <DownloadIcon className="ml-1 size-3.5 shrink-0 text-muted-foreground group-hover/att:text-foreground" />}
+      {onRemove && (
+        <button onClick={onRemove} className="ml-1 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Remove">
+          <XIcon className="size-3" />
+        </button>
+      )}
+    </>
+  )
+  if (onDownload) {
+    return (
+      <button
+        type="button"
+        onClick={onDownload}
+        aria-label={`Download ${a.name}`}
+        className="group/att flex w-full items-center gap-2.5 rounded-lg border bg-background py-1.5 pr-2.5 pl-2 text-xs transition-colors hover:bg-muted/50"
+      >
+        {inner}
+      </button>
+    )
+  }
+  return (
+    <span className="inline-flex max-w-full items-center gap-2 rounded-lg border bg-background py-1.5 pr-2 pl-2 text-xs">
+      {inner}
+    </span>
+  )
+}
+
+function Typing() {
+  return (
+    <span className="inline-flex gap-1 py-1">
+      {[0, 1, 2].map((i) => (
+        <span key={i} className="size-1.5 animate-bounce rounded-full bg-muted-foreground/50" style={{ animationDelay: `${i * 120}ms` }} />
+      ))}
+    </span>
+  )
+}
+
+export function CardChat({ card }: { card: Card }) {
+  const { sendChat } = useStore()
+  const [body, setBody] = React.useState("")
+  const [files, setFiles] = React.useState<Attachment[]>([])
+  const endRef = React.useRef<HTMLDivElement>(null)
+  const frozen = card.status !== "open" && card.status !== "snoozed"
+
+  React.useEffect(() => {
+    endRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" })
+  }, [card.chat.length])
+
+  const send = () => {
+    if (!body.trim() && !files.length) return
+    sendChat(card.id, body.trim() || `Attached ${files[0].name}`, files.length ? files : undefined)
+    setBody("")
+    setFiles([])
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      {card.chat.length === 0 ? (
+        <p className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
+          Ask {agentName(card.source_agent)} anything about this card. It replies here and updates the card if the answer changes anything.
+        </p>
+      ) : (
+        <ol className="space-y-4">
+          {card.chat.map((m) => {
+            const me = m.from === "justin"
+            if (m.suggestion)
+              return (
+                <li key={m.id} className="rounded-lg border border-dashed border-info/40 bg-info/5 p-3">
+                  <div className="mb-1.5 flex items-center gap-2 text-xs">
+                    <LightbulbIcon className="size-3.5 text-info" />
+                    <span className="font-medium">{agentName(m.suggestion.by)} suggested a change</span>
+                    <span className="text-muted-foreground">· {relative(m.at)}</span>
+                  </div>
+                  <p className="text-sm text-muted-foreground">
+                    <MarkdownLite body={m.suggestion.summary} />
+                  </p>
+                  <p className="mt-2 text-[11px] text-muted-foreground">Only {agentName(card.source_agent)} can apply changes to this card.</p>
+                </li>
+              )
+            return (
+              <li key={m.id} className={cn("flex gap-2.5", me && "flex-row-reverse")}>
+                <AgentAvatar id={m.from} className="mt-0.5" />
+                <div className={cn("max-w-[85%] space-y-1.5", me && "items-end text-right")}>
+                  <div className={cn("flex items-baseline gap-2 text-xs text-muted-foreground", me && "justify-end")}>
+                    <span className="font-medium text-foreground">{agentName(m.from)}</span>
+                    <Tooltip>
+                      <TooltipTrigger className="tabular">{clock(m.at)}</TooltipTrigger>
+                      <TooltipContent>{new Date(m.at).toLocaleString()}</TooltipContent>
+                    </Tooltip>
+                  </div>
+                  <div
+                    className={cn(
+                      "inline-block rounded-2xl px-3.5 py-2 text-left text-sm leading-relaxed",
+                      me ? "rounded-tr-sm bg-primary text-primary-foreground" : "rounded-tl-sm bg-muted",
+                    )}
+                  >
+                    {m.pending ? <Typing /> : <MarkdownLite body={m.body} />}
+                  </div>
+                  {m.attachments?.map((a) => (
+                    <div key={a.id}>
+                      <AttachmentChip a={a} />
+                    </div>
+                  ))}
+                </div>
+              </li>
+            )
+          })}
+        </ol>
+      )}
+      <div ref={endRef} />
+
+      {frozen ? (
+        <p className="rounded-lg bg-muted px-3 py-2 text-center text-xs text-muted-foreground">
+          This card is closed and frozen. New information becomes a new, linked card.
+        </p>
+      ) : (
+        <div className="space-y-2">
+          {files.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {files.map((f) => (
+                <AttachmentChip key={f.id} a={f} onRemove={() => setFiles((fs) => fs.filter((x) => x.id !== f.id))} />
+              ))}
+            </div>
+          )}
+          <InputGroup className="bg-background">
+            <InputGroupTextarea
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault()
+                  send()
+                }
+                e.stopPropagation()
+              }}
+              placeholder={`Ask ${agentName(card.source_agent)} about this, or tell it to reply on the source thread…`}
+              className="min-h-14"
+            />
+            <InputGroupAddon align="block-end">
+              <InputGroupButton
+                size="icon-xs"
+                variant="ghost"
+                aria-label="Attach file"
+                onClick={() =>
+                  setFiles((fs) => [
+                    ...fs,
+                    fs.length % 2 === 0
+                      ? { id: Math.random().toString(36), name: "pavlov-week-50-completed.csv", size: "3 KB", mime: "text/csv", from: "justin" }
+                      : { id: Math.random().toString(36), name: "screenshot.png", size: "212 KB", mime: "image/png", from: "justin" },
+                  ])
+                }
+              >
+                <PaperclipIcon />
+              </InputGroupButton>
+              <span className="text-[11px] text-muted-foreground">Enter to send · wakes {agentName(card.source_agent)}</span>
+              <InputGroupButton size="icon-xs" variant="default" className="ml-auto rounded-full" onClick={send} disabled={!body.trim() && !files.length} aria-label="Send">
+                <ArrowUpIcon />
+              </InputGroupButton>
+            </InputGroupAddon>
+          </InputGroup>
+        </div>
+      )}
+    </div>
+  )
+}

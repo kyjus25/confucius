@@ -1,0 +1,102 @@
+import * as React from "react"
+import { Link } from "@tanstack/react-router"
+import { SearchIcon } from "lucide-react"
+import { cn } from "@/lib/utils"
+import { SidebarTrigger } from "@/components/ui/sidebar"
+import { Separator } from "@/components/ui/separator"
+import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb"
+import { Button } from "@/components/ui/button"
+import { Kbd } from "@/components/ui/kbd"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+
+export function Page({
+  crumbs,
+  actions,
+  children,
+  className,
+}: {
+  crumbs: { label: string; to?: string }[]
+  actions?: React.ReactNode
+  children: React.ReactNode
+  className?: string
+}) {
+  return (
+    <>
+      <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 rounded-t-xl border-b bg-background/80 px-3 backdrop-blur-md sm:px-4">
+        <SidebarTrigger className="-ml-1 shrink-0" />
+        <Separator orientation="vertical" className="mr-1 shrink-0 data-[orientation=vertical]:h-4" />
+        <Breadcrumb className="min-w-0 flex-1 overflow-hidden">
+          <BreadcrumbList className="flex-nowrap">
+            {crumbs.map((c, i) => (
+              <React.Fragment key={i}>
+                {i > 0 && <BreadcrumbSeparator className="hidden shrink-0 sm:block" />}
+                <BreadcrumbItem className={cn(i < crumbs.length - 1 ? "hidden shrink-0 sm:inline-flex" : "min-w-0 flex-1")}>
+                  {c.to ? (
+                    <BreadcrumbLink asChild>
+                      <Link to={c.to}>{c.label}</Link>
+                    </BreadcrumbLink>
+                  ) : (
+                    <BreadcrumbPage className="truncate">{c.label}</BreadcrumbPage>
+                  )}
+                </BreadcrumbItem>
+              </React.Fragment>
+            ))}
+          </BreadcrumbList>
+        </Breadcrumb>
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          {actions}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className={cn("hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs text-muted-foreground", actions ? "xl:inline-flex" : "md:inline-flex")}>
+                <span className="relative flex size-1.5">
+                  <span className="absolute inline-flex size-full animate-ping rounded-full bg-success opacity-50" />
+                  <span className="relative inline-flex size-1.5 rounded-full bg-success" />
+                </span>
+                Live
+              </span>
+            </TooltipTrigger>
+            <TooltipContent>Connected — cards update in place as agents push.</TooltipContent>
+          </Tooltip>
+          <Button
+            variant="outline"
+            size="sm"
+            className={cn("hidden gap-2 text-muted-foreground", actions ? "xl:inline-flex" : "sm:inline-flex")}
+            onClick={() => window.dispatchEvent(new Event("confucius:command"))}
+          >
+            <SearchIcon />
+            Go to…
+            <Kbd className="ml-2">⌘K</Kbd>
+          </Button>
+        </div>
+      </header>
+      <main className={cn("mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8", className)}>{children}</main>
+    </>
+  )
+}
+
+export function PageTitle({ title, description, children }: { title: string; description?: React.ReactNode; children?: React.ReactNode }) {
+  return (
+    <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+      <div className="space-y-1.5">
+        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1>
+        {description && <p className="max-w-2xl text-sm text-muted-foreground">{description}</p>}
+      </div>
+      {children}
+    </div>
+  )
+}
+
+export function SectionHeading({ id, title, count, description, action }: { id?: string; title: string; count?: number; description?: string; action?: React.ReactNode }) {
+  return (
+    <div id={id} className="mb-3 flex scroll-mt-20 items-end justify-between gap-3">
+      <div>
+        <h2 className="flex items-center gap-2 text-sm font-semibold">
+          {title}
+          {count !== undefined && <span className="rounded-full bg-muted px-1.5 py-px text-xs font-medium text-muted-foreground tabular">{count}</span>}
+        </h2>
+        {description && <p className="text-xs text-muted-foreground">{description}</p>}
+      </div>
+      {action}
+    </div>
+  )
+}

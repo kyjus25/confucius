@@ -1,0 +1,168 @@
+// Confucius card schema — mirrors docs/PRD.md sections 5 and 6.
+// This is the contract the mock UI is built against; the real API should
+// return exactly these shapes so the UI can swap mock data for fetches.
+
+export const SCHEMA_VERSION = 1
+
+export type AgentId = "dex" | "nanobot" | "ember" | "pm-check" | "pr-watcher" | "e2e-watcher" | "cosmo"
+
+export type CardKind = "decision" | "attention" | "fyi" | "dashboard"
+export type Urgency = "now" | "today" | "whenever"
+export type CardStatus =
+  | "open"
+  | "decided" // Done — Justin answered
+  | "dismissed"
+  | "snoozed"
+  | "resolved" // Muse closed it without Justin
+  | "withdrawn"
+  | "acknowledged" // FYI opened
+
+export type DeliveryStatus = "recorded" | "pinging" | "delivered" | "acked" | "retrying" | "failed"
+
+export type Tone = "ok" | "warn" | "bad" | "neutral"
+
+export interface Agent {
+  id: AgentId
+  name: string
+  description: string
+  owner?: string
+  keyPrefix: string
+  lastSeen: string
+  online: boolean
+}
+
+export interface Link {
+  label: string
+  href: string
+  kind?: "board" | "pr" | "issue" | "email" | "ticket" | "slack" | "doc" | "card"
+}
+
+export interface Option {
+  id: string
+  label: string
+  detail?: string
+  recommended?: boolean
+  destructive?: boolean
+  confirm?: boolean // Approve + Confirm (5.12)
+  allow_note?: boolean
+}
+
+// ---- Component vocabulary (section 6) ----
+export type Block =
+  | { type: "text"; body: string }
+  | {
+      type: "stat_row"
+      stats: { label: string; value: string; delta?: string; tone?: Tone; sparkline?: number[] }[]
+    }
+  | {
+      type: "table"
+      columns: { key: string; label: string; align?: "left" | "right" }[]
+      rows: Record<string, string | number | { value: string | number; tone: Tone }>[]
+      caption?: string
+    }
+  | { type: "timeline"; events: { at: string; title: string; detail?: string; tone?: Tone }[] }
+  | { type: "checklist"; items: { label: string; done: boolean }[] }
+  | {
+      type: "diff_summary"
+      files: { path: string; added: number; removed: number }[]
+      href?: string
+    }
+  | { type: "quote"; body: string; author: string; source: Link }
+  | { type: "progress"; label: string; value: number; max: number; tone?: Tone; note?: string }
+  | { type: "key_value"; items: { key: string; value: string }[] }
+  | { type: "image"; src: string; caption?: string; alt: string }
+  | { type: "link_list"; title?: string; links: Link[] }
+  | { type: "callout"; tone: "info" | "warn" | "risk" | "money" | "deadline"; title: string; body?: string }
+  | {
+      // Proposed addition for dashboard cards (5.11 mentions graphs).
+      type: "chart"
+      variant: "line" | "bar" | "area"
+      series: { key: string; label: string }[]
+      data: Record<string, string | number>[]
+      x: string
+      goal?: number
+      unit?: string
+    }
+
+export type BlockType = Block["type"]
+
+export interface Attachment {
+  id: string
+  name: string
+  size: string
+  mime: "text/csv" | "image/png" | "application/pdf" | "text/plain"
+  from: "justin" | AgentId
+}
+
+export interface ChatMessage {
+  id: string
+  at: string
+  from: "justin" | AgentId
+  body: string
+  attachments?: Attachment[]
+  // Cross-agent suggestions (5.13) land in the thread, flagged.
+  suggestion?: { by: AgentId; summary: string }
+  pending?: boolean
+}
+
+export interface HistoryEntry {
+  at: string
+  who: "justin" | AgentId | "system"
+  kind: "created" | "updated" | "decided" | "dismissed" | "snoozed" | "resolved" | "acknowledged" | "status_check" | "delivered" | "withdrawn" | "stale"
+  note: string
+}
+
+export interface Decision {
+  id: string
+  at: string
+  optionId?: string
+  optionLabel?: string
+  note?: string
+  delivery: DeliveryStatus
+  attempts: number
+  lastAttemptAt?: string
+}
+
+export interface Resolution {
+  kind: "Done" | "Resolved" | "Dismissed" | "Acknowledged" | "Withdrawn"
+  at: string
+  detail: string
+}
+
+export interface Provenance {
+  basis: string // "Based on Slack thread #pavlov, 2h old"
+  infoAge: string // ISO of when the underlying info was observed
+  confidence?: "high" | "medium" | "low"
+}
+
+export interface Card {
+  id: string
+  schema_version: number
+  created_at: string
+  updated_at: string
+  expires_at?: string
+  source_agent: AgentId
+  kind: CardKind
+  title: string
+  question?: string // Direct question the agent is asking Justin to decide
+  summary: string
+  recommendation?: string
+  waiting_on?: string
+  urgency: Urgency
+  tags: string[]
+  status: CardStatus
+  snoozed_until?: string
+  dedupe_key: string
+  change_note?: string
+  links: Link[]
+  relates_to: Link[]
+  components: Block[]
+  options: Option[]
+  provenance: Provenance
+  history: HistoryEntry[]
+  history_summary: string[]
+  chat: ChatMessage[]
+  attachments: Attachment[]
+  decision?: Decision
+  resolution?: Resolution
+}

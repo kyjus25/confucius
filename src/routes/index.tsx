@@ -1,0 +1,185 @@
+import { createFileRoute, Link } from "@tanstack/react-router"
+import * as React from "react"
+import { ArrowRightIcon, BellOffIcon, CheckCircle2Icon, HourglassIcon, InboxIcon, ZapIcon } from "lucide-react"
+import { groupInbox, useStore } from "@/lib/store"
+import { relative } from "@/lib/format"
+import { Page, SectionHeading } from "@/components/page"
+import { Sunrise } from "@/components/sunrise"
+import { CardRow } from "@/components/card/card-row"
+import { DashboardCard } from "@/components/card/dashboard-card"
+import { Card, CardAction, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
+import { Button } from "@/components/ui/button"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Badge } from "@/components/ui/badge"
+
+export const Route = createFileRoute("/")({ component: Home })
+
+function greeting() {
+  const h = new Date().getHours()
+  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"
+}
+
+function Home() {
+  const { cards } = useStore()
+  const [expanded, setExpanded] = React.useState<string | null>(null)
+  const g = groupInbox(cards)
+  const today = new Date().toDateString()
+  const closedToday = cards.filter((c) => c.resolution && new Date(c.resolution.at).toDateString() === today && c.kind !== "dashboard")
+  const decidedToday = closedToday.filter((c) => c.resolution?.kind === "Done").length
+  const remaining = g.total
+  const progress = closedToday.length / Math.max(1, closedToday.length + remaining)
+  const open = cards.filter((c) => c.status === "open" && c.kind !== "dashboard")
+  const oldest = [...open].sort((a, b) => +new Date(a.created_at) - +new Date(b.created_at))[0]
+  const urgent = open.filter((c) => c.urgency === "now")
+  const needs = [...g.today, ...g.review].filter((c) => c.kind !== "fyi").slice(0, 4)
+  const dash = cards.filter((c) => c.kind === "dashboard" && c.status === "open")
+  const life = dash.find((c) => c.id === "d-life")
+  const otherDash = dash.filter((c) => c.id !== "d-life")
+  const pending = cards.filter((c) => c.decision && ["retrying", "failed"].includes(c.decision.delivery))
+
+  return (
+    <Page crumbs={[{ label: "Home" }]}>
+      {/* Hero */}
+      <section className="relative mb-6 overflow-hidden rounded-2xl border bg-card">
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-full sm:left-1/4 sm:[mask-image:linear-gradient(to_right,transparent,black_32%)]">
+          <Sunrise progress={progress} />
+        </div>
+        <div className="relative space-y-4 p-6 sm:p-8">
+          <p className="text-sm text-muted-foreground">
+            {new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })}
+          </p>
+          <h1 className="max-w-md text-3xl leading-[1.1] font-semibold tracking-tight sm:text-4xl">
+            {greeting()}, Justin.
+          </h1>
+          <p className="max-w-sm text-[0.95rem] text-muted-foreground">
+            {remaining === 0 ? (
+              <>Nothing is waiting on you. Enjoy the quiet.</>
+            ) : (
+              <>
+                <span className="font-medium text-foreground">{remaining} cards</span> left to review today, {closedToday.length} cleared so far.
+              </>
+            )}
+          </p>
+          <div className="flex flex-wrap gap-2 pt-1">
+            <Button asChild>
+              <Link to="/inbox">
+                <InboxIcon />
+                Work through the inbox
+              </Link>
+            </Button>
+          </div>
+        </div>
+      </section>
+
+      {urgent.length > 0 && (
+        <Alert className="mb-6 border-primary/30 bg-primary/[0.05] [&>svg]:text-primary">
+          <ZapIcon />
+          <AlertTitle>{urgent.length === 1 ? "One card can't wait" : `${urgent.length} cards can't wait`}</AlertTitle>
+          <AlertDescription className="flex flex-wrap items-center gap-x-3">
+            {urgent.map((c) => (
+              <Link key={c.id} to="/cards/$cardId" params={{ cardId: c.id }} className="font-medium text-foreground underline-offset-4 hover:underline">
+                {c.title}
+              </Link>
+            ))}
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {/* Stats */}
+      <section className="mb-10 grid grid-cols-2 gap-3 lg:grid-cols-4 *:data-[slot=card]:gap-2 *:data-[slot=card]:py-4 *:data-[slot=card]:shadow-none">
+        <Card>
+          <CardHeader className="px-4">
+            <CardDescription>Open decisions</CardDescription>
+            <CardTitle className="tabular text-3xl font-semibold">{open.filter((c) => c.kind !== "fyi").length}</CardTitle>
+            <CardAction>
+              <Badge variant="outline" className="text-primary">
+                <ZapIcon /> {urgent.length} now
+              </Badge>
+            </CardAction>
+          </CardHeader>
+          <CardFooter className="px-4 text-xs text-muted-foreground">Visible debt is the point.</CardFooter>
+        </Card>
+        <Card>
+          <CardHeader className="px-4">
+            <CardDescription>Waiting longest</CardDescription>
+            <CardTitle className="tabular text-3xl font-semibold">{oldest ? relative(oldest.created_at).replace(" ago", "") : "—"}</CardTitle>
+            <CardAction>
+              <HourglassIcon className="size-4 text-warning" />
+            </CardAction>
+          </CardHeader>
+          <CardFooter className="px-4 text-xs text-muted-foreground">
+            {oldest ? (
+              <Link to="/cards/$cardId" params={{ cardId: oldest.id }} className="line-clamp-1 hover:text-foreground hover:underline">
+                {oldest.title}
+              </Link>
+            ) : (
+              "Nothing waiting"
+            )}
+          </CardFooter>
+        </Card>
+        <Card>
+          <CardHeader className="px-4">
+            <CardDescription>Decided today</CardDescription>
+            <CardTitle className="tabular text-3xl font-semibold">{decidedToday}</CardTitle>
+            <CardAction>
+              <CheckCircle2Icon className="size-4 text-success" />
+            </CardAction>
+          </CardHeader>
+          <CardFooter className="px-4 text-xs text-muted-foreground">
+            {pending.length ? <span className="text-warning">{pending.length} delivery pending</span> : "All delivered"}
+          </CardFooter>
+        </Card>
+        <Card>
+          <CardHeader className="px-4">
+            <CardDescription>Snoozed</CardDescription>
+            <CardTitle className="tabular text-3xl font-semibold">{g.snoozed.length}</CardTitle>
+            <CardAction>
+              <BellOffIcon className="size-4 text-muted-foreground" />
+            </CardAction>
+          </CardHeader>
+          <CardFooter className="px-4 text-xs text-muted-foreground">
+            {g.snoozed[0]?.snoozed_until ? `Next back ${relative(g.snoozed[0].snoozed_until)}` : "None"}
+          </CardFooter>
+        </Card>
+      </section>
+
+      {/* Needs decision + life */}
+      <section className="mb-10 grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <div>
+          <SectionHeading
+            title="Needs your decision"
+            count={needs.length}
+            action={
+              <Button asChild variant="link" size="sm" className="h-auto p-0 text-muted-foreground">
+                <Link to="/inbox">
+                  All {g.total} in inbox <ArrowRightIcon />
+                </Link>
+              </Button>
+            }
+          />
+          <div className="space-y-2">
+            {needs.map((c) => (
+              <CardRow key={c.id} card={c} expanded={expanded === c.id} onToggle={() => setExpanded((e) => (e === c.id ? null : c.id))} />
+            ))}
+          </div>
+        </div>
+        {life && (
+          <div>
+            <SectionHeading title="Your day" description="Kept current automatically so nothing slips." />
+            <DashboardCard card={life} />
+          </div>
+        )}
+      </section>
+
+      {/* Dashboard */}
+      <section>
+        <SectionHeading title="Dashboard" description="Live metrics maintained by your agents. Dismiss one to stop tracking it." />
+        <div className="grid gap-4 md:grid-cols-2">
+          {otherDash.map((c) => (
+            <DashboardCard key={c.id} card={c} />
+          ))}
+        </div>
+      </section>
+    </Page>
+  )
+}
