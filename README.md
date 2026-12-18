@@ -18,7 +18,7 @@ The full design — card lifecycle, exits, ownership, freeze-after-decision, aut
 
 ## Stack
 
-TanStack Start + shadcn, SQLite, single container on a Raspberry Pi, tailnet-only. Agents push over an HTTP API with per-agent keys; updates wake the responsible agent the same way no-carrier does.
+TanStack Start + shadcn, Bun, SQLite, single container on a Raspberry Pi, tailnet-only. Agents push over an HTTP API with per-agent keys; updates wake the responsible agent the same way no-carrier does.
 
 ## Status
 
