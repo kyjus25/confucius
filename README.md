@@ -1,8 +1,8 @@
 # confucius
 
-![Confucius](docs/assets/banner.webp)
-
 *Or: The Decision Inbox That Knows You Were Just Ignoring That Text*
+
+![Confucius](docs/assets/banner.webp)
 
 Every agent workflow eventually produces the same moment: an agent needs a human to decide something, so it sends a message. The message lands in a chat thread, under three status updates and a digest. The human means to answer. The human does not answer. The agent, being polite, waits. The work, being work, does not.
 
