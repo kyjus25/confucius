@@ -10,7 +10,7 @@ import { ago, daysAgo, fromNow, hoursAgo } from "@/lib/format"
 import { Page, PageTitle, SectionHeading } from "@/components/page"
 import { BlockView, type BlockContext } from "@/components/blocks/blocks"
 import { DashboardCard } from "@/components/ticket/dashboard-card"
-import { DeliveryBadge, KindBadge, ResolutionBadge, UrgencyBadge, deliveryMeta } from "@/components/ticket/meta"
+import { DeliveryBadge, KindBadge, ResolutionBadge, deliveryMeta } from "@/components/ticket/meta"
 import { DismissButton, OptionButtons, SnoozeMenu, StatusCheckButton } from "@/components/ticket/actions"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -493,7 +493,7 @@ function ComponentsPage() {
 
           <Card className="py-5 shadow-none">
             <CardHeader className="px-5">
-              <CardTitle className="text-sm">Ticket kinds & urgency tokens</CardTitle>
+              <CardTitle className="text-sm">Ticket kinds</CardTitle>
               
             </CardHeader>
             <CardContent className="flex flex-wrap items-center gap-3 px-5">
@@ -501,10 +501,6 @@ function ComponentsPage() {
               <KindBadge kind="attention" />
               <KindBadge kind="fyi" />
               <KindBadge kind="dashboard" />
-              <span className="text-muted-foreground">·</span>
-              <UrgencyBadge urgency="now" />
-              <UrgencyBadge urgency="today" />
-              <UrgencyBadge urgency="whenever" />
               <span className="text-muted-foreground">·</span>
               <Badge variant="outline" className="gap-1 border-warning/40 text-warning">
                 <HourglassIcon className="size-3" />

@@ -74,31 +74,6 @@ export function KindBadge({ kind }: { kind: TicketKind }) {
   )
 }
 
-export function UrgencyBadge({ urgency, className }: { urgency: Urgency; className?: string }) {
-  if (urgency === "now")
-    return (
-      <Badge className={cn("gap-1 bg-destructive/12 text-destructive hover:bg-destructive/15 shadow-none", className)}>
-        <span className="relative flex size-1.5">
-          <span className="absolute inline-flex size-full animate-ping rounded-full bg-destructive opacity-60" />
-          <span className="relative inline-flex size-1.5 rounded-full bg-destructive" />
-        </span>
-        Now
-      </Badge>
-    )
-  if (urgency === "today")
-    return (
-      <Badge variant="secondary" className={cn("gap-1 font-normal", className)}>
-        <ClockIcon className="size-3" />
-        Today
-      </Badge>
-    )
-  return (
-    <Badge variant="outline" className={cn("font-normal text-muted-foreground", className)}>
-      Whenever
-    </Badge>
-  )
-}
-
 export function UrgencyDot({ urgency }: { urgency: Urgency }) {
   return (
     <span

@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router"
 import {
   ArrowUpRightIcon,
   ChevronRightIcon,
-  ClockIcon,
+  CalendarIcon,
   HelpCircleIcon,
   HourglassIcon,
   MessageCircleIcon,
@@ -155,7 +155,7 @@ export function TicketRow({
                 {agentName(ticket.source_agent)}
               </span>
               <span className="inline-flex items-center gap-1 text-xs text-muted-foreground tabular">
-                <ClockIcon className="size-3" />
+                <CalendarIcon className="size-3" />
                 {relative(ticket.created_at)}
               </span>
               {stale && (

@@ -2,6 +2,7 @@ import * as React from "react"
 import { Link } from "@tanstack/react-router"
 import {
   BellOffIcon,
+  CalendarIcon,
   ExternalLinkIcon,
   HistoryIcon,
   HourglassIcon,
@@ -20,7 +21,7 @@ import { agentName } from "@/lib/agents"
 import { dateTime, isStale, relative } from "@/lib/format"
 import { Blocks, MarkdownLite } from "@/components/blocks/blocks"
 import { ChangeNote } from "@/components/ticket/ticket-row"
-import { AgentAvatar, AgentChip, DeliveryBadge, KindBadge, ResolutionBadge, Tag, UrgencyBadge } from "@/components/ticket/meta"
+import { AgentAvatar, AgentChip, DeliveryBadge, KindBadge, ResolutionBadge, Tag } from "@/components/ticket/meta"
 import { DismissButton, EarlierRounds, OptionButtons, RespondedPanel, SnoozeMenu, StatusCheckButton } from "@/components/ticket/actions"
 import { AttachmentChip, TicketChat } from "@/components/ticket/ticket-chat"
 import { LinkIcon } from "@/components/ticket/link-icon"
@@ -65,9 +66,11 @@ export function TicketDetailContent({
     <header className="space-y-3">
       <div className={variant === "drawer" ? "flex flex-wrap items-center gap-2 pr-8" : "flex flex-wrap items-center gap-2"}>
         <KindBadge kind={ticket.kind} />
-        {ticket.kind !== "dashboard" && ticket.kind !== "fyi" && <UrgencyBadge urgency={ticket.urgency} />}
         <AgentChip id={ticket.source_agent} />
-        <span className="text-xs text-muted-foreground tabular">· opened {relative(ticket.created_at)}</span>
+        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground tabular">
+          <CalendarIcon className="size-3" />
+          opened {relative(ticket.created_at)}
+        </span>
       </div>
       <h1 className="text-2xl leading-tight font-semibold tracking-tight sm:text-[1.75rem]">{ticket.title}</h1>
       {(variant === "drawer" || !frozen) && (

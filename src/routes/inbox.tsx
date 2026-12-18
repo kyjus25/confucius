@@ -4,6 +4,7 @@ import { addDays, set } from "date-fns"
 import {
   BellOffIcon,
   BotIcon,
+  CalendarIcon,
   CheckCircle2Icon,
   Columns3Icon,
   FilterIcon,
@@ -260,8 +261,10 @@ function InboxPage() {
         <span className="mt-2.5 flex items-center gap-1.5 pl-4 text-xs text-muted-foreground">
           <AgentAvatar id={c.source_agent} className="size-4 text-[8px]" />
           <span className="truncate">{agentName(c.source_agent)}</span>
-          <span aria-hidden>·</span>
-          <span className="shrink-0">{relative(c.created_at)}</span>
+          <span className="inline-flex shrink-0 items-center gap-1">
+            <CalendarIcon className="size-3" />
+            {relative(c.created_at)}
+          </span>
           <span className="ml-auto flex shrink-0 items-center gap-1.5">
             {c.status !== "open" && c.status !== "responded" && c.status !== "snoozed" && <StatusBadge ticket={c} />}
             <KindIcon className={"size-3.5 " + kindMeta[c.kind].cls} aria-label={kindMeta[c.kind].label} />
