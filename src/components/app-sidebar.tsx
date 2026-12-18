@@ -52,7 +52,7 @@ import { LogoMark } from "./logo"
 import { AgentAvatar } from "./ticket/meta"
 
 export function AppSidebar() {
-  const { data: tickets = [] } = useTickets()
+  const { data: tickets = [], isPending: ticketsPending } = useTickets()
   const { data: me } = useMe()
   const reset = useResetMock()
   const logout = useLogout()
@@ -129,7 +129,7 @@ export function AppSidebar() {
                           <SidebarMenuSubButton asChild isActive={path === "/inbox" && hash === s.hash}>
                             <Link to="/inbox" hash={s.hash}>
                               <span className="flex-1">{s.label}</span>
-                              <span className="text-xs text-muted-foreground tabular">{s.n}</span>
+                              <span className="w-4 text-right text-xs text-muted-foreground tabular">{ticketsPending ? "" : s.n}</span>
                             </Link>
                           </SidebarMenuSubButton>
                         </SidebarMenuSubItem>
@@ -142,6 +142,7 @@ export function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
 
+        {!ticketsPending && perAgent.length > 0 && (
         <SidebarGroup className="group-data-[collapsible=icon]:hidden">
           <SidebarGroupLabel>Open tickets by agent</SidebarGroupLabel>
           <SidebarGroupContent>
@@ -160,6 +161,7 @@ export function AppSidebar() {
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
+        )}
 
         <SidebarGroup className="mt-auto">
           <SidebarGroupLabel>System</SidebarGroupLabel>

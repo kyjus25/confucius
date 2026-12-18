@@ -23,6 +23,7 @@ import { relative } from "@/lib/format"
 import { Page, PageTitle, SectionHeading } from "@/components/page"
 import { TicketRow } from "@/components/ticket/ticket-row"
 import { TicketDrawer } from "@/components/ticket/ticket-drawer"
+import { BoardCardSkeleton, TicketRowsSkeleton } from "@/components/skeletons"
 import { AgentAvatar, kindMeta, StatusBadge, Tag, UrgencyDot } from "@/components/ticket/meta"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -46,7 +47,7 @@ export const Route = createFileRoute("/inbox")({
 })
 
 function InboxPage() {
-  const { data: tickets = [] } = useTickets()
+  const { data: tickets = [], isPending } = useTickets()
   const snooze = useSnooze()
   const unsnooze = useUnsnooze()
   const statusCheck = useCheckStatus()
@@ -285,12 +286,20 @@ function InboxPage() {
         <section key={col.id} className="min-w-64 flex-1 rounded-xl border bg-muted/25 p-2">
           <h2 className="flex items-center gap-2 px-1.5 py-1 text-sm font-semibold">
             {col.title}
-            <span className="rounded-full bg-muted px-1.5 py-px text-xs font-medium text-muted-foreground tabular">
-              {col.tickets.length}
+            <span className="min-w-5 rounded-full bg-muted px-1.5 py-px text-center text-xs font-medium text-muted-foreground tabular">
+              {isPending ? "\u00a0" : col.tickets.length}
             </span>
           </h2>
           <div className="space-y-2">
-            {col.tickets.length === 0 ? (
+            {isPending ? (
+              col.id === "needs-review" ? (
+                <>
+                  <BoardCardSkeleton />
+                  <BoardCardSkeleton />
+                  <BoardCardSkeleton />
+                </>
+              ) : null
+            ) : col.tickets.length === 0 ? (
               <p className="rounded-lg border border-dashed py-6 text-center text-xs text-muted-foreground">Empty</p>
             ) : (
               col.tickets.map(renderBoardTicket)
@@ -305,7 +314,7 @@ function InboxPage() {
     <Page crumbs={[{ label: "Inbox" }]}>
       <PageTitle
         title="Inbox"
-        description={totalVisible === 0 ? "0 to review" : `${totalVisible} to review`}
+        description={isPending ? "\u00a0" : totalVisible === 0 ? "0 to review" : `${totalVisible} to review`}
       >
         <div className="flex flex-wrap items-center gap-2">
           <ToggleGroup
@@ -415,7 +424,11 @@ function InboxPage() {
         </div>
       )}
 
-      {(view === "board"
+      {isPending && view === "list" ? (
+        <TicketRowsSkeleton count={5} />
+      ) : isPending && view === "board" ? (
+        renderBoard()
+      ) : (view === "board"
         ? boardColumns.every((col) => col.tickets.length === 0)
         : totalVisible === 0 && g.snoozed.length === 0 && responded.length === 0) ? (
         <Empty className="my-12 border">

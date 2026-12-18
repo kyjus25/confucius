@@ -21,6 +21,7 @@ import { Badge } from "@/components/ui/badge"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { Skeleton } from "@/components/ui/skeleton"
 
 export const Route = createFileRoute("/attachments")({
   component: AttachmentsPage,
@@ -58,7 +59,7 @@ function fileIcon(mime: Attachment["mime"]) {
 }
 
 function AttachmentsPage() {
-  const { data: tickets = [] } = useTickets()
+  const { data: tickets = [], isPending } = useTickets()
   const [kind, setKind] = React.useState<string>("all")
 
   const all = React.useMemo(() => extractAttachments(tickets), [tickets])
@@ -75,14 +76,14 @@ function AttachmentsPage() {
         title="Attachments"
       >
         <ToggleGroup type="single" value={kind} onValueChange={(v) => setKind(v || "all")} variant="outline" size="sm">
-          <ToggleGroupItem value="all">All ({all.length})</ToggleGroupItem>
+          <ToggleGroupItem value="all">All ({isPending ? "\u00a0" : all.length})</ToggleGroupItem>
           <ToggleGroupItem value="csv">CSV</ToggleGroupItem>
           <ToggleGroupItem value="image">Images</ToggleGroupItem>
           <ToggleGroupItem value="doc">Docs & logs</ToggleGroupItem>
         </ToggleGroup>
       </PageTitle>
 
-      {filtered.length === 0 ? (
+      {!isPending && filtered.length === 0 ? (
         <Empty className="my-12 border">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -104,6 +105,30 @@ function AttachmentsPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
+              {isPending &&
+                [0, 1, 2, 3].map((i) => (
+                  <TableRow key={i} aria-hidden>
+                    <TableCell>
+                      <div className="flex items-center gap-2.5">
+                        <Skeleton className="size-8 shrink-0 rounded-lg" />
+                        <div className="space-y-1.5">
+                          <Skeleton className="h-4 w-40 max-w-full" />
+                          <Skeleton className="h-3.5 w-24" />
+                        </div>
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <Skeleton className="h-4 w-48 max-w-full" />
+                    </TableCell>
+                    <TableCell className="hidden sm:table-cell">
+                      <Skeleton className="h-4 w-20" />
+                    </TableCell>
+                    <TableCell className="hidden md:table-cell">
+                      <Skeleton className="h-4 w-16" />
+                    </TableCell>
+                    <TableCell />
+                  </TableRow>
+                ))}
               {filtered.map((r) => {
                 const f = fileIcon(r.attachment.mime)
                 return (

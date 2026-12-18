@@ -9,6 +9,8 @@ import { Sunrise } from "@/components/sunrise"
 import { TicketRow } from "@/components/ticket/ticket-row"
 import { DashboardCard } from "@/components/ticket/dashboard-card"
 import { TicketDrawer } from "@/components/ticket/ticket-drawer"
+import { DashboardCardSkeleton, TicketRowsSkeleton } from "@/components/skeletons"
+import { Skeleton } from "@/components/ui/skeleton"
 import { Card, CardAction, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -22,7 +24,7 @@ function greeting() {
 }
 
 function Home() {
-  const { data: tickets = [] } = useTickets()
+  const { data: tickets = [], isPending } = useTickets()
   const [drawerId, setDrawerId] = React.useState<string | null>(null)
   const g = groupInbox(tickets)
   const today = new Date().toDateString()
@@ -60,15 +62,17 @@ function Home() {
           <h1 className="max-w-md text-3xl leading-[1.1] font-semibold tracking-tight sm:text-4xl">
             {greeting()}, Justin.
           </h1>
-          <p className="max-w-sm text-[0.95rem] text-muted-foreground">
-            {remaining === 0 ? (
+          <div className="max-w-sm text-[0.95rem] leading-[22px] text-muted-foreground">
+            {isPending ? (
+              <Skeleton className="h-[22px] w-44 max-w-full" />
+            ) : remaining === 0 ? (
               <>Nothing waiting.</>
             ) : (
               <>
                 <span className="font-medium text-foreground">{remaining} to review</span>, {closedToday.length} cleared.
               </>
             )}
-          </p>
+          </div>
           <div className="flex flex-wrap gap-2 pt-1">
             <Button asChild>
               <Link to="/inbox">
@@ -99,25 +103,29 @@ function Home() {
         <Card>
           <CardHeader className="px-4">
             <CardDescription>Open decisions</CardDescription>
-            <CardTitle className="tabular text-3xl font-semibold">{openDecisions}</CardTitle>
-            <CardAction>
-              <Badge variant="outline" className="border-destructive/40 bg-destructive/10 text-destructive">
-                <ZapIcon /> {urgent.length} urgent
-              </Badge>
-            </CardAction>
+            <CardTitle className="tabular text-3xl font-semibold">{isPending ? <Skeleton className="h-9 w-14" /> : openDecisions}</CardTitle>
+            {!isPending && (
+              <CardAction>
+                <Badge variant="outline" className="border-destructive/40 bg-destructive/10 text-destructive">
+                  <ZapIcon /> {urgent.length} urgent
+                </Badge>
+              </CardAction>
+            )}
           </CardHeader>
-          <CardFooter className="px-4 text-xs text-muted-foreground">{openSub}</CardFooter>
+          <CardFooter className="px-4 text-xs text-muted-foreground">{isPending ? <Skeleton className="h-4 w-20" /> : openSub}</CardFooter>
         </Card>
         <Card>
           <CardHeader className="px-4">
             <CardDescription>Waiting longest</CardDescription>
-            <CardTitle className="tabular text-3xl font-semibold">{oldest ? relative(oldest.created_at).replace(" ago", "") : "-"}</CardTitle>
+            <CardTitle className="tabular text-3xl font-semibold">{isPending ? <Skeleton className="h-9 w-14" /> : oldest ? relative(oldest.created_at).replace(" ago", "") : "-"}</CardTitle>
             <CardAction>
               <HourglassIcon className="size-4 text-warning" />
             </CardAction>
           </CardHeader>
           <CardFooter className="px-4 text-xs text-muted-foreground">
-            {oldest ? (
+            {isPending ? (
+              <Skeleton className="h-4 w-28" />
+            ) : oldest ? (
               <button onClick={() => setDrawerId(oldest.id)} className="line-clamp-1 text-left hover:text-foreground hover:underline">
                 {oldest.title}
               </button>
@@ -129,25 +137,25 @@ function Home() {
         <Card>
           <CardHeader className="px-4">
             <CardDescription>Answered today</CardDescription>
-            <CardTitle className="tabular text-3xl font-semibold">{respondedToday}</CardTitle>
+            <CardTitle className="tabular text-3xl font-semibold">{isPending ? <Skeleton className="h-9 w-14" /> : respondedToday}</CardTitle>
             <CardAction>
               <CheckCircle2Icon className="size-4 text-success" />
             </CardAction>
           </CardHeader>
           <CardFooter className="px-4 text-xs text-muted-foreground">
-            {pending.length ? <span className="text-warning">{pending.length} delivery pending</span> : "All delivered"}
+            {isPending ? <Skeleton className="h-4 w-20" /> : pending.length ? <span className="text-warning">{pending.length} delivery pending</span> : "All delivered"}
           </CardFooter>
         </Card>
         <Card>
           <CardHeader className="px-4">
             <CardDescription>Snoozed</CardDescription>
-            <CardTitle className="tabular text-3xl font-semibold">{g.snoozed.length}</CardTitle>
+            <CardTitle className="tabular text-3xl font-semibold">{isPending ? <Skeleton className="h-9 w-14" /> : g.snoozed.length}</CardTitle>
             <CardAction>
               <BellOffIcon className="size-4 text-muted-foreground" />
             </CardAction>
           </CardHeader>
           <CardFooter className="px-4 text-xs text-muted-foreground">
-            {g.snoozed[0]?.snoozed_until ? `Next back ${relative(g.snoozed[0].snoozed_until)}` : "None"}
+            {isPending ? <Skeleton className="h-4 w-20" /> : g.snoozed[0]?.snoozed_until ? `Next back ${relative(g.snoozed[0].snoozed_until)}` : "None"}
           </CardFooter>
         </Card>
       </section>
@@ -157,26 +165,37 @@ function Home() {
         <div>
           <SectionHeading
             title="Needs your decision"
-            count={needs.length}
+            count={isPending ? undefined : needs.length}
             action={
               <Button asChild variant="link" size="sm" className="h-auto p-0 text-muted-foreground">
                 <Link to="/inbox">
-                  All {g.total} in inbox <ArrowRightIcon />
+                  All{isPending ? "" : ` ${g.total}`} in inbox <ArrowRightIcon />
                 </Link>
               </Button>
             }
           />
-          <div className="space-y-2">
-            {needs.map((c) => (
-              <TicketRow key={c.id} ticket={c} onToggle={() => setDrawerId(c.id)} />
-            ))}
-          </div>
+          {isPending ? (
+            <TicketRowsSkeleton count={4} />
+          ) : (
+            <div className="space-y-2">
+              {needs.map((c) => (
+                <TicketRow key={c.id} ticket={c} onToggle={() => setDrawerId(c.id)} />
+              ))}
+            </div>
+          )}
         </div>
-        {life && (
+        {isPending ? (
           <div>
             <SectionHeading title="Your day" />
-            <DashboardCard ticket={life} onOpen={() => setDrawerId(life.id)} />
+            <DashboardCardSkeleton lines={5} />
           </div>
+        ) : (
+          life && (
+            <div>
+              <SectionHeading title="Your day" />
+              <DashboardCard ticket={life} onOpen={() => setDrawerId(life.id)} />
+            </div>
+          )
         )}
       </section>
 
@@ -184,9 +203,16 @@ function Home() {
       <section>
         <SectionHeading title="Dashboard" />
         <div className="grid gap-4 md:grid-cols-2">
-          {otherDash.map((c) => (
-            <DashboardCard key={c.id} ticket={c} onOpen={() => setDrawerId(c.id)} />
-          ))}
+          {isPending ? (
+            <>
+              <DashboardCardSkeleton />
+              <DashboardCardSkeleton lines={4} />
+              <DashboardCardSkeleton lines={4} />
+              <DashboardCardSkeleton />
+            </>
+          ) : (
+            otherDash.map((c) => <DashboardCard key={c.id} ticket={c} onOpen={() => setDrawerId(c.id)} />)
+          )}
         </div>
       </section>
 

@@ -11,14 +11,16 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { DashboardCardSkeleton } from "@/components/skeletons"
+import { Skeleton } from "@/components/ui/skeleton"
 
 export const Route = createFileRoute("/agents")({
   component: AgentsPage,
 })
 
 function AgentsPage() {
-  const { data: tickets = [] } = useTickets()
-  const { data: agents = [] } = useAgents()
+  const { data: tickets = [], isPending: ticketsPending } = useTickets()
+  const { data: agents = [], isPending: agentsPending } = useAgents()
   const retryDelivery = useRetryDelivery()
   const simulatePush = useSimulatePush()
   const simulateUpdateInPlace = useSimulateUpdateInPlace()
@@ -109,7 +111,7 @@ function AgentsPage() {
       <section className="mb-10">
         <SectionHeading
           title="Wake ping & decision delivery"
-          count={decisions.length}
+          count={ticketsPending ? undefined : decisions.length}
         />
         <div className="overflow-hidden rounded-xl border bg-card">
           <Table>
@@ -124,6 +126,30 @@ function AgentsPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
+              {ticketsPending &&
+                [0, 1, 2].map((i) => (
+                  <TableRow key={i} aria-hidden>
+                    <TableCell>
+                      <div className="space-y-1.5">
+                        <Skeleton className="h-4 w-48 max-w-full" />
+                        <Skeleton className="h-3.5 w-16" />
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <Skeleton className="h-4 w-20" />
+                    </TableCell>
+                    <TableCell>
+                      <Skeleton className="h-4 w-24" />
+                    </TableCell>
+                    <TableCell className="hidden xl:table-cell">
+                      <Skeleton className="h-4 w-40" />
+                    </TableCell>
+                    <TableCell>
+                      <Skeleton className="h-5 w-20 rounded-full" />
+                    </TableCell>
+                    <TableCell />
+                  </TableRow>
+                ))}
               {decisions.map((c) => {
                 const d = c.decision!
                 const needsRetry = d.delivery === "retrying" || d.delivery === "failed"
@@ -173,9 +199,16 @@ function AgentsPage() {
       <section>
         <SectionHeading
           title="Registered agents"
-          count={agents.length}
+          count={agentsPending ? undefined : agents.length}
         />
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {agentsPending && (
+            <>
+              <DashboardCardSkeleton lines={2} />
+              <DashboardCardSkeleton lines={2} />
+              <DashboardCardSkeleton lines={2} />
+            </>
+          )}
           {agents.map((a) => {
             const openCount = tickets.filter((c) => c.source_agent === a.id && c.status === "open" && c.kind !== "dashboard").length
             const dashCount = tickets.filter((c) => c.source_agent === a.id && c.kind === "dashboard" && c.status === "open").length

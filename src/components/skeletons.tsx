@@ -1,9 +1,11 @@
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
 
-// Layout-matched loading placeholders. Dimensions mirror the real
-// components (hero, stat cards, ticket rows, detail header) so content
-// does not jump when data lands. All neutral grey via Skeleton.
+// Loading placeholders for data-dependent regions only. The app shell,
+// sidebar nav, page titles, and static controls render immediately;
+// these stand in for ticket rows, dashboard card contents, and the
+// ticket detail body, sized to match so content does not jump.
+// All neutral grey via Skeleton.
 
 export function TicketRowSkeleton({ title = "w-2/3", summary = "w-5/6" }: { title?: string; summary?: string }) {
   return (
@@ -25,31 +27,53 @@ export function TicketRowSkeleton({ title = "w-2/3", summary = "w-5/6" }: { titl
   )
 }
 
-function SectionHeadingSkeleton({ title = "w-36" }: { title?: string }) {
+export function TicketRowsSkeleton({ count = 4 }: { count?: number }) {
+  const widths = [
+    { title: "w-3/4", summary: "w-5/6" },
+    { title: "w-1/2", summary: "w-2/3" },
+    { title: "w-2/3", summary: "w-3/4" },
+    { title: "w-3/5", summary: "w-1/2" },
+  ]
   return (
-    <div className="mb-3 flex items-end justify-between gap-3" aria-hidden>
-      <Skeleton className={cn("h-5", title)} />
-      <Skeleton className="h-4 w-24" />
+    <div className="space-y-2" aria-hidden>
+      {Array.from({ length: count }).map((_, i) => (
+        <TicketRowSkeleton key={i} {...widths[i % widths.length]} />
+      ))}
     </div>
   )
 }
 
-function StatCardSkeleton() {
-  // Mirrors the dashboard stat Card: py-6, gap-6, px-4 header/footer.
+/** Rows inside a bordered divide-y list (history, calendar). */
+export function ListRowsSkeleton({ count = 4 }: { count?: number }) {
   return (
-    <div className="flex flex-col gap-6 rounded-xl border bg-card py-6 shadow-sm" aria-hidden>
-      <div className="space-y-2 px-4">
-        <Skeleton className="h-5 w-24" />
-        <Skeleton className="h-9 w-14" />
+    <div className="divide-y overflow-hidden rounded-xl border bg-card" aria-hidden>
+      {Array.from({ length: count }).map((_, i) => (
+        <div key={i} className="space-y-2 px-4 py-3.5 sm:px-5">
+          <Skeleton className={cn("h-5 max-w-full", i % 2 ? "w-1/2" : "w-2/3")} />
+          <Skeleton className="h-4 w-1/3 max-w-full" />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+export function BoardCardSkeleton() {
+  return (
+    <div className="rounded-lg border bg-card px-3 py-2.5 shadow-xs" aria-hidden>
+      <div className="flex items-start gap-2">
+        <Skeleton className="mt-1 size-2 shrink-0 rounded-full" />
+        <Skeleton className="h-5 w-4/5" />
       </div>
-      <div className="px-4">
-        <Skeleton className="h-4 w-20" />
+      <div className="mt-2.5 flex items-center gap-1.5 pl-4">
+        <Skeleton className="size-4 rounded-full" />
+        <Skeleton className="h-4 w-14" />
+        <Skeleton className="h-4 w-12" />
       </div>
     </div>
   )
 }
 
-function DashboardCardSkeleton({ lines = 3 }: { lines?: number }) {
+export function DashboardCardSkeleton({ lines = 3 }: { lines?: number }) {
   // Mirrors DashboardCard: py-5, gap-4, px-5 header/content.
   return (
     <div className="flex h-full flex-col gap-4 rounded-xl border bg-card py-5 shadow-none" aria-hidden>
@@ -69,107 +93,16 @@ function DashboardCardSkeleton({ lines = 3 }: { lines?: number }) {
   )
 }
 
-export function DashboardSkeleton() {
-  return (
-    <div aria-hidden>
-      {/* Hero */}
-      <section className="mb-6 rounded-2xl border bg-card">
-        <div className="space-y-4 p-6 sm:p-8">
-          <Skeleton className="h-5 w-44" />
-          <Skeleton className="h-[35px] w-80 max-w-full sm:h-11" />
-          <Skeleton className="h-6 w-64 max-w-full" />
-          <div className="pt-1">
-            <Skeleton className="h-9 w-32 rounded-md" />
-          </div>
-        </div>
-      </section>
-
-      {/* Stats */}
-      <section className="mb-10 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCardSkeleton />
-        <StatCardSkeleton />
-        <StatCardSkeleton />
-        <StatCardSkeleton />
-      </section>
-
-      {/* Needs decision + life */}
-      <section className="mb-10 grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div>
-          <SectionHeadingSkeleton title="w-40" />
-          <div className="space-y-2">
-            <TicketRowSkeleton title="w-3/4" />
-            <TicketRowSkeleton title="w-1/2" summary="w-2/3" />
-            <TicketRowSkeleton title="w-2/3" summary="w-3/4" />
-            <TicketRowSkeleton title="w-3/5" summary="w-1/2" />
-          </div>
-        </div>
-        <div>
-          <SectionHeadingSkeleton title="w-20" />
-          <DashboardCardSkeleton lines={5} />
-        </div>
-      </section>
-
-      {/* Dashboard grid */}
-      <section>
-        <SectionHeadingSkeleton title="w-28" />
-        <div className="grid gap-4 md:grid-cols-2">
-          <DashboardCardSkeleton />
-          <DashboardCardSkeleton lines={4} />
-          <DashboardCardSkeleton lines={4} />
-          <DashboardCardSkeleton />
-        </div>
-      </section>
-    </div>
-  )
-}
-
-export function InboxSkeleton() {
-  return (
-    <div aria-hidden>
-      {/* PageTitle + toolbar */}
-      <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-        <div className="space-y-1.5">
-          <Skeleton className="h-9 w-24" />
-          <Skeleton className="h-5 w-20" />
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Skeleton className="h-8 w-[72px] rounded-md" />
-          <Skeleton className="hidden h-8 w-64 rounded-md sm:block" />
-          <Skeleton className="h-8 w-36 rounded-md" />
-          <Skeleton className="h-8 w-36 rounded-md" />
-        </div>
-      </div>
-
-      <div className="space-y-10">
-        <section>
-          <SectionHeadingSkeleton title="w-16" />
-          <div className="space-y-2">
-            <TicketRowSkeleton title="w-3/4" />
-            <TicketRowSkeleton title="w-1/2" summary="w-2/3" />
-            <TicketRowSkeleton title="w-2/3" summary="w-3/4" />
-          </div>
-        </section>
-        <section>
-          <SectionHeadingSkeleton title="w-28" />
-          <div className="space-y-2">
-            <TicketRowSkeleton title="w-3/5" summary="w-1/2" />
-            <TicketRowSkeleton title="w-2/3" />
-          </div>
-        </section>
-      </div>
-    </div>
-  )
-}
-
 export function TicketDetailSkeleton() {
-  // Header order matches TicketDetailContent: chips, title, buttons, summary.
+  // Everything here is ticket data. Header order matches
+  // TicketDetailContent: chips, title, buttons, summary. Rail labels
+  // are static, so they render as real text.
   return (
     <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]" aria-hidden>
       <div className="min-w-0 space-y-6">
         <header className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <Skeleton className="h-[22px] w-24 rounded-full" />
-            <Skeleton className="h-[22px] w-16 rounded-full" />
             <Skeleton className="h-[22px] w-20 rounded-full" />
             <Skeleton className="h-4 w-24" />
           </div>
@@ -213,11 +146,7 @@ export function TicketDetailSkeleton() {
         <div className="rounded-xl border bg-card py-4 shadow-none">
           <div className="space-y-4 px-4">
             <div className="space-y-1">
-              <Skeleton className="h-4 w-24" />
-              <Skeleton className="h-5 w-32" />
-            </div>
-            <div className="space-y-1">
-              <Skeleton className="h-4 w-24" />
+              <p className="text-xs text-muted-foreground">Owning agent</p>
               <div className="flex items-center gap-2 pt-0.5">
                 <Skeleton className="size-8 rounded-full" />
                 <div className="space-y-1">
@@ -227,7 +156,7 @@ export function TicketDetailSkeleton() {
               </div>
             </div>
             <div className="space-y-1.5">
-              <Skeleton className="h-4 w-12" />
+              <p className="text-xs text-muted-foreground">Tags</p>
               <div className="flex gap-1.5">
                 <Skeleton className="h-5 w-16 rounded-full" />
                 <Skeleton className="h-5 w-20 rounded-full" />
@@ -237,48 +166,19 @@ export function TicketDetailSkeleton() {
         </div>
         <div className="rounded-xl border bg-card py-4 shadow-none">
           <div className="space-y-2 px-4">
-            <Skeleton className="h-4 w-24" />
+            <p className="text-xs font-semibold text-muted-foreground">Provenance</p>
             <Skeleton className="h-4 w-full" />
             <Skeleton className="h-4 w-5/6" />
           </div>
         </div>
-      </aside>
-    </div>
-  )
-}
-
-export function SidebarSkeleton() {
-  return (
-    <div className="hidden w-64 shrink-0 flex-col border-r bg-sidebar p-2 md:flex" aria-hidden>
-      {/* Logo */}
-      <div className="flex items-center gap-2.5 p-2">
-        <Skeleton className="size-8 shrink-0 rounded-lg" />
-        <Skeleton className="h-7 w-28" />
-      </div>
-      {/* Nav */}
-      <div className="mt-2 space-y-1 p-2">
-        {["w-16", "w-14", "w-20", "w-24", "w-16"].map((w, i) => (
-          <div key={i} className="flex h-8 items-center gap-2 px-2">
-            <Skeleton className="size-4 shrink-0 rounded" />
-            <Skeleton className={cn("h-4", w)} />
+        <div className="rounded-xl border bg-card py-4 shadow-none">
+          <div className="space-y-2 px-4">
+            <p className="text-xs font-semibold text-muted-foreground">History</p>
+            <Skeleton className="h-4 w-2/3" />
+            <Skeleton className="h-4 w-1/2" />
           </div>
-        ))}
-        <div className="space-y-1 py-1 pl-6">
-          {["w-16", "w-24", "w-12", "w-10", "w-20", "w-16"].map((w, i) => (
-            <div key={i} className="flex h-7 items-center px-2">
-              <Skeleton className={cn("h-4", w)} />
-            </div>
-          ))}
         </div>
-      </div>
-      {/* Footer user */}
-      <div className="mt-auto flex items-center gap-2 p-2">
-        <Skeleton className="size-8 shrink-0 rounded-lg" />
-        <div className="space-y-1">
-          <Skeleton className="h-4 w-24" />
-          <Skeleton className="h-3.5 w-36" />
-        </div>
-      </div>
+      </aside>
     </div>
   )
 }

@@ -12,13 +12,14 @@ import { Button } from "@/components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { ListRowsSkeleton } from "@/components/skeletons"
 
 export const Route = createFileRoute("/history")({
   component: HistoryPage,
 })
 
 function HistoryPage() {
-  const { data: tickets = [] } = useTickets()
+  const { data: tickets = [], isPending } = useTickets()
   const retryDelivery = useRetryDelivery()
   const [resolution, setResolution] = React.useState<string>("all")
   const [agent, setAgent] = React.useState<string>("all")
@@ -88,16 +89,18 @@ function HistoryPage() {
           size="sm"
           className="flex-wrap"
         >
-          <ToggleGroupItem value="all">All ({counts.all})</ToggleGroupItem>
-          <ToggleGroupItem value="Done">Done ({counts.Done})</ToggleGroupItem>
-          <ToggleGroupItem value="Resolved">Resolved ({counts.Resolved})</ToggleGroupItem>
-          <ToggleGroupItem value="Dismissed">Dismissed ({counts.Dismissed})</ToggleGroupItem>
-          <ToggleGroupItem value="Acknowledged">Acknowledged ({counts.Acknowledged})</ToggleGroupItem>
-          <ToggleGroupItem value="Withdrawn">Withdrawn ({counts.Withdrawn})</ToggleGroupItem>
+          <ToggleGroupItem value="all">All ({isPending ? "\u00a0" : counts.all})</ToggleGroupItem>
+          <ToggleGroupItem value="Done">Done ({isPending ? "\u00a0" : counts.Done})</ToggleGroupItem>
+          <ToggleGroupItem value="Resolved">Resolved ({isPending ? "\u00a0" : counts.Resolved})</ToggleGroupItem>
+          <ToggleGroupItem value="Dismissed">Dismissed ({isPending ? "\u00a0" : counts.Dismissed})</ToggleGroupItem>
+          <ToggleGroupItem value="Acknowledged">Acknowledged ({isPending ? "\u00a0" : counts.Acknowledged})</ToggleGroupItem>
+          <ToggleGroupItem value="Withdrawn">Withdrawn ({isPending ? "\u00a0" : counts.Withdrawn})</ToggleGroupItem>
         </ToggleGroup>
       </div>
 
-      {grouped.length === 0 ? (
+      {isPending ? (
+        <ListRowsSkeleton count={5} />
+      ) : grouped.length === 0 ? (
         <Empty className="my-12 border">
           <EmptyHeader>
             <EmptyMedia variant="icon">

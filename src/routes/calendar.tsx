@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { ListRowsSkeleton } from "@/components/skeletons"
 
 export const Route = createFileRoute("/calendar")({
   component: CalendarPage,
@@ -86,7 +87,7 @@ export function extractCalendarItems(tickets: Ticket[]): CalItem[] {
 }
 
 function CalendarPage() {
-  const { data: tickets = [] } = useTickets()
+  const { data: tickets = [], isPending } = useTickets()
   const [selected, setSelected] = React.useState<Date | undefined>(undefined)
   const [filter, setFilter] = React.useState<string>("all")
 
@@ -117,7 +118,7 @@ function CalendarPage() {
         title="Calendar"
       >
         <ToggleGroup type="single" value={filter} onValueChange={(v) => setFilter(v || "all")} variant="outline" size="sm">
-          <ToggleGroupItem value="all">All ({allItems.length})</ToggleGroupItem>
+          <ToggleGroupItem value="all">All ({isPending ? "\u00a0" : allItems.length})</ToggleGroupItem>
           <ToggleGroupItem value="deadline">Deadlines</ToggleGroupItem>
           <ToggleGroupItem value="event">Events</ToggleGroupItem>
           <ToggleGroupItem value="snoozed">Snoozed</ToggleGroupItem>
@@ -150,7 +151,9 @@ function CalendarPage() {
         </div>
 
         <div className="min-w-0 space-y-6">
-          {grouped.length === 0 ? (
+          {isPending ? (
+            <ListRowsSkeleton count={4} />
+          ) : grouped.length === 0 ? (
             <Empty className="border">
               <EmptyHeader>
                 <EmptyMedia variant="icon">

@@ -18,7 +18,7 @@ function TicketDetailPage() {
 
   if (isPending) {
     return (
-      <Page crumbs={[{ label: "Inbox", to: "/inbox" }, { label: "Loading" }]}>
+      <Page crumbs={[{ label: "Inbox", to: "/inbox" }, { label: "Ticket" }]}>
         <TicketDetailSkeleton />
       </Page>
     )
