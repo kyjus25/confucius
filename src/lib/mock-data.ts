@@ -1,4 +1,4 @@
-import type { Card } from "./types"
+import type { Ticket } from "./types"
 import { SCHEMA_VERSION } from "./types"
 import { ago, daysAgo, fromNow, hoursAgo } from "./format"
 
@@ -22,9 +22,9 @@ export function mockShot(label: string, hue = 48, variant: "ui" | "chart" | "lis
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`
 }
 
-type Seed = Partial<Card> & Pick<Card, "id" | "title" | "summary" | "kind" | "source_agent">
+type Seed = Partial<Ticket> & Pick<Ticket, "id" | "title" | "summary" | "kind" | "source_agent">
 
-function card(seed: Seed): Card {
+function ticket(seed: Seed): Ticket {
   const created = seed.created_at ?? hoursAgo(3)
   return {
     schema_version: SCHEMA_VERSION,
@@ -40,7 +40,7 @@ function card(seed: Seed): Card {
     questions: [],
     responses: [],
     provenance: { basis: "Pushed by agent", infoAge: created, confidence: "high" },
-    history: [{ at: created, who: seed.source_agent, kind: "created", note: "Card created" }],
+    history: [{ at: created, who: seed.source_agent, kind: "created", note: "Ticket created" }],
     history_summary: [],
     chat: [],
     attachments: [],
@@ -50,10 +50,10 @@ function card(seed: Seed): Card {
 
 const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
-export const MOCK_CARDS: Card[] = [
+export const MOCK_TICKETS: Ticket[] = [
   // ───────────────────────── Decisions (open) ─────────────────────────
-  card({
-    id: "c-hetzner",
+  ticket({
+    id: "39c3ac3b-070e-4ec9-addf-4734c20a3ca5",
     kind: "decision",
     source_agent: "dex",
     title: "Approve $240 Hetzner renewal before it lapses tonight",
@@ -85,7 +85,7 @@ export const MOCK_CARDS: Card[] = [
     questions: [
       {
         id: "q1",
-        prompt: "Should I update the expired card and renew the AX41 server for another year ($240)?",
+        prompt: "Should I update the expired ticket and renew the AX41 server for another year ($240)?",
         options: [
         { id: "approve", label: "Approve", recommended: true, detail: "Update card, renew 12 months" },
         { id: "monthly", label: "Switch to monthly", detail: "$22/mo, cancel anytime" },
@@ -99,14 +99,14 @@ export const MOCK_CARDS: Card[] = [
     ],
     attachments: [{ id: "a3", name: "hetzner-invoice-R0049-221.pdf", size: "84 KB", mime: "application/pdf", from: "dex" }],
     provenance: { basis: "Two Hetzner billing emails (Dec 16, Dec 18) and the server's 30-day metrics", infoAge: ago(22), confidence: "high" },
-    history_summary: ["Created from Hetzner's first reminder email", "Updated when the second reminder arrived and the expired card was confirmed"],
+    history_summary: ["Created from Hetzner's first reminder email", "Updated when the second reminder arrived and the expired ticket was confirmed"],
     history: [
-      { at: hoursAgo(1.5), who: "dex", kind: "created", note: "Card created from Hetzner billing email" },
+      { at: hoursAgo(1.5), who: "dex", kind: "created", note: "Ticket created from Hetzner billing email" },
       { at: ago(22), who: "dex", kind: "updated", note: "Hetzner sent a second reminder" },
     ],
   }),
-  card({
-    id: "c-pr75",
+  ticket({
+    id: "df6b56e5-fd0f-487c-bcce-632400ce4c17",
     kind: "decision",
     source_agent: "dex",
     title: "Merge hold on PR #75: Cherry rerun still fails 1 of 46",
@@ -203,7 +203,7 @@ export const MOCK_CARDS: Card[] = [
         id: "q3",
         prompt: "Refresh the PR preview for Shawn to poke at?",
         options: [
-          { id: "refresh", label: "Refresh preview", detail: "Rebuilds nc-pr75 with the current head" },
+          { id: "refresh", label: "Refresh preview", detail: "Rebuilds ndf6b56e5-fd0f-487c-bcce-632400ce4c17 with the current head" },
           { id: "leave", label: "Leave it", recommended: true, detail: "Preview still matches the failing head" },
         ],
       },
@@ -214,8 +214,8 @@ export const MOCK_CARDS: Card[] = [
       { label: "no-carrier #412", href: "#", kind: "board" },
     ],
     relates_to: [
-      { label: "PR #79 progress (FYI)", href: "/cards/c-fyi-79", kind: "card" },
-      { label: "E2E batch dashboard", href: "/cards/d-e2e", kind: "card" },
+      { label: "PR #79 progress (FYI)", href: "/tickets/b015e774-70ba-417e-968c-70e339ece981", kind: "confucius" },
+      { label: "E2E batch dashboard", href: "/tickets/1793e507-5f1d-4e06-9d79-73e0571edcf3", kind: "confucius" },
     ],
     provenance: { basis: "Cherry CI run #2219 and the no-carrier #412 thread", infoAge: ago(12), confidence: "high" },
     history_summary: [
@@ -224,7 +224,7 @@ export const MOCK_CARDS: Card[] = [
       "Cherry rerun finished: still failing on the same test",
     ],
     history: [
-      { at: hoursAgo(26), who: "dex", kind: "created", note: "Card created from no-carrier #412" },
+      { at: hoursAgo(26), who: "dex", kind: "created", note: "Ticket created from no-carrier #412" },
       { at: hoursAgo(9), who: "cosmo", kind: "updated", note: "Cosmo suggested adding the failing test name" },
       { at: hoursAgo(8), who: "dex", kind: "updated", note: "Applied Cosmo's suggestion" },
       { at: ago(12), who: "dex", kind: "updated", note: "Cherry rerun finished: still 1 failing" },
@@ -235,7 +235,7 @@ export const MOCK_CARDS: Card[] = [
         id: "m2",
         at: hoursAgo(10),
         from: "dex",
-        body: "It existed. It has been green on main for 40 runs. It only fails on this branch, on the second token rotation. I added the failing test to the card summary.",
+        body: "It existed. It has been green on main for 40 runs. It only fails on this branch, on the second token rotation. I added the failing test to the ticket summary.",
       },
       {
         id: "m3",
@@ -253,8 +253,8 @@ export const MOCK_CARDS: Card[] = [
       },
     ],
   }),
-  card({
-    id: "c-pavlov",
+  ticket({
+    id: "8f7c6656-8ff8-4944-9f40-bff53d47edd5",
     kind: "decision",
     source_agent: "pm-check",
     title: "Untracked Pavlov time on Dec 10: how many hours for PB-1896?",
@@ -314,8 +314,8 @@ export const MOCK_CARDS: Card[] = [
     provenance: { basis: "git log for pavlov-api, Google Calendar, Jira worklogs", infoAge: hoursAgo(5), confidence: "medium" },
     history_summary: ["Created by Friday's PM check"],
   }),
-  card({
-    id: "c-heed-layout",
+  ticket({
+    id: "2032c4be-3eff-4e6b-9996-11c033e233b7",
     kind: "decision",
     source_agent: "dex",
     title: "Pick the layout for Heed's morning check-in",
@@ -330,12 +330,12 @@ export const MOCK_CARDS: Card[] = [
       {
         type: "comparison",
         columns: [
-          { optionId: "a", label: "A · Stacked", image: { src: mockShot("A · stacked cards", 250), alt: "Layout A mockup", caption: "One question per screen" } },
+          { optionId: "a", label: "A · Stacked", image: { src: mockShot("A · stacked tickets", 250), alt: "Layout A mockup", caption: "One question per screen" } },
           { optionId: "b", label: "B · Question first", recommended: true, image: { src: mockShot("B · question first", 48), alt: "Layout B mockup", caption: "Yesterday one tap away" } },
           { optionId: "c", label: "C · Checklist", image: { src: mockShot("C · checklist", 155, "list"), alt: "Layout C mockup", caption: "Single checklist" } },
         ],
         rows: [
-          { criterion: "Effort", cells: { a: "Small: reorder existing cards", b: "**Medium**: new drawer for yesterday", c: "Small: collapse to one list" } },
+          { criterion: "Effort", cells: { a: "Small: reorder existing tickets", b: "**Medium**: new drawer for yesterday", c: "Small: collapse to one list" } },
           { criterion: "Morning focus", cells: { a: "Slowest, most focused", b: "Question first, context below", c: "Fastest, least reflective" } },
           { criterion: "Ships to", cells: { a: "Behind `heed.layout=a`", b: ["Flag `heed.layout=b`", "You only, first week"] } },
         ],
@@ -355,8 +355,8 @@ export const MOCK_CARDS: Card[] = [
     attachments: [{ id: "a4", name: "heed-checkin-wireframes.png", size: "418 KB", mime: "image/png", from: "dex" }],
     provenance: { basis: "Heed design notes, Dec 14 chat with Justin", infoAge: hoursAgo(20), confidence: "medium" },
   }),
-  card({
-    id: "c-pork",
+  ticket({
+    id: "d2b52680-5075-4915-86e3-051dbb448f19",
     kind: "decision",
     source_agent: "dex",
     title: "jurassic-pork cleanup is blocked by the execution-risk check",
@@ -401,8 +401,8 @@ export const MOCK_CARDS: Card[] = [
     ],
     provenance: { basis: "NAS scan on Dec 16 and git status of the repo", infoAge: daysAgo(2), confidence: "high" },
   }),
-  card({
-    id: "c-pr81",
+  ticket({
+    id: "5d5e7a05-4238-4097-bb6c-2fcea5967449",
     kind: "decision",
     source_agent: "pr-watcher",
     title: "Shawn requested your review on PR #81: receiver backoff",
@@ -447,8 +447,8 @@ export const MOCK_CARDS: Card[] = [
   }),
 
   // ───────────────────────── Attention ─────────────────────────
-  card({
-    id: "c-flake",
+  ticket({
+    id: "9c997c99-f39a-4fc1-822e-19d8e37aa50a",
     kind: "attention",
     source_agent: "e2e-watcher",
     title: "Nightly E2E flake rate is climbing: 6% this week",
@@ -486,8 +486,8 @@ export const MOCK_CARDS: Card[] = [
     ],
     provenance: { basis: "Last 42 nightly runs", infoAge: hoursAgo(7), confidence: "high" },
   }),
-  card({
-    id: "c-issue112",
+  ticket({
+    id: "83044864-1436-4d3f-9cd1-04c25b8def46",
     kind: "attention",
     source_agent: "pr-watcher",
     title: "Issue #112 reporter is waiting on a repro answer",
@@ -519,8 +519,8 @@ export const MOCK_CARDS: Card[] = [
   }),
 
   // ───────────────────────── Stale (over a week) ─────────────────────────
-  card({
-    id: "c-tailscale",
+  ticket({
+    id: "f2fb3796-128f-4f21-a731-973ba3d4b89f",
     kind: "decision",
     source_agent: "dex",
     title: "Rotate the Tailscale auth key used by the Pi?",
@@ -543,8 +543,8 @@ export const MOCK_CARDS: Card[] = [
     ],
     provenance: { basis: "Tailscale admin API", infoAge: daysAgo(9), confidence: "high" },
   }),
-  card({
-    id: "c-dentist",
+  ticket({
+    id: "7b5e6d78-485f-4121-a2eb-742f3dc350aa",
     kind: "attention",
     source_agent: "dex",
     title: "Rachel asked you to book the kids' dentist follow-up",
@@ -568,8 +568,8 @@ export const MOCK_CARDS: Card[] = [
   }),
 
   // ───────────────────────── Snoozed ─────────────────────────
-  card({
-    id: "c-domain",
+  ticket({
+    id: "6b64456f-1ddc-4895-8974-9d5e274fa0db",
     kind: "decision",
     source_agent: "dex",
     title: "Renew justinwhite.dev for 3 years?",
@@ -592,8 +592,8 @@ export const MOCK_CARDS: Card[] = [
     ],
     provenance: { basis: "Cloudflare registrar", infoAge: daysAgo(4) },
   }),
-  card({
-    id: "c-backup",
+  ticket({
+    id: "722bc077-3229-4aad-a280-9e9f14087f07",
     kind: "attention",
     source_agent: "dex",
     title: "Photo library backup is 2 weeks behind",
@@ -611,8 +611,8 @@ export const MOCK_CARDS: Card[] = [
   }),
 
   // ───────────────────────── FYI ─────────────────────────
-  card({
-    id: "c-fyi-79",
+  ticket({
+    id: "b015e774-70ba-417e-968c-70e339ece981",
     kind: "fyi",
     source_agent: "dex",
     title: "No-carrier: PR #79 is open and waiting on Shawn's merge call",
@@ -623,12 +623,12 @@ export const MOCK_CARDS: Card[] = [
     created_at: hoursAgo(2),
     components: [
       { type: "progress", label: "Approvals", value: 2, max: 2, tone: "ok" },
-      { type: "link_list", links: [{ label: "PR #79 · board digest cards", href: "#", kind: "pr" }, { label: "no-carrier #418", href: "#", kind: "board" }] },
+      { type: "link_list", links: [{ label: "PR #79 · board digest tickets", href: "#", kind: "pr" }, { label: "no-carrier #418", href: "#", kind: "board" }] },
     ],
     provenance: { basis: "GitHub PR #79", infoAge: hoursAgo(2) },
   }),
-  card({
-    id: "c-fyi-school",
+  ticket({
+    id: "cbde6b6a-0aa2-4114-8f5e-4dc95c91ca6e",
     kind: "fyi",
     source_agent: "dex",
     title: "School is out Dec 22 – Jan 5",
@@ -641,8 +641,8 @@ export const MOCK_CARDS: Card[] = [
   }),
 
   // ───────────────────────── Dashboard ─────────────────────────
-  card({
-    id: "d-life",
+  ticket({
+    id: "4a23efa5-a787-4baa-a35d-a9fee8e793a1",
     kind: "dashboard",
     source_agent: "dex",
     title: "Today",
@@ -674,8 +674,8 @@ export const MOCK_CARDS: Card[] = [
     ],
     provenance: { basis: "Reminders, Calendar, Rachel's messages", infoAge: ago(8) },
   }),
-  card({
-    id: "d-calories",
+  ticket({
+    id: "88428f68-4e1e-4902-b8fd-f662eb82a632",
     kind: "dashboard",
     source_agent: "dex",
     title: "Calories this week",
@@ -706,8 +706,8 @@ export const MOCK_CARDS: Card[] = [
     ],
     provenance: { basis: "MyFitnessPal export", infoAge: ago(35) },
   }),
-  card({
-    id: "d-weight",
+  ticket({
+    id: "b93f56b2-df01-46fd-9392-fc713d827ee8",
     kind: "dashboard",
     source_agent: "dex",
     title: "Weight trend",
@@ -741,13 +741,13 @@ export const MOCK_CARDS: Card[] = [
     ],
     provenance: { basis: "Withings scale", infoAge: hoursAgo(9) },
   }),
-  card({
-    id: "d-e2e",
+  ticket({
+    id: "1793e507-5f1d-4e06-9d79-73e0571edcf3",
     kind: "dashboard",
     source_agent: "e2e-watcher",
     title: "E2E batches",
     short_title: "E2E batches",
-    summary: "Batch 1 passed. Batch 2 at 854 of 891 routes; a failure spawns a decision card.",
+    summary: "Batch 1 passed. Batch 2 at 854 of 891 routes; a failure spawns a decision ticket.",
     urgency: "whenever",
     tags: ["e2e", "pavlov"],
     created_at: daysAgo(3),
@@ -760,8 +760,8 @@ export const MOCK_CARDS: Card[] = [
     ],
     provenance: { basis: "E2E runner on ci-02", infoAge: ago(3) },
   }),
-  card({
-    id: "d-worklog",
+  ticket({
+    id: "ed558b63-351e-4afd-86fb-929269965cb6",
     kind: "dashboard",
     source_agent: "pm-check",
     title: "Work log · week 51",
@@ -789,8 +789,8 @@ export const MOCK_CARDS: Card[] = [
     ],
     provenance: { basis: "Jira worklogs + git commits", infoAge: hoursAgo(1) },
   }),
-  card({
-    id: "d-reading",
+  ticket({
+    id: "92439a7c-e174-4908-bd06-46b56dc69333",
     kind: "dashboard",
     source_agent: "dex",
     title: "Reading list",
@@ -805,8 +805,8 @@ export const MOCK_CARDS: Card[] = [
   }),
 
   // ───────────────────────── Responded / closed / history ─────────────────────────
-  card({
-    id: "h-pr77",
+  ticket({
+    id: "d81257fa-3aaf-47fb-ad7e-e316ee660bd8",
     kind: "decision",
     source_agent: "dex",
     title: "Merge PR #77: board digest formatting",
@@ -835,15 +835,15 @@ export const MOCK_CARDS: Card[] = [
     ],
     resolution: { kind: "Done", at: hoursAgo(3), detail: "Justin chose Approve. Muse merged and posted on #409." },
     history: [
-      { at: hoursAgo(6), who: "dex", kind: "created", note: "Card created" },
+      { at: hoursAgo(6), who: "dex", kind: "created", note: "Ticket created" },
       { at: hoursAgo(3), who: "justin", kind: "responded", note: "Round 1: Approve" },
       { at: hoursAgo(3), who: "dex", kind: "done", note: "Marked Done: merged and posted on #409" },
       { at: hoursAgo(3), who: "system", kind: "delivered", note: "Wake ping delivered, Muse fetched the decision" },
     ],
     provenance: { basis: "GitHub PR #77", infoAge: hoursAgo(6) },
   }),
-  card({
-    id: "h-pb1880",
+  ticket({
+    id: "2714646c-62ff-45d4-94ba-a88cd92ccd48",
     kind: "decision",
     source_agent: "pm-check",
     title: "Log 3 hours to PB-1880 for Dec 9 evening",
@@ -864,14 +864,14 @@ export const MOCK_CARDS: Card[] = [
       },
     ],
     history: [
-      { at: hoursAgo(4), who: "pm-check", kind: "created", note: "Card created" },
+      { at: hoursAgo(4), who: "pm-check", kind: "created", note: "Ticket created" },
       { at: ago(48), who: "justin", kind: "responded", note: "Round 1: Log 3h" },
       { at: ago(4), who: "system", kind: "delivered", note: "Wake ping failed (attempt 3): receiver timed out" },
     ],
     provenance: { basis: "git log", infoAge: hoursAgo(4) },
   }),
-  card({
-    id: "h-pr74",
+  ticket({
+    id: "e6881293-fb9e-40ba-9fb6-f2e884dd8f26",
     kind: "decision",
     source_agent: "dex",
     title: "Shawn merged PR #74: no decision needed anymore",
@@ -884,8 +884,8 @@ export const MOCK_CARDS: Card[] = [
     resolution: { kind: "Resolved", at: hoursAgo(20), detail: "Muse closed it: Shawn merged PR #74 without needing Justin." },
     provenance: { basis: "GitHub", infoAge: hoursAgo(20) },
   }),
-  card({
-    id: "h-archived",
+  ticket({
+    id: "9bef9dbd-459a-488f-bdf8-0a76f02c380c",
     kind: "attention",
     source_agent: "pr-watcher",
     title: "Dependabot PRs piling up on old-portfolio",
@@ -899,8 +899,8 @@ export const MOCK_CARDS: Card[] = [
     resolution: { kind: "Dismissed", at: daysAgo(1), detail: "“That repo is archived. Stop watching it.”" },
     provenance: { basis: "GitHub", infoAge: daysAgo(2) },
   }),
-  card({
-    id: "h-fyi-deploy",
+  ticket({
+    id: "3cb62335-36e8-45c9-a02a-79ae61a3f80b",
     kind: "fyi",
     source_agent: "dex",
     title: "no-carrier deployed v0.9.2 to the Pi",
@@ -913,8 +913,8 @@ export const MOCK_CARDS: Card[] = [
     resolution: { kind: "Acknowledged", at: hoursAgo(4), detail: "Opened by Justin." },
     provenance: { basis: "Deploy log", infoAge: hoursAgo(5) },
   }),
-  card({
-    id: "h-withdrawn",
+  ticket({
+    id: "8b532a8e-c510-4ce6-8022-82a73c2900b5",
     kind: "decision",
     source_agent: "dex",
     title: "Reschedule Pavlov sync with Dana?",

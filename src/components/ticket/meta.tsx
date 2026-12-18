@@ -14,7 +14,7 @@ import {
   XIcon,
   ZapIcon,
 } from "lucide-react"
-import type { AgentId, Card, CardKind, DeliveryStatus, Resolution, Urgency } from "@/lib/types"
+import type { AgentId, Ticket, TicketKind, DeliveryStatus, Resolution, Urgency } from "@/lib/types"
 import { AGENTS, agentInitials, agentName } from "@/lib/agents"
 import { cn } from "@/lib/utils"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
@@ -57,14 +57,14 @@ export function AgentChip({ id }: { id: AgentId }) {
   )
 }
 
-export const kindMeta: Record<CardKind, { label: string; icon: typeof HelpCircleIcon; cls: string }> = {
+export const kindMeta: Record<TicketKind, { label: string; icon: typeof HelpCircleIcon; cls: string }> = {
   decision: { label: "Decision", icon: HelpCircleIcon, cls: "text-primary" },
   attention: { label: "Attention", icon: AlertCircleIcon, cls: "text-info" },
   fyi: { label: "FYI", icon: EyeIcon, cls: "text-muted-foreground" },
   dashboard: { label: "Dashboard", icon: GaugeIcon, cls: "text-chart-4" },
 }
 
-export function KindBadge({ kind }: { kind: CardKind }) {
+export function KindBadge({ kind }: { kind: TicketKind }) {
   const m = kindMeta[kind]
   return (
     <Badge variant="outline" className="gap-1 font-normal text-muted-foreground">
@@ -157,16 +157,16 @@ export function ResolutionBadge({ kind }: { kind: Resolution["kind"] }) {
   )
 }
 
-export function StatusBadge({ card, className }: { card: Card; className?: string }) {
-  if (card.status === "responded")
+export function StatusBadge({ ticket, className }: { ticket: Ticket; className?: string }) {
+  if (ticket.status === "responded")
     return (
       <Badge variant="outline" className={cn("gap-1 border-success/30 bg-success/10 text-success", className)}>
         <CheckCheckIcon className="size-3" />
         Responded
       </Badge>
     )
-  if (card.resolution) return <ResolutionBadge kind={card.resolution.kind} />
-  if (card.status === "snoozed")
+  if (ticket.resolution) return <ResolutionBadge kind={ticket.resolution.kind} />
+  if (ticket.status === "snoozed")
     return (
       <Badge variant="outline" className={cn("gap-1 font-normal text-muted-foreground", className)}>
         <ClockIcon className="size-3" />
@@ -176,7 +176,7 @@ export function StatusBadge({ card, className }: { card: Card; className?: strin
   return null
 }
 
-export function statusLabel(c: Card) {
+export function statusLabel(c: Ticket) {
   if (c.status === "responded") return "Responded"
   if (c.resolution) return c.resolution.kind
   if (c.status === "snoozed") return "Snoozed"

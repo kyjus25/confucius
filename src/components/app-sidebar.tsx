@@ -1,4 +1,4 @@
-import { Link, useRouterState } from "@tanstack/react-router"
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router"
 import {
   BlocksIcon,
   BotIcon,
@@ -11,12 +11,14 @@ import {
   MonitorIcon,
   MoonIcon,
   PaperclipIcon,
+  LogOutIcon,
   RotateCcwIcon,
   SettingsIcon,
   SunIcon,
 } from "lucide-react"
 import { useTheme } from "next-themes"
-import { groupInbox, needsAnswerCount, useStore } from "@/lib/store"
+import { groupInbox, needsAnswerCount } from "@/lib/selectors"
+import { useTickets, useLogout, useMe, useResetMock } from "@/lib/queries"
 import { AGENTS } from "@/lib/agents"
 import {
   Sidebar,
@@ -47,16 +49,20 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { LogoMark } from "./logo"
-import { AgentAvatar } from "./card/meta"
+import { AgentAvatar } from "./ticket/meta"
 
 export function AppSidebar() {
-  const { cards, reset } = useStore()
+  const { data: tickets = [] } = useTickets()
+  const { data: me } = useMe()
+  const reset = useResetMock()
+  const logout = useLogout()
+  const navigate = useNavigate()
   const path = useRouterState({ select: (s) => s.location.pathname })
   const hash = useRouterState({ select: (s) => s.location.hash.replace(/^#/, "") })
-  const g = groupInbox(cards)
+  const g = groupInbox(tickets)
   const { theme, setTheme } = useTheme()
 
-  const attachmentCount = cards.reduce(
+  const attachmentCount = tickets.reduce(
     (sum, c) => sum + c.attachments.length + c.chat.reduce((s, m) => s + (m.attachments?.length ?? 0), 0),
     0,
   )
@@ -71,7 +77,7 @@ export function AppSidebar() {
 
   const isActive = (to: string) => (to === "/" ? path === "/" : path.startsWith(to))
   const perAgent = Object.values(AGENTS)
-    .map((a) => ({ a, n: cards.filter((c) => c.source_agent === a.id && c.status === "open" && c.kind !== "dashboard").length }))
+    .map((a) => ({ a, n: tickets.filter((c) => c.source_agent === a.id && c.status === "open" && c.kind !== "dashboard").length }))
     .filter((x) => x.n > 0)
 
   return (
@@ -137,7 +143,7 @@ export function AppSidebar() {
         </SidebarGroup>
 
         <SidebarGroup className="group-data-[collapsible=icon]:hidden">
-          <SidebarGroupLabel>Open cards by agent</SidebarGroupLabel>
+          <SidebarGroupLabel>Open tickets by agent</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
               {perAgent.map(({ a, n }) => (
@@ -188,7 +194,7 @@ export function AppSidebar() {
                     <AvatarFallback className="rounded-lg bg-foreground text-xs font-semibold text-background">JW</AvatarFallback>
                   </Avatar>
                   <div className="grid flex-1 text-left text-sm leading-tight">
-                    <span className="truncate font-medium">Justin White</span>
+                    <span className="truncate font-medium">{me?.name ?? "Justin White"}</span>
                     <span className="truncate text-xs text-muted-foreground">confucius.justinwhite.dev</span>
                   </div>
                   <ChevronsUpDownIcon className="ml-auto size-4" />
@@ -211,8 +217,16 @@ export function AppSidebar() {
                 <DropdownMenuItem onClick={() => window.dispatchEvent(new Event("confucius:shortcuts"))}>
                   <KeyboardIcon /> Keyboard shortcuts
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={reset}>
+                <DropdownMenuItem onClick={() => reset.mutate()}>
                   <RotateCcwIcon /> Reset mock data
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => {
+                    logout()
+                    navigate({ to: "/login" })
+                  }}
+                >
+                  <LogOutIcon /> Log out
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>

@@ -1,4 +1,4 @@
-// Confucius card schema: mirrors docs/PRD.md sections 5 and 6.
+// Confucius ticket schema: mirrors docs/PRD.md sections 5 and 6.
 // This is the contract the mock UI is built against; the real API should
 // return exactly these shapes so the UI can swap mock data for fetches.
 
@@ -6,9 +6,9 @@ export const SCHEMA_VERSION = 1
 
 export type AgentId = "dex" | "nanobot" | "ember" | "pm-check" | "pr-watcher" | "e2e-watcher" | "cosmo"
 
-export type CardKind = "decision" | "attention" | "fyi" | "dashboard"
+export type TicketKind = "decision" | "attention" | "fyi" | "dashboard"
 export type Urgency = "now" | "today" | "whenever"
-export type CardStatus =
+export type TicketStatus =
   | "open"
   | "responded" // Justin answered; agent may ask more, agent marks Done
   | "done" // Agent marked Done: it has everything it needs
@@ -35,7 +35,7 @@ export interface Agent {
 export interface Link {
   label: string
   href: string
-  kind?: "board" | "pr" | "issue" | "email" | "ticket" | "slack" | "doc" | "card"
+  kind?: "board" | "pr" | "issue" | "email" | "ticket" | "slack" | "doc" | "confucius"
 }
 
 export interface Option {
@@ -59,7 +59,7 @@ export interface Option {
   }
 }
 
-/** One question on a card. A card carries an array of these: one renders as
+/** One question on a ticket. A ticket carries an array of these: one renders as
  * a single decision, several render as a stepper (PRD Dec 18). The UI
  * always appends a Custom free-form option per question. */
 export interface Question {
@@ -199,8 +199,8 @@ export interface Decision {
 }
 
 /** One round of answers Justin submitted (all questions together), with its
- * own delivery state. Rounds accumulate in Card.responses; the latest also
- * sits in Card.decision for delivery badges/retry. */
+ * own delivery state. Rounds accumulate in Ticket.responses; the latest also
+ * sits in Ticket.decision for delivery badges/retry. */
 export interface ResponseRound extends Decision {
   round: number
   answers: Answer[]
@@ -218,14 +218,14 @@ export interface Provenance {
   confidence?: "high" | "medium" | "low"
 }
 
-export interface Card {
+export interface Ticket {
   id: string
   schema_version: number
   created_at: string
   updated_at: string
   expires_at?: string
   source_agent: AgentId
-  kind: CardKind
+  kind: TicketKind
   title: string
   // Agent-provided short title for board view (about 40 chars max).
   // Falls back to a truncated title when missing.
@@ -235,7 +235,7 @@ export interface Card {
   waiting_on?: string
   urgency: Urgency
   tags: string[]
-  status: CardStatus
+  status: TicketStatus
   snoozed_until?: string
   dedupe_key: string
   change_note?: string

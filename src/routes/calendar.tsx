@@ -2,13 +2,13 @@ import * as React from "react"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { format, isSameDay } from "date-fns"
 import { AlarmClockIcon, ArrowUpRightIcon, BellOffIcon, CalendarIcon, SparklesIcon } from "lucide-react"
-import { useStore } from "@/lib/store"
-import type { Card } from "@/lib/types"
+import { useTickets } from "@/lib/queries"
+import type { Ticket } from "@/lib/types"
 import { agentName } from "@/lib/agents"
 import { clock, dayLabel, relative } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { Page, PageTitle, SectionHeading } from "@/components/page"
-import { AgentAvatar } from "@/components/card/meta"
+import { AgentAvatar } from "@/components/ticket/meta"
 import { Calendar } from "@/components/ui/calendar"
 import { Card as UiCard, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -29,7 +29,7 @@ interface CalItem {
   kind: CalKind
   title: string
   detail?: string
-  card: Card
+  ticket: Ticket
 }
 
 const kindStyle: Record<CalKind, { label: string; icon: typeof CalendarIcon; badge: string }> = {
@@ -38,9 +38,9 @@ const kindStyle: Record<CalKind, { label: string; icon: typeof CalendarIcon; bad
   snoozed: { label: "Returns", icon: BellOffIcon, badge: "border-info/30 bg-info/10 text-info" },
 }
 
-export function extractCalendarItems(cards: Card[]): CalItem[] {
+export function extractCalendarItems(tickets: Ticket[]): CalItem[] {
   const items: CalItem[] = []
-  for (const c of cards) {
+  for (const c of tickets) {
     if (c.expires_at && c.status === "open") {
       items.push({
         id: `${c.id}-exp`,
@@ -49,7 +49,7 @@ export function extractCalendarItems(cards: Card[]): CalItem[] {
         kind: "deadline",
         title: c.title,
         detail: c.waiting_on ?? "Decision expires",
-        card: c,
+        ticket: c,
       })
     }
     if (c.status === "snoozed" && c.snoozed_until) {
@@ -59,8 +59,8 @@ export function extractCalendarItems(cards: Card[]): CalItem[] {
         date: new Date(c.snoozed_until),
         kind: "snoozed",
         title: c.title,
-        detail: "Snoozed card returns to inbox",
-        card: c,
+        detail: "Snoozed ticket returns to inbox",
+        ticket: c,
       })
     }
     for (const b of c.components) {
@@ -75,7 +75,7 @@ export function extractCalendarItems(cards: Card[]): CalItem[] {
               kind: "event",
               title: ev.title,
               detail: ev.detail ?? c.title,
-              card: c,
+              ticket: c,
             })
           }
         })
@@ -86,11 +86,11 @@ export function extractCalendarItems(cards: Card[]): CalItem[] {
 }
 
 function CalendarPage() {
-  const { cards } = useStore()
+  const { data: tickets = [] } = useTickets()
   const [selected, setSelected] = React.useState<Date | undefined>(undefined)
   const [filter, setFilter] = React.useState<string>("all")
 
-  const allItems = React.useMemo(() => extractCalendarItems(cards), [cards])
+  const allItems = React.useMemo(() => extractCalendarItems(tickets), [tickets])
 
   const filtered = React.useMemo(() => {
     return allItems
@@ -169,8 +169,8 @@ function CalendarPage() {
                     return (
                       <Link
                         key={it.id}
-                        to="/cards/$cardId"
-                        params={{ cardId: it.card.id }}
+                        to="/tickets/$ticketId"
+                        params={{ ticketId: it.ticket.id }}
                         className="group flex items-start gap-3 px-4 py-3.5 transition-colors hover:bg-muted/40 sm:px-5"
                       >
                         <div className="w-16 shrink-0 pt-0.5 text-xs font-medium text-muted-foreground tabular">{clock(it.at)}</div>
@@ -181,8 +181,8 @@ function CalendarPage() {
                               {meta.label}
                             </Badge>
                             <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                              <AgentAvatar id={it.card.source_agent} className="size-5 text-[9px]" />
-                              {agentName(it.card.source_agent)}
+                              <AgentAvatar id={it.ticket.source_agent} className="size-5 text-[9px]" />
+                              {agentName(it.ticket.source_agent)}
                             </span>
                             <span className="text-xs text-muted-foreground tabular">{relative(it.at)}</span>
                           </div>

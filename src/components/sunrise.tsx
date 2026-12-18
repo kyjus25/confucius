@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils"
 
-// The one bold element: the sun rises from the bottom edge of the card as today's cards clear.
+// The one bold element: the sun rises from the bottom edge of the ticket as today's tickets clear.
 // progress 0 → sun peeking at the bottom edge; 1 → fully risen (inbox zero).
 export function Sunrise({ progress, className }: { progress: number; className?: string }) {
   const p = Math.max(0, Math.min(1, progress))

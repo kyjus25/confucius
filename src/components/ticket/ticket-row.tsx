@@ -9,11 +9,11 @@ import {
   MessageCircleIcon,
   SparklesIcon,
 } from "lucide-react"
-import type { Card } from "@/lib/types"
+import type { Ticket } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { dateTime, relative, isStale } from "@/lib/format"
 import { agentName } from "@/lib/agents"
-import { useStore } from "@/lib/store"
+import { useAcknowledge } from "@/lib/queries"
 import { Blocks, MarkdownLite } from "@/components/blocks/blocks"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible"
@@ -23,33 +23,33 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { AgentAvatar, kindMeta, StatusBadge } from "./meta"
 import { DismissButton, OptionButtons, RespondedPanel, SnoozeMenu, StatusCheckButton } from "./actions"
 
-export function ChangeNote({ card, className }: { card: Card; className?: string }) {
-  if (!card.change_note || card.updated_at === card.created_at) return null
+export function ChangeNote({ ticket, className }: { ticket: Ticket; className?: string }) {
+  if (!ticket.change_note || ticket.updated_at === ticket.created_at) return null
   return (
     <span className={cn("inline-flex items-center gap-1.5 text-xs text-primary", className)}>
       <span className="size-1.5 rounded-full bg-primary" />
-      Updated {relative(card.updated_at)}: {card.change_note}
+      Updated {relative(ticket.updated_at)}: {ticket.change_note}
     </span>
   )
 }
 
-export function CardRow({
-  card,
+export function TicketRow({
+  ticket,
   active,
   expanded,
   onToggle,
   onFocus,
 }: {
-  card: Card
+  ticket: Ticket
   active?: boolean
   expanded?: boolean
   onToggle?: () => void
   onFocus?: () => void
 }) {
-  const { acknowledge } = useStore()
-  const isFyi = card.kind === "fyi"
-  const stale = isStale(card.created_at)
-  const K = kindMeta[card.kind]
+  const acknowledge = useAcknowledge()
+  const isFyi = ticket.kind === "fyi"
+  const stale = isStale(ticket.created_at)
+  const K = kindMeta[ticket.kind]
   const ref = React.useRef<HTMLDivElement>(null)
 
   React.useEffect(() => {
@@ -57,30 +57,30 @@ export function CardRow({
   }, [active])
 
   const toggle = () => {
-    if (isFyi && !expanded) acknowledge(card.id)
+    if (isFyi && !expanded) acknowledge.mutate({ id: ticket.id })
     onToggle?.()
   }
 
   const severity = isFyi
     ? {
-        card: "bg-muted/30 border-dashed data-[active]:border-muted-foreground/40 data-[active]:ring-muted-foreground/10",
+        ticket: "bg-muted/30 border-dashed data-[active]:border-muted-foreground/40 data-[active]:ring-muted-foreground/10",
         hover: "hover:bg-muted/50",
         icon: "text-muted-foreground",
       }
-    : card.urgency === "now"
+    : ticket.urgency === "now"
       ? {
-          card: "border-destructive/45 shadow-[0_0_0_3px_color-mix(in_oklch,var(--destructive)_8%,transparent)] data-[active]:border-destructive/65 data-[active]:ring-destructive/15",
+          ticket: "border-destructive/45 shadow-[0_0_0_3px_color-mix(in_oklch,var(--destructive)_8%,transparent)] data-[active]:border-destructive/65 data-[active]:ring-destructive/15",
           hover: "hover:bg-destructive/[0.035]",
           icon: "text-destructive",
         }
-      : card.urgency === "today"
+      : ticket.urgency === "today"
         ? {
-            card: "border-primary/35 data-[active]:border-primary/55 data-[active]:ring-primary/15",
+            ticket: "border-primary/35 data-[active]:border-primary/55 data-[active]:ring-primary/15",
             hover: "hover:bg-primary/[0.03]",
             icon: "text-primary",
           }
         : {
-            card: "border-info/30 data-[active]:border-info/55 data-[active]:ring-info/15",
+            ticket: "border-info/30 data-[active]:border-info/55 data-[active]:ring-info/15",
             hover: "hover:bg-info/[0.03]",
             icon: "text-info",
           }
@@ -94,9 +94,9 @@ export function CardRow({
         className={cn(
           "group/row relative rounded-xl border bg-card transition-[box-shadow,border-color]",
           "data-[active]:ring-[3px]",
-          severity.card,
-          expanded && card.urgency !== "now" && "shadow-sm",
-          card.status !== "open" && card.status !== "snoozed" && card.status !== "responded" && "opacity-70",
+          severity.ticket,
+          expanded && ticket.urgency !== "now" && "shadow-sm",
+          ticket.status !== "open" && ticket.status !== "snoozed" && ticket.status !== "responded" && "opacity-70",
         )}
       >
         <div
@@ -125,7 +125,7 @@ export function CardRow({
                   isFyi && "text-sm font-normal text-muted-foreground",
                 )}
               >
-                {card.title}
+                {ticket.title}
               </h3>
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -136,27 +136,27 @@ export function CardRow({
                     className="shrink-0 text-muted-foreground hover:text-foreground"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <Link to="/cards/$cardId" params={{ cardId: card.id }} aria-label="Open card">
+                    <Link to="/tickets/$ticketId" params={{ ticketId: ticket.id }} aria-label="Open ticket">
                       <ArrowUpRightIcon />
                     </Link>
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>Open card</TooltipContent>
+                <TooltipContent>Open ticket</TooltipContent>
               </Tooltip>
             </div>
             {!isFyi && (
               <p className={cn("text-sm text-muted-foreground", !expanded && "line-clamp-1")}>
-                <MarkdownLite body={card.summary} />
+                <MarkdownLite body={ticket.summary} />
               </p>
             )}
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pt-0.5">
               <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                <AgentAvatar id={card.source_agent} className="size-5 text-[9px]" />
-                {agentName(card.source_agent)}
+                <AgentAvatar id={ticket.source_agent} className="size-5 text-[9px]" />
+                {agentName(ticket.source_agent)}
               </span>
               <span className="inline-flex items-center gap-1 text-xs text-muted-foreground tabular">
                 <ClockIcon className="size-3" />
-                {relative(card.created_at)}
+                {relative(ticket.created_at)}
               </span>
               {stale && (
                 <Badge variant="outline" className="h-5 gap-1 border-warning/40 text-[11px] font-normal text-warning">
@@ -164,11 +164,11 @@ export function CardRow({
                   Stale
                 </Badge>
               )}
-              <StatusBadge card={card} />
-              {card.chat.length > 0 && (
+              <StatusBadge ticket={ticket} />
+              {ticket.chat.length > 0 && (
                 <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                   <MessageCircleIcon className="size-3" />
-                  {card.chat.length}
+                  {ticket.chat.length}
                 </span>
               )}
             </div>
@@ -185,44 +185,44 @@ export function CardRow({
         <CollapsibleContent className="data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down overflow-hidden">
           <div className="space-y-5 border-t px-4 pt-4 pb-4 sm:px-5">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-              <span>Opened {dateTime(card.created_at)}</span>
-              <ChangeNote card={card} />
+              <span>Opened {dateTime(ticket.created_at)}</span>
+              <ChangeNote ticket={ticket} />
             </div>
 
             {/* Supporting evidence blocks */}
-            {card.components.length > 0 && (
+            {ticket.components.length > 0 && (
               <Blocks
-                blocks={card.components}
+                blocks={ticket.components}
                 context={{
-                  cardId: card.id,
-                  sourceAgent: card.source_agent,
-                  attachments: card.attachments,
-                  options: card.questions.flatMap((q) => q.options),
-                  disabled: card.status !== "open",
-                  confirmPicks: card.questions.length === 1,
+                  ticketId: ticket.id,
+                  sourceAgent: ticket.source_agent,
+                  attachments: ticket.attachments,
+                  options: ticket.questions.flatMap((q) => q.options),
+                  disabled: ticket.status !== "open",
+                  confirmPicks: ticket.questions.length === 1,
                   onPickOption: (optionId, value) =>
                     window.dispatchEvent(
-                      new CustomEvent("confucius:answer", { detail: { id: card.id, optionId, value, confirmed: card.questions.length === 1 } }),
+                      new CustomEvent("confucius:answer", { detail: { id: ticket.id, optionId, value, confirmed: ticket.questions.length === 1 } }),
                     ),
                 }}
               />
             )}
 
             {/* Clear Question + Recommendation + Your Answer block */}
-            {(card.status === "responded" || card.status === "done") && <RespondedPanel card={card} />}
-            {card.status === "open" && (card.questions.length > 0 || card.kind === "decision") && (
+            {(ticket.status === "responded" || ticket.status === "done") && <RespondedPanel ticket={ticket} />}
+            {ticket.status === "open" && (ticket.questions.length > 0 || ticket.kind === "decision") && (
               <div className="space-y-3 rounded-xl border border-primary/20 bg-primary/[0.03] p-4">
                 <div className="space-y-1.5">
                   <div className="flex items-center gap-1.5 text-xs font-medium text-primary">
                     <HelpCircleIcon className="size-3.5" />
-                    <span>{card.questions.length > 1 ? `Questions · ${card.questions.length}` : "Question"}</span>
+                    <span>{ticket.questions.length > 1 ? `Questions · ${ticket.questions.length}` : "Question"}</span>
                   </div>
-                  {card.recommendation && (
+                  {ticket.recommendation && (
                     <p className="flex items-start gap-2 pt-0.5 text-sm text-muted-foreground">
                       <SparklesIcon className="mt-0.5 size-4 shrink-0 text-primary" />
                       <span>
-                        <span className="font-medium text-foreground">{agentName(card.source_agent)} recommends: </span>
-                        {card.recommendation}
+                        <span className="font-medium text-foreground">{agentName(ticket.source_agent)} recommends: </span>
+                        {ticket.recommendation}
                       </span>
                     </p>
                   )}
@@ -232,19 +232,19 @@ export function CardRow({
 
                 <div className="space-y-2">
                   <p className="text-xs font-medium text-muted-foreground">Your answer</p>
-                  <OptionButtons card={card} layout="inline" />
+                  <OptionButtons ticket={ticket} layout="inline" />
                 </div>
               </div>
             )}
 
             {/* Minimal footer */}
             <div className="flex flex-wrap items-center gap-1.5 border-t pt-3">
-              {card.status === "open" && !isFyi && <SnoozeMenu card={card} variant="outline" />}
-              {card.status === "open" && !isFyi && <DismissButton card={card} variant="ghost" />}
-              <StatusCheckButton card={card} />
-              {card.waiting_on && !isFyi && (
+              {ticket.status === "open" && !isFyi && <SnoozeMenu ticket={ticket} variant="outline" />}
+              {ticket.status === "open" && !isFyi && <DismissButton ticket={ticket} variant="ghost" />}
+              <StatusCheckButton ticket={ticket} />
+              {ticket.waiting_on && !isFyi && (
                 <span className="ml-auto text-xs text-muted-foreground">
-                  Waiting on this: <span className="text-foreground/80">{card.waiting_on}</span>
+                  Waiting on this: <span className="text-foreground/80">{ticket.waiting_on}</span>
                 </span>
               )}
             </div>

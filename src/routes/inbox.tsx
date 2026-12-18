@@ -14,14 +14,15 @@ import {
   TagIcon,
   XIcon,
 } from "lucide-react"
-import { groupInbox, useStore } from "@/lib/store"
-import type { AgentId, Card, CardKind, Urgency } from "@/lib/types"
+import { groupInbox } from "@/lib/selectors"
+import { useTickets, useCheckStatus, useResetMock, useSnooze, useUnsnooze } from "@/lib/queries"
+import type { AgentId, Ticket, TicketKind, Urgency } from "@/lib/types"
 import { AGENTS, agentName } from "@/lib/agents"
 import { relative } from "@/lib/format"
 import { Page, PageTitle, SectionHeading } from "@/components/page"
-import { CardRow } from "@/components/card/card-row"
-import { CardDrawer } from "@/components/card/card-drawer"
-import { AgentAvatar, kindMeta, StatusBadge, Tag, UrgencyDot } from "@/components/card/meta"
+import { TicketRow } from "@/components/ticket/ticket-row"
+import { TicketDrawer } from "@/components/ticket/ticket-drawer"
+import { AgentAvatar, kindMeta, StatusBadge, Tag, UrgencyDot } from "@/components/ticket/meta"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
@@ -31,20 +32,24 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 type InboxSearch = {
   agent?: AgentId
   tag?: string
-  kind?: CardKind
+  kind?: TicketKind
 }
 
 export const Route = createFileRoute("/inbox")({
   validateSearch: (search: Record<string, unknown>): InboxSearch => ({
     agent: typeof search.agent === "string" ? (search.agent as AgentId) : undefined,
     tag: typeof search.tag === "string" ? search.tag : undefined,
-    kind: typeof search.kind === "string" ? (search.kind as CardKind) : undefined,
+    kind: typeof search.kind === "string" ? (search.kind as TicketKind) : undefined,
   }),
   component: InboxPage,
 })
 
 function InboxPage() {
-  const { cards, snooze, unsnooze, statusCheck, reset } = useStore()
+  const { data: tickets = [] } = useTickets()
+  const snooze = useSnooze()
+  const unsnooze = useUnsnooze()
+  const statusCheck = useCheckStatus()
+  const reset = useResetMock()
   const search = Route.useSearch()
   const navigate = useNavigate()
   // Sidebar section links use the hash (today/review/stale/fyi/responded/snoozed).
@@ -94,36 +99,36 @@ function InboxPage() {
 
   const allTags = React.useMemo(() => {
     const s = new Set<string>()
-    cards.forEach((c) => {
+    tickets.forEach((c) => {
       if (c.kind !== "dashboard" && (c.status === "open" || c.status === "snoozed" || c.status === "responded")) {
         c.tags.forEach((t) => s.add(t))
       }
     })
     return [...s].sort()
-  }, [cards])
+  }, [tickets])
 
   const filtered = React.useMemo(() => {
-    return cards.filter((c) => {
+    return tickets.filter((c) => {
       if (search.agent && c.source_agent !== search.agent) return false
       if (search.tag && !c.tags.includes(search.tag)) return false
       if (search.kind && c.kind !== search.kind) return false
       return true
     })
-  }, [cards, search.agent, search.tag, search.kind])
+  }, [tickets, search.agent, search.tag, search.kind])
 
   const g = groupInbox(filtered)
   const { today, review, stale, fyi, responded } = g
 
-  const sections: Record<string, { label: string; cards: Card[] }> = {
-    today: { label: "Today", cards: today },
-    review: { label: "Needs review", cards: review },
-    stale: { label: "Stale", cards: stale },
-    fyi: { label: "FYI", cards: fyi },
-    responded: { label: "Responded", cards: responded },
-    snoozed: { label: "Snoozed", cards: g.snoozed },
+  const sections: Record<string, { label: string; tickets: Ticket[] }> = {
+    today: { label: "Today", tickets: today },
+    review: { label: "Needs review", tickets: review },
+    stale: { label: "Stale", tickets: stale },
+    fyi: { label: "FYI", tickets: fyi },
+    responded: { label: "Responded", tickets: responded },
+    snoozed: { label: "Snoozed", tickets: g.snoozed },
   }
   const section = sections[hash]
-  const sectionIds = section ? new Set(section.cards.map((c) => c.id)) : null
+  const sectionIds = section ? new Set(section.tickets.map((c) => c.id)) : null
 
   const boardColumns = React.useMemo(() => {
     const rank: Record<Urgency, number> = { now: 0, today: 1, whenever: 2 }
@@ -131,13 +136,13 @@ function InboxPage() {
       .filter((c) => c.kind !== "dashboard" && (!sectionIds || sectionIds.has(c.id)))
       .sort((a, b) => rank[a.urgency] - rank[b.urgency] || +new Date(b.updated_at) - +new Date(a.updated_at))
     return [
-      { id: "needs-review", title: "Needs review", cards: sorted.filter((c) => c.status === "open") },
-      { id: "responded", title: "Responded", cards: sorted.filter((c) => c.status === "responded") },
-      { id: "snoozed", title: "Snoozed", cards: sorted.filter((c) => c.status === "snoozed") },
+      { id: "needs-review", title: "Needs review", tickets: sorted.filter((c) => c.status === "open") },
+      { id: "responded", title: "Responded", tickets: sorted.filter((c) => c.status === "responded") },
+      { id: "snoozed", title: "Snoozed", tickets: sorted.filter((c) => c.status === "snoozed") },
       {
         id: "done",
         title: "Done",
-        cards: sorted.filter((c) => ["done", "resolved", "dismissed", "acknowledged", "withdrawn"].includes(c.status)),
+        tickets: sorted.filter((c) => ["done", "resolved", "dismissed", "acknowledged", "withdrawn"].includes(c.status)),
       },
     ]
     // sectionIds is rebuilt each render; filtered + hash capture its inputs.
@@ -147,7 +152,7 @@ function InboxPage() {
   const flatIds = React.useMemo(
     () =>
       view === "board"
-        ? boardColumns.flatMap((col) => col.cards.map((c) => c.id))
+        ? boardColumns.flatMap((col) => col.tickets.map((c) => c.id))
         : [...today, ...review, ...stale, ...fyi, ...responded, ...g.snoozed].map((c) => c.id),
     [view, boardColumns, today, review, stale, fyi, responded, g.snoozed],
   )
@@ -188,7 +193,7 @@ function InboxPage() {
         if (c && c.status === "open" && c.kind !== "fyi") {
           e.preventDefault()
           const until = set(addDays(new Date(), 1), { hours: 8, minutes: 0 })
-          snooze(c.id, until.toISOString(), "until tomorrow morning")
+          snooze.mutate({ id: c.id, until: until.toISOString(), label: "until tomorrow morning" })
         }
       } else if (e.key === "x" && activeId) {
         const c = filtered.find((x) => x.id === activeId)
@@ -198,22 +203,22 @@ function InboxPage() {
         }
       } else if (e.key === "r" && activeId) {
         e.preventDefault()
-        statusCheck(activeId)
+        statusCheck.mutate({ id: activeId })
       }
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [flatIds, activeId, filtered, snooze, statusCheck])
+  }, [flatIds, activeId, filtered, snooze.mutate, statusCheck.mutate])
 
   const hasFilters = !!(search.agent || search.tag || search.kind) || (view === "board" && !!section)
   const totalVisible = today.length + review.length + stale.length + fyi.length
 
-  const renderGroup = (list: Card[]) => (
+  const renderGroup = (list: Ticket[]) => (
     <div className="space-y-2">
       {list.map((c) => (
-        <CardRow
+        <TicketRow
           key={c.id}
-          card={c}
+          ticket={c}
           active={activeId === c.id}
           onFocus={() => setActiveId(c.id)}
           onToggle={() => {
@@ -225,9 +230,9 @@ function InboxPage() {
     </div>
   )
 
-  const boardTitle = (c: Card) => c.short_title ?? (c.title.length > 40 ? `${c.title.slice(0, 39).trimEnd()}…` : c.title)
+  const boardTitle = (c: Ticket) => c.short_title ?? (c.title.length > 40 ? `${c.title.slice(0, 39).trimEnd()}…` : c.title)
 
-  const renderBoardCard = (c: Card) => {
+  const renderBoardTicket = (c: Ticket) => {
     const KindIcon = kindMeta[c.kind].icon
     return (
       <button
@@ -258,7 +263,7 @@ function InboxPage() {
           <span aria-hidden>·</span>
           <span className="shrink-0">{relative(c.created_at)}</span>
           <span className="ml-auto flex shrink-0 items-center gap-1.5">
-            {c.status !== "open" && c.status !== "responded" && c.status !== "snoozed" && <StatusBadge card={c} />}
+            {c.status !== "open" && c.status !== "responded" && c.status !== "snoozed" && <StatusBadge ticket={c} />}
             <KindIcon className={"size-3.5 " + kindMeta[c.kind].cls} aria-label={kindMeta[c.kind].label} />
           </span>
         </span>
@@ -278,14 +283,14 @@ function InboxPage() {
           <h2 className="flex items-center gap-2 px-1.5 py-1 text-sm font-semibold">
             {col.title}
             <span className="rounded-full bg-muted px-1.5 py-px text-xs font-medium text-muted-foreground tabular">
-              {col.cards.length}
+              {col.tickets.length}
             </span>
           </h2>
           <div className="space-y-2">
-            {col.cards.length === 0 ? (
+            {col.tickets.length === 0 ? (
               <p className="rounded-lg border border-dashed py-6 text-center text-xs text-muted-foreground">Empty</p>
             ) : (
-              col.cards.map(renderBoardCard)
+              col.tickets.map(renderBoardTicket)
             )}
           </div>
         </section>
@@ -321,7 +326,7 @@ function InboxPage() {
           <ToggleGroup
             type="single"
             value={search.kind ?? "all"}
-            onValueChange={(v) => setFilter({ kind: v === "all" || !v ? undefined : (v as CardKind) })}
+            onValueChange={(v) => setFilter({ kind: v === "all" || !v ? undefined : (v as TicketKind) })}
             variant="outline"
             size="sm"
           >
@@ -408,14 +413,14 @@ function InboxPage() {
       )}
 
       {(view === "board"
-        ? boardColumns.every((col) => col.cards.length === 0)
+        ? boardColumns.every((col) => col.tickets.length === 0)
         : totalVisible === 0 && g.snoozed.length === 0 && responded.length === 0) ? (
         <Empty className="my-12 border">
           <EmptyHeader>
             <EmptyMedia variant="icon">
               {hasFilters ? <FilterIcon /> : <CheckCircle2Icon className="text-success" />}
             </EmptyMedia>
-            <EmptyTitle>{hasFilters ? "No cards match those filters" : "Inbox zero"}</EmptyTitle>
+            <EmptyTitle>{hasFilters ? "No tickets match those filters" : "Inbox zero"}</EmptyTitle>
             <EmptyDescription>
               {hasFilters ? "Clear a filter." : "Nothing waiting."}
             </EmptyDescription>
@@ -426,9 +431,9 @@ function InboxPage() {
                 Clear filters
               </Button>
             ) : (
-              <Button variant="outline" size="sm" onClick={reset}>
+              <Button variant="outline" size="sm" onClick={() => reset.mutate()}>
                 <RotateCcwIcon />
-                Restore mock cards
+                Restore mock tickets
               </Button>
             )}
           </EmptyContent>
@@ -512,7 +517,7 @@ function InboxPage() {
                         {agentName(c.source_agent)} · returns {c.snoozed_until ? relative(c.snoozed_until) : "later"}
                       </p>
                     </div>
-                    <Button size="xs" variant="outline" onClick={() => unsnooze(c.id)}>
+                    <Button size="xs" variant="outline" onClick={() => unsnooze.mutate({ id: c.id })}>
                       <SparklesIcon />
                       Bring back
                     </Button>
@@ -523,8 +528,8 @@ function InboxPage() {
           )}
         </div>
       )}
-      <CardDrawer
-        card={cards.find((c) => c.id === drawerId) ?? null}
+      <TicketDrawer
+        ticket={tickets.find((c) => c.id === drawerId) ?? null}
         onClose={() => setDrawerId(null)}
       />
     </Page>

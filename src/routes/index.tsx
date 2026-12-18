@@ -1,13 +1,14 @@
 import { createFileRoute, Link } from "@tanstack/react-router"
 import * as React from "react"
 import { ArrowRightIcon, BellOffIcon, CheckCircle2Icon, HourglassIcon, InboxIcon, ZapIcon } from "lucide-react"
-import { groupInbox, useStore } from "@/lib/store"
+import { groupInbox } from "@/lib/selectors"
+import { useTickets } from "@/lib/queries"
 import { relative } from "@/lib/format"
 import { Page, SectionHeading } from "@/components/page"
 import { Sunrise } from "@/components/sunrise"
-import { CardRow } from "@/components/card/card-row"
-import { DashboardCard } from "@/components/card/dashboard-card"
-import { CardDrawer } from "@/components/card/card-drawer"
+import { TicketRow } from "@/components/ticket/ticket-row"
+import { DashboardCard } from "@/components/ticket/dashboard-card"
+import { TicketDrawer } from "@/components/ticket/ticket-drawer"
 import { Card, CardAction, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -21,17 +22,17 @@ function greeting() {
 }
 
 function Home() {
-  const { cards } = useStore()
+  const { data: tickets = [] } = useTickets()
   const [drawerId, setDrawerId] = React.useState<string | null>(null)
-  const g = groupInbox(cards)
+  const g = groupInbox(tickets)
   const today = new Date().toDateString()
-  const closedToday = cards.filter((c) => c.resolution && new Date(c.resolution.at).toDateString() === today && c.kind !== "dashboard")
-  const respondedToday = cards.filter(
+  const closedToday = tickets.filter((c) => c.resolution && new Date(c.resolution.at).toDateString() === today && c.kind !== "dashboard")
+  const respondedToday = tickets.filter(
     (c) => c.kind !== "dashboard" && c.responses.some((r) => new Date(r.at).toDateString() === today),
   ).length
   const remaining = g.total
   const progress = (closedToday.length + g.responded.length) / Math.max(1, closedToday.length + g.responded.length + remaining)
-  const open = cards.filter((c) => c.status === "open" && c.kind !== "dashboard")
+  const open = tickets.filter((c) => c.status === "open" && c.kind !== "dashboard")
   const oldest = [...open].sort((a, b) => +new Date(a.created_at) - +new Date(b.created_at))[0]
   const urgent = open.filter((c) => c.urgency === "now")
   const openDecisions = open.filter((c) => c.kind !== "fyi").length
@@ -40,10 +41,10 @@ function Home() {
       .filter(Boolean)
       .join(", ") || (openDecisions ? "Nothing due today" : "All clear")
   const needs = [...g.today, ...g.review].filter((c) => c.kind !== "fyi").slice(0, 4)
-  const dash = cards.filter((c) => c.kind === "dashboard" && c.status === "open")
-  const life = dash.find((c) => c.id === "d-life")
-  const otherDash = dash.filter((c) => c.id !== "d-life")
-  const pending = cards.filter((c) => c.decision && ["retrying", "failed"].includes(c.decision.delivery))
+  const dash = tickets.filter((c) => c.kind === "dashboard" && c.status === "open")
+  const life = dash.find((c) => c.id === "4a23efa5-a787-4baa-a35d-a9fee8e793a1")
+  const otherDash = dash.filter((c) => c.id !== "4a23efa5-a787-4baa-a35d-a9fee8e793a1")
+  const pending = tickets.filter((c) => c.decision && ["retrying", "failed"].includes(c.decision.delivery))
 
   return (
     <Page crumbs={[{ label: "Home" }]}>
@@ -82,7 +83,7 @@ function Home() {
       {urgent.length > 0 && (
         <Alert className="mb-6 border-destructive/45 bg-destructive/[0.05] [&>svg]:text-destructive">
           <ZapIcon />
-          <AlertTitle>{urgent.length === 1 ? "One card can't wait" : `${urgent.length} cards can't wait`}</AlertTitle>
+          <AlertTitle>{urgent.length === 1 ? "One ticket can't wait" : `${urgent.length} tickets can't wait`}</AlertTitle>
           <AlertDescription className="flex flex-wrap items-center gap-x-3">
             {urgent.map((c) => (
               <button key={c.id} onClick={() => setDrawerId(c.id)} className="font-medium text-foreground underline-offset-4 hover:underline">
@@ -94,7 +95,7 @@ function Home() {
       )}
 
       {/* Stats */}
-      <section className="mb-10 grid grid-cols-2 gap-3 lg:grid-cols-4 *:data-[slot=card]:gap-2 *:data-[slot=card]:py-4 *:data-[slot=card]:shadow-none">
+      <section className="mb-10 grid grid-cols-2 gap-3 lg:grid-cols-4 *:data-[slot=ticket]:gap-2 *:data-[slot=ticket]:py-4 *:data-[slot=ticket]:shadow-none">
         <Card>
           <CardHeader className="px-4">
             <CardDescription>Open decisions</CardDescription>
@@ -167,14 +168,14 @@ function Home() {
           />
           <div className="space-y-2">
             {needs.map((c) => (
-              <CardRow key={c.id} card={c} onToggle={() => setDrawerId(c.id)} />
+              <TicketRow key={c.id} ticket={c} onToggle={() => setDrawerId(c.id)} />
             ))}
           </div>
         </div>
         {life && (
           <div>
             <SectionHeading title="Your day" />
-            <DashboardCard card={life} onOpen={() => setDrawerId(life.id)} />
+            <DashboardCard ticket={life} onOpen={() => setDrawerId(life.id)} />
           </div>
         )}
       </section>
@@ -184,12 +185,12 @@ function Home() {
         <SectionHeading title="Dashboard" />
         <div className="grid gap-4 md:grid-cols-2">
           {otherDash.map((c) => (
-            <DashboardCard key={c.id} card={c} onOpen={() => setDrawerId(c.id)} />
+            <DashboardCard key={c.id} ticket={c} onOpen={() => setDrawerId(c.id)} />
           ))}
         </div>
       </section>
 
-      <CardDrawer card={cards.find((c) => c.id === drawerId) ?? null} onClose={() => setDrawerId(null)} />
+      <TicketDrawer ticket={tickets.find((c) => c.id === drawerId) ?? null} onClose={() => setDrawerId(null)} />
     </Page>
   )
 }

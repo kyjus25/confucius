@@ -16,8 +16,9 @@ import { Route as CalendarRouteImport } from './routes/calendar'
 import { Route as ComponentsRouteImport } from './routes/components'
 import { Route as HistoryRouteImport } from './routes/history'
 import { Route as InboxRouteImport } from './routes/inbox'
+import { Route as LoginRouteImport } from './routes/login'
 import { Route as SettingsRouteImport } from './routes/settings'
-import { Route as CardsCardIdRouteImport } from './routes/cards.$cardId'
+import { Route as TicketsTicketIdRouteImport } from './routes/tickets.$ticketId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -54,14 +55,19 @@ const InboxRoute = InboxRouteImport.update({
   path: '/inbox',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
-const CardsCardIdRoute = CardsCardIdRouteImport.update({
-  id: '/cards/$cardId',
-  path: '/cards/$cardId',
+const TicketsTicketIdRoute = TicketsTicketIdRouteImport.update({
+  id: '/tickets/$ticketId',
+  path: '/tickets/$ticketId',
   getParentRoute: () => rootRouteImport,
 } as any)
 
@@ -73,8 +79,9 @@ export interface FileRoutesByFullPath {
   '/components': typeof ComponentsRoute
   '/history': typeof HistoryRoute
   '/inbox': typeof InboxRoute
+  '/login': typeof LoginRoute
   '/settings': typeof SettingsRoute
-  '/cards/$cardId': typeof CardsCardIdRoute
+  '/tickets/$ticketId': typeof TicketsTicketIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -84,8 +91,9 @@ export interface FileRoutesByTo {
   '/components': typeof ComponentsRoute
   '/history': typeof HistoryRoute
   '/inbox': typeof InboxRoute
+  '/login': typeof LoginRoute
   '/settings': typeof SettingsRoute
-  '/cards/$cardId': typeof CardsCardIdRoute
+  '/tickets/$ticketId': typeof TicketsTicketIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -96,8 +104,9 @@ export interface FileRoutesById {
   '/components': typeof ComponentsRoute
   '/history': typeof HistoryRoute
   '/inbox': typeof InboxRoute
+  '/login': typeof LoginRoute
   '/settings': typeof SettingsRoute
-  '/cards/$cardId': typeof CardsCardIdRoute
+  '/tickets/$ticketId': typeof TicketsTicketIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -109,8 +118,9 @@ export interface FileRouteTypes {
     | '/components'
     | '/history'
     | '/inbox'
+    | '/login'
     | '/settings'
-    | '/cards/$cardId'
+    | '/tickets/$ticketId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -120,8 +130,9 @@ export interface FileRouteTypes {
     | '/components'
     | '/history'
     | '/inbox'
+    | '/login'
     | '/settings'
-    | '/cards/$cardId'
+    | '/tickets/$ticketId'
   id:
     | '__root__'
     | '/'
@@ -131,8 +142,9 @@ export interface FileRouteTypes {
     | '/components'
     | '/history'
     | '/inbox'
+    | '/login'
     | '/settings'
-    | '/cards/$cardId'
+    | '/tickets/$ticketId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -143,8 +155,9 @@ export interface RootRouteChildren {
   ComponentsRoute: typeof ComponentsRoute
   HistoryRoute: typeof HistoryRoute
   InboxRoute: typeof InboxRoute
+  LoginRoute: typeof LoginRoute
   SettingsRoute: typeof SettingsRoute
-  CardsCardIdRoute: typeof CardsCardIdRoute
+  TicketsTicketIdRoute: typeof TicketsTicketIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -198,6 +211,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InboxRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/settings': {
       id: '/settings'
       path: '/settings'
@@ -205,11 +225,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/cards/$cardId': {
-      id: '/cards/$cardId'
-      path: '/cards/$cardId'
-      fullPath: '/cards/$cardId'
-      preLoaderRoute: typeof CardsCardIdRouteImport
+    '/tickets/$ticketId': {
+      id: '/tickets/$ticketId'
+      path: '/tickets/$ticketId'
+      fullPath: '/tickets/$ticketId'
+      preLoaderRoute: typeof TicketsTicketIdRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -223,8 +243,9 @@ const rootRouteChildren: RootRouteChildren = {
   ComponentsRoute: ComponentsRoute,
   HistoryRoute: HistoryRoute,
   InboxRoute: InboxRoute,
+  LoginRoute: LoginRoute,
   SettingsRoute: SettingsRoute,
-  CardsCardIdRoute: CardsCardIdRoute,
+  TicketsTicketIdRoute: TicketsTicketIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

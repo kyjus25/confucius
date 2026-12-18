@@ -27,7 +27,7 @@ export function LinkIcon({ kind, className }: { kind?: Link["kind"]; className?:
                 ? MessageSquareIcon
                 : kind === "doc"
                   ? FileTextIcon
-                  : kind === "card"
+                  : kind === "confucius"
                     ? BotIcon
                     : LinkGlyph
   return <Icon className={className} />

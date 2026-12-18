@@ -1,12 +1,13 @@
 import * as React from "react"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { BotIcon, HistoryIcon, RotateCwIcon } from "lucide-react"
-import { isClosed, useStore } from "@/lib/store"
-import type { AgentId, Card, Resolution } from "@/lib/types"
+import { isClosed } from "@/lib/selectors"
+import { useTickets, useRetryDelivery } from "@/lib/queries"
+import type { AgentId, Ticket, Resolution } from "@/lib/types"
 import { AGENTS } from "@/lib/agents"
 import { clock, dayLabel } from "@/lib/format"
 import { Page, PageTitle, SectionHeading } from "@/components/page"
-import { AgentAvatar, AgentChip, DeliveryBadge, KindBadge, ResolutionBadge } from "@/components/card/meta"
+import { AgentAvatar, AgentChip, DeliveryBadge, KindBadge, ResolutionBadge } from "@/components/ticket/meta"
 import { Button } from "@/components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -17,20 +18,21 @@ export const Route = createFileRoute("/history")({
 })
 
 function HistoryPage() {
-  const { cards, retryDelivery } = useStore()
+  const { data: tickets = [] } = useTickets()
+  const retryDelivery = useRetryDelivery()
   const [resolution, setResolution] = React.useState<string>("all")
   const [agent, setAgent] = React.useState<string>("all")
 
   const closed = React.useMemo(() => {
-    return cards
+    return tickets
       .filter(isClosed)
       .filter((c) => (resolution === "all" ? true : c.resolution?.kind === resolution))
       .filter((c) => (agent === "all" ? true : c.source_agent === agent))
       .sort((a, b) => +new Date(b.resolution?.at ?? b.updated_at) - +new Date(a.resolution?.at ?? a.updated_at))
-  }, [cards, resolution, agent])
+  }, [tickets, resolution, agent])
 
   const grouped = React.useMemo(() => {
-    const map = new Map<string, Card[]>()
+    const map = new Map<string, Ticket[]>()
     for (const c of closed) {
       const label = dayLabel(c.resolution?.at ?? c.updated_at)
       const list = map.get(label) ?? []
@@ -41,7 +43,7 @@ function HistoryPage() {
   }, [closed])
 
   const counts = React.useMemo(() => {
-    const all = cards.filter(isClosed)
+    const all = tickets.filter(isClosed)
     const count = (k: Resolution["kind"]) => all.filter((c) => c.resolution?.kind === k).length
     return {
       all: all.length,
@@ -51,7 +53,7 @@ function HistoryPage() {
       Acknowledged: count("Acknowledged"),
       Withdrawn: count("Withdrawn"),
     }
-  }, [cards])
+  }, [tickets])
 
   return (
     <Page crumbs={[{ label: "History" }]}>
@@ -101,7 +103,7 @@ function HistoryPage() {
             <EmptyMedia variant="icon">
               <HistoryIcon />
             </EmptyMedia>
-            <EmptyTitle>No closed cards match</EmptyTitle>
+            <EmptyTitle>No closed tickets match</EmptyTitle>
           </EmptyHeader>
         </Empty>
       ) : (
@@ -122,8 +124,8 @@ function HistoryPage() {
                           <span className="text-xs text-muted-foreground tabular">{clock(c.resolution?.at ?? c.updated_at)}</span>
                         </div>
                         <Link
-                          to="/cards/$cardId"
-                          params={{ cardId: c.id }}
+                          to="/tickets/$ticketId"
+                          params={{ ticketId: c.id }}
                           className="block text-sm font-medium hover:underline underline-offset-4"
                         >
                           {c.title}
@@ -133,7 +135,7 @@ function HistoryPage() {
                       <div className="flex shrink-0 items-center gap-2">
                         {c.decision && <DeliveryBadge status={c.decision.delivery} attempts={c.decision.attempts} />}
                         {needsRetry && (
-                          <Button size="xs" variant="outline" onClick={() => retryDelivery(c.id)}>
+                          <Button size="xs" variant="outline" onClick={() => retryDelivery.mutate({ id: c.id })}>
                             <RotateCwIcon />
                             Retry
                           </Button>

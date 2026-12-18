@@ -1,12 +1,12 @@
 import * as React from "react"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { KeyRoundIcon, RadioIcon, RefreshCwIcon, RotateCwIcon, SendIcon, ShieldIcon } from "lucide-react"
-import { useStore } from "@/lib/store"
-import { AGENTS, agentName } from "@/lib/agents"
+import { useAgents, useTickets, useRetryDelivery, useSimulatePush, useSimulateUpdateInPlace } from "@/lib/queries"
+import { agentName } from "@/lib/agents"
 import { relative } from "@/lib/format"
 import { SCHEMA_VERSION } from "@/lib/types"
 import { Page, PageTitle, SectionHeading } from "@/components/page"
-import { AgentAvatar, DeliveryBadge } from "@/components/card/meta"
+import { AgentAvatar, DeliveryBadge } from "@/components/ticket/meta"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -17,20 +17,24 @@ export const Route = createFileRoute("/agents")({
 })
 
 function AgentsPage() {
-  const { cards, retryDelivery, simulatePush, simulateUpdateInPlace } = useStore()
+  const { data: tickets = [] } = useTickets()
+  const { data: agents = [] } = useAgents()
+  const retryDelivery = useRetryDelivery()
+  const simulatePush = useSimulatePush()
+  const simulateUpdateInPlace = useSimulateUpdateInPlace()
 
   const decisions = React.useMemo(
     () =>
-      cards
+      tickets
         .filter((c) => c.decision)
         .sort((a, b) => +new Date(b.decision!.at) - +new Date(a.decision!.at)),
-    [cards],
+    [tickets],
   )
 
-  const pushSampleCard = () => {
+  const pushSampleTicket = () => {
     const now = new Date().toISOString()
-    simulatePush({
-      id: `c-sim-${Math.random().toString(36).slice(2, 6)}`,
+    simulatePush.mutate({
+      id: crypto.randomUUID(),
       schema_version: SCHEMA_VERSION,
       created_at: now,
       updated_at: now,
@@ -85,16 +89,16 @@ function AgentsPage() {
             size="sm"
             variant="outline"
             onClick={() =>
-              simulateUpdateInPlace("c-pr75", "Ember commented on #412: agrees with Cosmo", {
+              simulateUpdateInPlace.mutate({ dedupeKey: "df6b56e5-fd0f-487c-bcce-632400ce4c17", changeNote: "Ember commented on #412: agrees with Cosmo", patch: {
                 summary:
                   "The rerun Shawn asked for finished. 45 of 46 Cherry tests pass; `auth/refresh-token` fails the same way it did Tuesday. Ember just chimed in and agrees with Cosmo.",
-              })
+              } })
             }
           >
             <RefreshCwIcon />
             Simulate update
           </Button>
-          <Button size="sm" onClick={pushSampleCard}>
+          <Button size="sm" onClick={pushSampleTicket}>
             <SendIcon />
             Simulate push
           </Button>
@@ -111,7 +115,7 @@ function AgentsPage() {
           <Table>
             <TableHeader className="bg-muted/50">
               <TableRow>
-                <TableHead className="h-9 text-xs">Card</TableHead>
+                <TableHead className="h-9 text-xs">Ticket</TableHead>
                 <TableHead className="h-9 text-xs">Agent</TableHead>
                 <TableHead className="h-9 text-xs">Decision</TableHead>
                 <TableHead className="hidden h-9 text-xs xl:table-cell">Idempotency key</TableHead>
@@ -126,7 +130,7 @@ function AgentsPage() {
                 return (
                   <TableRow key={d.id}>
                     <TableCell className="max-w-[14rem] sm:max-w-xs">
-                      <Link to="/cards/$cardId" params={{ cardId: c.id }} className="block truncate font-medium hover:underline underline-offset-4">
+                      <Link to="/tickets/$ticketId" params={{ ticketId: c.id }} className="block truncate font-medium hover:underline underline-offset-4">
                         {c.title}
                       </Link>
                       <span className="text-xs text-muted-foreground">{relative(d.at)}</span>
@@ -149,7 +153,7 @@ function AgentsPage() {
                     </TableCell>
                     <TableCell className="text-right">
                       {needsRetry ? (
-                        <Button size="xs" variant="outline" onClick={() => retryDelivery(c.id)}>
+                        <Button size="xs" variant="outline" onClick={() => retryDelivery.mutate({ id: c.id })}>
                           <RotateCwIcon />
                           Retry
                         </Button>
@@ -169,12 +173,12 @@ function AgentsPage() {
       <section>
         <SectionHeading
           title="Registered agents"
-          count={Object.values(AGENTS).length}
+          count={agents.length}
         />
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {Object.values(AGENTS).map((a) => {
-            const openCount = cards.filter((c) => c.source_agent === a.id && c.status === "open" && c.kind !== "dashboard").length
-            const dashCount = cards.filter((c) => c.source_agent === a.id && c.kind === "dashboard" && c.status === "open").length
+          {agents.map((a) => {
+            const openCount = tickets.filter((c) => c.source_agent === a.id && c.status === "open" && c.kind !== "dashboard").length
+            const dashCount = tickets.filter((c) => c.source_agent === a.id && c.kind === "dashboard" && c.status === "open").length
             return (
               <Card key={a.id} className="gap-4 py-4 shadow-none">
                 <CardHeader className="px-4">
@@ -212,7 +216,7 @@ function AgentsPage() {
                     {openCount > 0 && (
                       <Link to="/inbox" search={{ agent: a.id }} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
                         <RadioIcon className="size-3" />
-                        View cards
+                        View tickets
                       </Link>
                     )}
                   </div>

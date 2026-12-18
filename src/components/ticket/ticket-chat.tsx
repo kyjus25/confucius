@@ -1,7 +1,7 @@
 import * as React from "react"
 import { ArrowUpIcon, DownloadIcon, FileSpreadsheetIcon, FileTextIcon, ImageIcon, LightbulbIcon, PaperclipIcon, XIcon } from "lucide-react"
-import type { Attachment, Card } from "@/lib/types"
-import { useStore } from "@/lib/store"
+import type { Attachment, Ticket } from "@/lib/types"
+import { useSendChat } from "@/lib/queries"
 import { agentName } from "@/lib/agents"
 import { clock, relative } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -58,39 +58,39 @@ function Typing() {
   )
 }
 
-export function CardChat({ card }: { card: Card }) {
-  const { sendChat } = useStore()
+export function TicketChat({ ticket }: { ticket: Ticket }) {
+  const sendChat = useSendChat()
   const [body, setBody] = React.useState("")
   const [files, setFiles] = React.useState<Attachment[]>([])
   const endRef = React.useRef<HTMLDivElement>(null)
-  const frozen = card.status !== "open" && card.status !== "snoozed"
+  const frozen = ticket.status !== "open" && ticket.status !== "snoozed"
 
   // Scroll to the newest message only when one arrives, never on open:
   // the drawer/detail page should start at the headline.
-  const prevChatLength = React.useRef(card.chat.length)
+  const prevChatLength = React.useRef(ticket.chat.length)
   React.useEffect(() => {
-    if (card.chat.length > prevChatLength.current) {
+    if (ticket.chat.length > prevChatLength.current) {
       endRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" })
     }
-    prevChatLength.current = card.chat.length
-  }, [card.chat.length])
+    prevChatLength.current = ticket.chat.length
+  }, [ticket.chat.length])
 
   const send = () => {
     if (!body.trim() && !files.length) return
-    sendChat(card.id, body.trim() || `Attached ${files[0].name}`, files.length ? files : undefined)
+    sendChat.mutate({ id: ticket.id, body: body.trim() || `Attached ${files[0].name}`, attachments: files.length ? files : undefined })
     setBody("")
     setFiles([])
   }
 
   return (
     <div className="flex flex-col gap-4">
-      {card.chat.length === 0 ? (
+      {ticket.chat.length === 0 ? (
         <p className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-          Ask {agentName(card.source_agent)} anything about this card. It replies here and updates the card if the answer changes anything.
+          Ask {agentName(ticket.source_agent)} anything about this ticket. It replies here and updates the ticket if the answer changes anything.
         </p>
       ) : (
         <ol className="space-y-4">
-          {card.chat.map((m) => {
+          {ticket.chat.map((m) => {
             const me = m.from === "justin"
             if (m.suggestion)
               return (
@@ -103,7 +103,7 @@ export function CardChat({ card }: { card: Card }) {
                   <p className="text-sm text-muted-foreground">
                     <MarkdownLite body={m.suggestion.summary} />
                   </p>
-                  <p className="mt-2 text-[11px] text-muted-foreground">Only {agentName(card.source_agent)} can apply changes to this card.</p>
+                  <p className="mt-2 text-[11px] text-muted-foreground">Only {agentName(ticket.source_agent)} can apply changes to this ticket.</p>
                 </li>
               )
             return (
@@ -140,7 +140,7 @@ export function CardChat({ card }: { card: Card }) {
 
       {frozen ? (
         <p className="rounded-lg bg-muted px-3 py-2 text-center text-xs text-muted-foreground">
-          This card is closed and frozen. New information becomes a new, linked card.
+          This ticket is closed and frozen. New information becomes a new, linked ticket.
         </p>
       ) : (
         <div className="space-y-2">
@@ -162,7 +162,7 @@ export function CardChat({ card }: { card: Card }) {
                 }
                 e.stopPropagation()
               }}
-              placeholder={`Message ${agentName(card.source_agent)}…`}
+              placeholder={`Message ${agentName(ticket.source_agent)}…`}
               className="min-h-14"
             />
             <InputGroupAddon align="block-end">
@@ -181,7 +181,7 @@ export function CardChat({ card }: { card: Card }) {
               >
                 <PaperclipIcon />
               </InputGroupButton>
-              <span className="text-[11px] text-muted-foreground">Enter to send · wakes {agentName(card.source_agent)}</span>
+              <span className="text-[11px] text-muted-foreground">Enter to send · wakes {agentName(ticket.source_agent)}</span>
               <InputGroupButton size="icon-xs" variant="default" className="ml-auto rounded-full" onClick={send} disabled={!body.trim() && !files.length} aria-label="Send">
                 <ArrowUpIcon />
               </InputGroupButton>

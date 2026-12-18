@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router"
 import { BellIcon, DatabaseIcon, KeyboardIcon, MonitorIcon, MoonIcon, RotateCcwIcon, ServerIcon, SunIcon } from "lucide-react"
 import { useTheme } from "next-themes"
 import { toast } from "sonner"
-import { useStore } from "@/lib/store"
+import { useResetMock } from "@/lib/queries"
 import { SCHEMA_VERSION } from "@/lib/types"
 import { Page, PageTitle } from "@/components/page"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -20,9 +20,9 @@ export const Route = createFileRoute("/settings")({
 })
 
 const SHORTCUTS: [string, string[]][] = [
-  ["Next / previous card", ["j", "k"]],
-  ["Expand or collapse card", ["e"]],
-  ["Open full card", ["o"]],
+  ["Next / previous ticket", ["j", "k"]],
+  ["Expand or collapse ticket", ["e"]],
+  ["Open full ticket", ["o"]],
   ["Pick option 1–9 (when expanded)", ["1", "…", "9"]],
   ["Snooze until tomorrow morning", ["s"]],
   ["Dismiss (asks why)", ["x"]],
@@ -33,20 +33,20 @@ const SHORTCUTS: [string, string[]][] = [
 ]
 
 const ENDPOINTS = [
-  ["POST", "/api/cards", "Create or update-in-place by dedupe_key"],
-  ["PATCH", "/api/cards/:id", "Partial update + change_note"],
-  ["POST", "/api/cards/:id/withdraw", "Agent withdraws card (resolved elsewhere)"],
-  ["GET", "/api/cards?status=open", "List cards (agent view: own cards)"],
-  ["GET", "/api/decisions?since=...", "Poll for decisions on own cards"],
-  ["POST", "/api/cards/:id/respond", "Record answers, wake agent"],
-  ["POST", "/api/cards/:id/snooze", "Defer card"],
-  ["GET", "/api/schema", `Versioned component + card schema (v${SCHEMA_VERSION})`],
+  ["POST", "/api/tickets", "Create or update-in-place by dedupe_key"],
+  ["PATCH", "/api/tickets/:id", "Partial update + change_note"],
+  ["POST", "/api/tickets/:id/withdraw", "Agent withdraws ticket (resolved elsewhere)"],
+  ["GET", "/api/tickets?status=open", "List tickets (agent view: own tickets)"],
+  ["GET", "/api/decisions?since=...", "Poll for decisions on own tickets"],
+  ["POST", "/api/tickets/:id/respond", "Record answers, wake agent"],
+  ["POST", "/api/tickets/:id/snooze", "Defer ticket"],
+  ["GET", "/api/schema", `Versioned component + ticket schema (v${SCHEMA_VERSION})`],
   ["GET", "/health", "Liveness + SQLite WAL status"],
 ] as const
 
 function SettingsPage() {
   const { theme, setTheme } = useTheme()
-  const { reset } = useStore()
+  const reset = useResetMock()
   const [staleDays, setStaleDays] = React.useState("7")
   const [pushNow, setPushNow] = React.useState(true)
   const [offlineDigest, setOfflineDigest] = React.useState(true)
@@ -92,7 +92,7 @@ function SettingsPage() {
               <Field orientation="horizontal">
                 <FieldContent>
                   <FieldLabel htmlFor="push-now">Web push for urgency: now</FieldLabel>
-                  <FieldDescription>Push when a card is Now.</FieldDescription>
+                  <FieldDescription>Push when a ticket is Now.</FieldDescription>
                 </FieldContent>
                 <Switch
                   id="push-now"
@@ -107,7 +107,7 @@ function SettingsPage() {
               <Field orientation="horizontal">
                 <FieldContent>
                   <FieldLabel htmlFor="offline-digest">Offline pile-up ping</FieldLabel>
-                  <FieldDescription>One ping if cards pile up.</FieldDescription>
+                  <FieldDescription>One ping if tickets pile up.</FieldDescription>
                 </FieldContent>
                 <Switch id="offline-digest" checked={offlineDigest} onCheckedChange={setOfflineDigest} />
               </Field>
@@ -115,7 +115,7 @@ function SettingsPage() {
               <Field orientation="horizontal">
                 <FieldContent>
                   <FieldLabel>Staleness threshold</FieldLabel>
-                  <FieldDescription>Flag older cards as Stale.</FieldDescription>
+                  <FieldDescription>Flag older tickets as Stale.</FieldDescription>
                 </FieldContent>
                 <Select value={staleDays} onValueChange={setStaleDays}>
                   <SelectTrigger size="sm" className="w-32">
@@ -219,8 +219,7 @@ function SettingsPage() {
             size="sm"
             variant="outline"
             onClick={() => {
-              reset()
-              toast.success("Mock data reset")
+              reset.mutate(undefined, { onSuccess: () => toast.success("Mock data reset") })
             }}
           >
             <RotateCcwIcon />

@@ -2,16 +2,16 @@ import * as React from "react"
 import { createFileRoute } from "@tanstack/react-router"
 import { ArrowRightIcon, CheckIcon, Code2Icon, CopyIcon, EyeIcon, HourglassIcon, SparklesIcon } from "lucide-react"
 import { toast } from "sonner"
-import type { Attachment, Block, Card as CardT, DeliveryStatus, Option, Resolution } from "@/lib/types"
+import type { Attachment, Block, Ticket, DeliveryStatus, Option, Resolution } from "@/lib/types"
 import { SCHEMA_VERSION } from "@/lib/types"
 import { mockShot } from "@/lib/mock-data"
-import { useStore } from "@/lib/store"
+import { useTickets } from "@/lib/queries"
 import { ago, daysAgo, fromNow, hoursAgo } from "@/lib/format"
 import { Page, PageTitle, SectionHeading } from "@/components/page"
 import { BlockView, type BlockContext } from "@/components/blocks/blocks"
-import { DashboardCard } from "@/components/card/dashboard-card"
-import { DeliveryBadge, KindBadge, ResolutionBadge, UrgencyBadge, deliveryMeta } from "@/components/card/meta"
-import { DismissButton, OptionButtons, SnoozeMenu, StatusCheckButton } from "@/components/card/actions"
+import { DashboardCard } from "@/components/ticket/dashboard-card"
+import { DeliveryBadge, KindBadge, ResolutionBadge, UrgencyBadge, deliveryMeta } from "@/components/ticket/meta"
+import { DismissButton, OptionButtons, SnoozeMenu, StatusCheckButton } from "@/components/ticket/actions"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Badge } from "@/components/ui/badge"
@@ -191,12 +191,12 @@ const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
     block: {
       type: "comparison",
       columns: [
-        { optionId: "a", label: "A · Stacked", image: { src: mockShot("A · stacked cards", 250), alt: "Layout A mockup", caption: "One question per screen" } },
+        { optionId: "a", label: "A · Stacked", image: { src: mockShot("A · stacked tickets", 250), alt: "Layout A mockup", caption: "One question per screen" } },
         { optionId: "b", label: "B · Question first", recommended: true, image: { src: mockShot("B · question first", 48), alt: "Layout B mockup", caption: "Yesterday one tap away" } },
         { optionId: "c", label: "C · Checklist", image: { src: mockShot("C · checklist", 155, "list"), alt: "Layout C mockup", caption: "Single checklist" } },
       ],
       rows: [
-        { criterion: "Effort", cells: { a: "Small: reorder existing cards", b: "**Medium**: new drawer for yesterday", c: "Small: collapse to one list" } },
+        { criterion: "Effort", cells: { a: "Small: reorder existing tickets", b: "**Medium**: new drawer for yesterday", c: "Small: collapse to one list" } },
         { criterion: "Ships to", cells: { a: "Behind `heed.layout=a`", b: ["Flag `heed.layout=b`", "You only, first week"], c: "-" } },
       ],
     },
@@ -274,7 +274,7 @@ const DEMO_OPTIONS: Option[] = [
 ]
 
 /** Context for interactive showcase blocks (comparison / file):
- * picks show as toasts instead of deciding a real card. */
+ * picks show as toasts instead of deciding a real ticket. */
 function demoContext(): BlockContext {
   return {
     sourceAgent: "dex",
@@ -287,14 +287,14 @@ function demoContext(): BlockContext {
   }
 }
 
-const SAMPLE_OPTION_CARD: CardT = {
+const SAMPLE_OPTION_TICKET: Ticket = {
   id: "demo-options",
   schema_version: SCHEMA_VERSION,
   created_at: hoursAgo(2),
   updated_at: hoursAgo(2),
   source_agent: "dex",
   kind: "decision",
-  title: "Demo card for testing option patterns",
+  title: "Demo ticket for testing option patterns",
   summary: "Demo options.",
   urgency: "today",
   tags: ["demo"],
@@ -324,11 +324,11 @@ const SAMPLE_OPTION_CARD: CardT = {
 }
 
 
-const SAMPLE_STEPPER_CARD: CardT = {
-  ...SAMPLE_OPTION_CARD,
+const SAMPLE_STEPPER_TICKET: Ticket = {
+  ...SAMPLE_OPTION_TICKET,
   id: "demo-stepper",
   dedupe_key: "demo-stepper",
-  title: "Demo card with three questions",
+  title: "Demo ticket with three questions",
   summary: "Three questions.",
   questions: [
     {
@@ -403,8 +403,8 @@ function BlockShowcase({ name, purpose, block }: { name: string; purpose: string
 }
 
 function ComponentsPage() {
-  const { cards } = useStore()
-  const dashboards = cards.filter((c) => c.kind === "dashboard")
+  const { data: tickets = [] } = useTickets()
+  const dashboards = tickets.filter((c) => c.kind === "dashboard")
   const deliveryOrder: DeliveryStatus[] = ["recorded", "pinging", "delivered", "acked", "retrying", "failed"]
   const resolutionKinds: { kind: Resolution["kind"]; who: string; note: string }[] = [
     { kind: "Done", who: "Agent", note: "Agent closed it." },
@@ -443,11 +443,11 @@ function ComponentsPage() {
           <div className="grid gap-6 lg:grid-cols-2">
             <Card className="py-5 shadow-none">
               <CardHeader className="px-5">
-                <CardTitle className="text-sm">List layout (card detail)</CardTitle>
+                <CardTitle className="text-sm">List layout (ticket detail)</CardTitle>
                 <CardDescription className="text-xs">Shortcuts 1-9. Custom always included.</CardDescription>
               </CardHeader>
               <CardContent className="px-5">
-                <OptionButtons card={SAMPLE_OPTION_CARD} layout="list" onSubmit={(a) => toast.success(a.map((x) => x.value ?? x.optionLabel).join(" · "))} />
+                <OptionButtons ticket={SAMPLE_OPTION_TICKET} layout="list" onSubmit={(a) => toast.success(a.map((x) => x.value ?? x.optionLabel).join(" · "))} />
               </CardContent>
             </Card>
 
@@ -458,19 +458,19 @@ function ComponentsPage() {
                   <CardDescription className="text-xs">Detail in tooltip.</CardDescription>
                 </CardHeader>
                 <CardContent className="px-5">
-                  <OptionButtons card={SAMPLE_OPTION_CARD} layout="inline" onSubmit={(a) => toast.success(a.map((x) => x.value ?? x.optionLabel).join(" · "))} />
+                  <OptionButtons ticket={SAMPLE_OPTION_TICKET} layout="inline" onSubmit={(a) => toast.success(a.map((x) => x.value ?? x.optionLabel).join(" · "))} />
                 </CardContent>
               </Card>
 
               <Card className="py-5 shadow-none">
                 <CardHeader className="px-5">
-                  <CardTitle className="text-sm">Card exits & controls</CardTitle>
+                  <CardTitle className="text-sm">Ticket exits & controls</CardTitle>
                   <CardDescription className="text-xs">Snooze, dismiss, status check.</CardDescription>
                 </CardHeader>
                 <CardContent className="flex flex-wrap items-center gap-2 px-5">
-                  <SnoozeMenu card={SAMPLE_OPTION_CARD} />
-                  <DismissButton card={SAMPLE_OPTION_CARD} variant="outline" />
-                  <StatusCheckButton card={SAMPLE_OPTION_CARD} variant="outline" />
+                  <SnoozeMenu ticket={SAMPLE_OPTION_TICKET} />
+                  <DismissButton ticket={SAMPLE_OPTION_TICKET} variant="outline" />
+                  <StatusCheckButton ticket={SAMPLE_OPTION_TICKET} variant="outline" />
                 </CardContent>
               </Card>
             </div>
@@ -484,7 +484,7 @@ function ComponentsPage() {
             </CardHeader>
             <CardContent className="px-5">
               <OptionButtons
-                card={SAMPLE_STEPPER_CARD}
+                ticket={SAMPLE_STEPPER_TICKET}
                 layout="list"
                 onSubmit={(a) => toast.success(`Sent ${a.length} answers`, { description: a.map((x) => x.value ?? x.optionLabel).join(" · ") })}
               />
@@ -493,7 +493,7 @@ function ComponentsPage() {
 
           <Card className="py-5 shadow-none">
             <CardHeader className="px-5">
-              <CardTitle className="text-sm">Card kinds & urgency tokens</CardTitle>
+              <CardTitle className="text-sm">Ticket kinds & urgency tokens</CardTitle>
               
             </CardHeader>
             <CardContent className="flex flex-wrap items-center gap-3 px-5">
@@ -550,7 +550,7 @@ function ComponentsPage() {
 
           <section>
             <SectionHeading
-              title="Card resolutions (closed & frozen)"
+              title="Ticket resolutions (closed & frozen)"
             />
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {resolutionKinds.map((r) => (
@@ -578,7 +578,7 @@ function ComponentsPage() {
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="px-4 text-xs leading-relaxed text-muted-foreground">
-                  Same <code className="font-mono">dedupe_key</code> updates the card.
+                  Same <code className="font-mono">dedupe_key</code> updates the ticket.
                 </CardContent>
               </Card>
               <Card className="gap-2 py-4 shadow-none">
@@ -597,7 +597,7 @@ function ComponentsPage() {
         <TabsContent value="dashboards" className="space-y-4">
           <div className="grid gap-4 md:grid-cols-2">
             {dashboards.map((c) => (
-              <DashboardCard key={c.id} card={c} />
+              <DashboardCard key={c.id} ticket={c} />
             ))}
           </div>
         </TabsContent>
