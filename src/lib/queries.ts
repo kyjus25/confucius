@@ -4,7 +4,7 @@
 import * as React from "react"
 import { QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
-import { api, buildResponseRound, getApiKey, onMockChange, type Me } from "./api"
+import { api, buildResponseRound, onMockChange, type Me } from "./api"
 import type { Answer, Attachment, Ticket, Question } from "./types"
 
 export const queryKeys = {
@@ -48,7 +48,14 @@ export function useMe() {
 export function useLogin() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (key: string) => api.login(key),
+    // Stay on the login page until /me confirms the session cookie
+    // round-trips. isPending covers the POST and the /me check, so
+    // the button spinner spans the whole wait and navigation only
+    // happens with a confirmed session.
+    mutationFn: async (key: string) => {
+      await api.login(key)
+      return api.me()
+    },
     onSuccess: (me: Me) => {
       qc.setQueryData(queryKeys.me, me)
       qc.invalidateQueries({ queryKey: queryKeys.tickets })
@@ -59,8 +66,8 @@ export function useLogin() {
 
 export function useLogout() {
   const qc = useQueryClient()
-  return () => {
-    api.logout()
+  return async () => {
+    await api.logout()
     qc.clear()
   }
 }
@@ -69,7 +76,7 @@ export function useTickets() {
   return useQuery({
     queryKey: queryKeys.tickets,
     queryFn: api.listTickets,
-    enabled: !!getApiKey(),
+    enabled: typeof window !== "undefined",
     refetchInterval: 30_000,
   })
 }
@@ -79,14 +86,14 @@ export function useTicket(id: string) {
   return useQuery({
     queryKey: queryKeys.ticket(id),
     queryFn: () => api.getTicket(id),
-    enabled: !!getApiKey(),
+    enabled: typeof window !== "undefined",
     initialData: () => qc.getQueryData<Ticket[]>(queryKeys.tickets)?.find((c) => c.id === id),
     initialDataUpdatedAt: () => qc.getQueryState(queryKeys.tickets)?.dataUpdatedAt,
   })
 }
 
 export function useAgents() {
-  return useQuery({ queryKey: queryKeys.agents, queryFn: api.listAgents, enabled: !!getApiKey() })
+  return useQuery({ queryKey: queryKeys.agents, queryFn: api.listAgents, enabled: typeof window !== "undefined" })
 }
 
 // ---- Mutations ----

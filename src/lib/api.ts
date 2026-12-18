@@ -1,18 +1,17 @@
 // Mocked API layer. Every function mirrors a PRD section 8 endpoint and
 // returns the same shapes the real backend will, so swapping the mock DB
 // for fetch() calls is mechanical: replace each body with a request to the
-// noted route. Auth follows the no-carrier model: paste an API key once, it
-// is stored locally and sent as a bearer token on every call.
+// noted route. Auth follows the no-carrier model: paste an API key once on
+// the login page; POST /api/session stores it in an httpOnly cookie (see
+// src/lib/session.ts), so SSR can gate on it and page JS never sees it.
+// Agent calls keep bearer keys.
 
 import type { Agent, Answer, Attachment, Ticket, ChatMessage, DeliveryStatus, HistoryEntry, Question, ResponseRound } from "./types"
 import { MOCK_TICKETS } from "./mock-data"
 import { AGENTS, agentName } from "./agents"
+import { getSessionMe, type Me } from "./session"
 
-export interface Me {
-  id: string
-  name: string
-  role: "owner" | "agent"
-}
+export type { Me }
 
 export class ApiError extends Error {
   status: number
@@ -22,33 +21,20 @@ export class ApiError extends Error {
   }
 }
 
-// ---- Auth (no-carrier style: key in localStorage, bearer on every call) ----
-const KEY_STORAGE = "confucius:api-key"
+// ---- Auth (httpOnly session cookie, set by POST /api/session) ----
+// The mock endpoints run in the browser, where the cookie is unreadable,
+// so they check the session through the getSessionMe server function and
+// cache the result. The real backend checks the cookie (browser) or a
+// bearer key (agents) on every request.
+let sessionAuthed = false
 
-export function getApiKey(): string | null {
-  try {
-    return localStorage.getItem(KEY_STORAGE)
-  } catch {
-    return null
-  }
-}
-
-export function setApiKey(key: string) {
-  localStorage.setItem(KEY_STORAGE, key)
-}
-
-export function clearApiKey() {
-  localStorage.removeItem(KEY_STORAGE)
-}
-
-/** Headers every real request will carry. Mock endpoints check them too. */
-function authHeaders(): Record<string, string> {
-  const key = getApiKey()
-  return key ? { Authorization: `Bearer ${key}` } : {}
-}
-
-function requireAuth() {
-  if (!authHeaders().Authorization) throw new ApiError(401, "Missing API key")
+async function requireAuth() {
+  if (sessionAuthed) return
+  const me = await getSessionMe()
+  if (!me) throw new ApiError(401, "Missing API key")
+  // Cache on the client only; server module state is shared across
+  // requests and must never carry one visitor's session to another.
+  if (typeof window !== "undefined") sessionAuthed = true
 }
 
 // ---- Mock DB ----
@@ -131,55 +117,59 @@ export const answerSummary = (answers: Answer[]) =>
 
 // ---- Endpoints ----
 export const api = {
-  /** GET /api/me */
+  /** GET /api/me (session cookie, checked server-side) */
   async me(): Promise<Me> {
-    await latency(80)
-    requireAuth()
-    return { id: "justin", name: "Justin White", role: "owner" }
+    const me = await getSessionMe()
+    if (!me) throw new ApiError(401, "Missing API key")
+    if (typeof window !== "undefined") sessionAuthed = true
+    return me
   },
 
-  /** Paste-a-key login: store the key, then prove it against /me. */
+  /** Paste-a-key login: POST /api/session sets the httpOnly cookie. */
   async login(key: string): Promise<Me> {
     const trimmed = key.trim()
     if (!trimmed) throw new ApiError(401, "Enter a key")
-    setApiKey(trimmed)
-    try {
-      return await api.me()
-    } catch (e) {
-      clearApiKey()
-      throw e
-    }
+    const res = await fetch("/api/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ key: trimmed }),
+    })
+    if (!res.ok) throw new ApiError(res.status, "That key did not work.")
+    sessionAuthed = true
+    return (await res.json()) as Me
   },
 
-  logout() {
-    clearApiKey()
+  /** DELETE /api/session clears the cookie. */
+  async logout(): Promise<void> {
+    sessionAuthed = false
+    await fetch("/api/session", { method: "DELETE" }).catch(() => undefined)
   },
 
   /** GET /api/tickets */
   async listTickets(): Promise<Ticket[]> {
     await latency()
-    requireAuth()
+    await requireAuth()
     return clone(db)
   },
 
   /** GET /api/tickets/:id */
   async getTicket(id: string): Promise<Ticket> {
     await latency(80)
-    requireAuth()
+    await requireAuth()
     return clone(find(id))
   },
 
   /** GET /api/agents */
   async listAgents(): Promise<Agent[]> {
     await latency(80)
-    requireAuth()
+    await requireAuth()
     return clone(Object.values(AGENTS))
   },
 
   /** POST /api/tickets/:id/decide. Moves to Responded; agent marks Done. */
   async respond(id: string, answers: Answer[]): Promise<Ticket> {
     await latency()
-    requireAuth()
+    await requireAuth()
     const c = find(id)
     if (answers.length === 0) throw new ApiError(400, "No answers")
     const at = nowIso()
@@ -198,7 +188,7 @@ export const api = {
   /** POST /api/tickets/:id/done (agent-side) */
   async markDone(id: string, detail?: string): Promise<Ticket> {
     await latency()
-    requireAuth()
+    await requireAuth()
     const c = find(id)
     if (c.status !== "responded") throw new ApiError(409, "Not responded")
     const at = nowIso()
@@ -213,7 +203,7 @@ export const api = {
   /** POST /api/tickets/:id/questions (agent-side follow-up round) */
   async addQuestionRound(id: string, questions: Question[], note?: string): Promise<Ticket> {
     await latency()
-    requireAuth()
+    await requireAuth()
     const c = find(id)
     if (c.status !== "responded" || questions.length === 0) throw new ApiError(409, "Not responded")
     const at = nowIso()
@@ -250,7 +240,7 @@ export const api = {
   /** POST /api/tickets/:id/dismiss */
   async dismiss(id: string, reason: string): Promise<Ticket> {
     await latency()
-    requireAuth()
+    await requireAuth()
     find(id)
     const at = nowIso()
     const next = update(id, (c) =>
@@ -272,7 +262,7 @@ export const api = {
   /** POST /api/tickets/:id/snooze */
   async snooze(id: string, until: string, label: string): Promise<Ticket> {
     await latency()
-    requireAuth()
+    await requireAuth()
     find(id)
     return clone(update(id, (c) => log({ ...c, status: "snoozed", snoozed_until: until }, { who: "justin", kind: "snoozed", note: `Snoozed ${label}` })))
   },
@@ -280,7 +270,7 @@ export const api = {
   /** POST /api/tickets/:id/unsnooze */
   async unsnooze(id: string): Promise<Ticket> {
     await latency()
-    requireAuth()
+    await requireAuth()
     find(id)
     return clone(update(id, (c) => log({ ...c, status: "open", snoozed_until: undefined }, { who: "justin", kind: "snoozed", note: "Unsnoozed" })))
   },
@@ -288,7 +278,7 @@ export const api = {
   /** POST /api/tickets/:id/acknowledge (FYI opened) */
   async acknowledge(id: string): Promise<Ticket> {
     await latency(60)
-    requireAuth()
+    await requireAuth()
     const c = find(id)
     if (c.kind !== "fyi" || c.status !== "open") return clone(c)
     const at = nowIso()
@@ -301,7 +291,7 @@ export const api = {
 
   /** POST /api/tickets/:id/status-check. Slow: the agent rechecks. */
   async checkStatus(id: string): Promise<Ticket> {
-    requireAuth()
+    await requireAuth()
     const c = find(id)
     const isDash = c.kind === "dashboard"
     update(id, (c) => log(c, { who: "justin", kind: "status_check", note: isDash ? "Asked agent to recalculate" : "Asked agent to check status" }))
@@ -317,7 +307,7 @@ export const api = {
   /** POST /api/tickets/:id/chat */
   async sendChat(id: string, body: string, attachments?: Attachment[]): Promise<Ticket> {
     await latency(80)
-    requireAuth()
+    await requireAuth()
     const c = find(id)
     const msg: ChatMessage = { id: uid(), at: nowIso(), from: "justin", body, attachments }
     const typing: ChatMessage = { id: `typing-${uid()}`, at: nowIso(), from: c.source_agent, body: "", pending: true }
@@ -347,7 +337,7 @@ export const api = {
   /** POST /api/tickets/:id/delivery/retry */
   async retryDelivery(id: string): Promise<Ticket> {
     await latency(80)
-    requireAuth()
+    await requireAuth()
     find(id)
     const next = update(id, (c) =>
       c.decision
@@ -365,7 +355,7 @@ export const api = {
   /** POST /api/tickets (agent push, create or update by dedupe_key) */
   async simulatePush(newTicket: Ticket): Promise<Ticket> {
     await latency()
-    requireAuth()
+    await requireAuth()
     const existing = db.find((c) => c.dedupe_key === newTicket.dedupe_key && c.status === "open")
     if (existing) {
       const at = nowIso()
@@ -385,7 +375,7 @@ export const api = {
   /** PATCH /api/tickets/:id by dedupe_key (agent update in place) */
   async simulateUpdateInPlace(dedupeKey: string, changeNote: string, patch?: Partial<Ticket>): Promise<Ticket> {
     await latency()
-    requireAuth()
+    await requireAuth()
     const target = db.find((c) => c.dedupe_key === dedupeKey)
     if (!target) throw new ApiError(404, "No matching ticket")
     const at = nowIso()
@@ -399,7 +389,7 @@ export const api = {
   /** Mock only: reseed. */
   async reset(): Promise<Ticket[]> {
     await latency(60)
-    requireAuth()
+    await requireAuth()
     db = structuredClone(MOCK_TICKETS)
     return clone(db)
   },

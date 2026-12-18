@@ -203,10 +203,12 @@ Validation: unknown block types are rejected at push time with a clear error, so
 
 ## 8. API sketch
 
-Auth: like no-carrier (Justin, Dec 18). Paste an API key on the login page; it is stored locally and sent as a bearer token on every call. Per-agent keys hashed at rest. LAN/tailnet only by default; never 0.0.0.0 without explicit config.
+Auth: like no-carrier (Justin, Dec 18). Paste an API key on the login page; POST /api/session stores it in an httpOnly cookie (SameSite=Lax, 30 days), so SSR can redirect to /login before any shell renders and page JS never sees the key. Agent API calls use bearer keys instead. Per-agent keys hashed at rest. LAN/tailnet only by default; never 0.0.0.0 without explicit config.
 
 ```
-GET    /api/me                    current user (id, name, role); 401 without a key
+POST   /api/session               paste-a-key login; sets httpOnly session cookie
+DELETE /api/session               logout; clears the cookie
+GET    /api/me                    current user (id, name, role); cookie or bearer key, 401 without
 POST   /api/tickets                 create or update by dedupe_key
 PATCH  /api/tickets/:id             partial update + change_note
 POST   /api/tickets/:id/withdraw    agent withdraws (resolved elsewhere)

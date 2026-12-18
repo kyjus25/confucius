@@ -1,0 +1,503 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Confucius is a self-hosted decision inbox and life dashboard. Agents push tickets. Nothing clears until you answer, snooze, or dismiss.">
+  <title>Confucius. The decision inbox for agents.</title>
+  <style>
+    :root {
+      --cream: #f7f1e5;
+      --paper: #fffdf8;
+      --ink: #25291f;
+      --muted: #68705f;
+      --sage: #7d8b6f;
+      --sage-soft: #e5eadc;
+      --line: #ddd5c4;
+      --orange: #d96f26;
+      --orange-soft: #f7e3d2;
+      --radius: 22px;
+      --serif: Georgia, "Times New Roman", Times, serif;
+      --sans: ui-sans-system, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      background:
+        radial-gradient(circle at 88% 4%, rgba(125, 139, 111, .16), transparent 30rem),
+        radial-gradient(circle at 4% 38%, rgba(217, 111, 38, .08), transparent 26rem),
+        var(--cream);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 17px;
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: inherit; }
+    a:focus-visible { outline: 2px solid var(--orange); outline-offset: 4px; border-radius: 4px; }
+
+    .wrap { width: min(1120px, calc(100% - 40px)); margin: 0 auto; }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 28px 0;
+      font-size: 14px;
+      letter-spacing: .02em;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--serif);
+      font-size: 20px;
+      text-decoration: none;
+    }
+
+    .brand::before {
+      content: "";
+      width: 15px;
+      height: 15px;
+      border: 2px solid var(--orange);
+      border-right-color: transparent;
+      border-radius: 50%;
+      transform: rotate(-24deg);
+    }
+
+    nav { display: flex; gap: 28px; }
+    nav a { color: var(--muted); text-decoration: none; }
+    nav a:hover { color: var(--ink); }
+
+    .hero { padding: clamp(56px, 9vw, 118px) 0 72px; text-align: center; }
+
+    .eyebrow {
+      margin: 0 0 22px;
+      color: var(--sage);
+      font-size: 13px;
+      font-weight: 650;
+      letter-spacing: .18em;
+      text-transform: uppercase;
+    }
+
+    h1, h2, h3 { font-family: var(--serif); font-weight: 400; line-height: 1.12; }
+    h1 { margin: 0; font-size: clamp(58px, 10vw, 118px); letter-spacing: -.035em; }
+    h2 { margin: 0 0 22px; font-size: clamp(36px, 5vw, 58px); letter-spacing: -.025em; }
+    h3 { margin: 0 0 10px; font-size: 24px; }
+    p { margin: 0; }
+
+    .pitch {
+      max-width: 720px;
+      margin: 28px auto 0;
+      color: var(--muted);
+      font-size: clamp(19px, 2.4vw, 24px);
+      line-height: 1.55;
+    }
+
+    .pitch strong { color: var(--ink); font-weight: 600; }
+
+    .banner {
+      display: block;
+      width: 100%;
+      max-height: 520px;
+      margin-top: clamp(48px, 7vw, 84px);
+      border: 1px solid rgba(125, 139, 111, .24);
+      border-radius: clamp(18px, 3vw, 32px);
+      object-fit: cover;
+      box-shadow: 0 28px 80px rgba(73, 70, 52, .13);
+    }
+
+    .hero-note { margin-top: 22px; color: var(--muted); font-size: 14px; }
+
+    section { padding: clamp(72px, 10vw, 128px) 0; border-top: 1px solid var(--line); }
+
+    .section-head { max-width: 760px; margin-bottom: 52px; }
+    .section-head p { color: var(--muted); font-size: 19px; }
+
+    .idea {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(320px, .9fr);
+      gap: clamp(44px, 8vw, 104px);
+      align-items: center;
+    }
+
+    .idea-copy p + p { margin-top: 22px; }
+    .idea-copy .large { font-family: var(--serif); font-size: clamp(28px, 4vw, 42px); line-height: 1.3; }
+    .idea-copy .quiet { color: var(--muted); }
+
+    .ticket {
+      padding: 30px;
+      background: rgba(255, 253, 248, .88);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: 0 24px 60px rgba(73, 70, 52, .10);
+      transform: rotate(.4deg);
+    }
+
+    .ticket-top, .meta, .options { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+    .ticket-top { justify-content: space-between; margin-bottom: 24px; }
+
+    .chip {
+      padding: 4px 11px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    .chip.urgent { border-color: #efc3a5; background: var(--orange-soft); color: #9a4b16; }
+    .illustrative { color: #9a9d90; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+
+    .ticket h3 { font-size: 30px; }
+    .ticket-summary { color: var(--muted); }
+
+    .recommendation {
+      margin: 26px 0;
+      padding: 18px 20px;
+      background: var(--sage-soft);
+      border-radius: 16px;
+      font-size: 15px;
+    }
+
+    .recommendation span { display: block; color: var(--sage); font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+
+    .question { margin-bottom: 14px; font-weight: 650; }
+    .option {
+      padding: 8px 15px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--paper);
+      font-size: 14px;
+    }
+    .option.primary { border-color: var(--orange); background: var(--orange); color: white; }
+    .meta { margin-top: 26px; color: var(--muted); font-size: 13px; }
+
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1px;
+      overflow: hidden;
+      background: var(--line);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+    }
+
+    .step { min-height: 280px; padding: 34px 30px; background: rgba(255, 253, 248, .72); }
+    .number { display: block; margin-bottom: 64px; color: var(--orange); font-family: var(--serif); font-size: 20px; }
+    .step p { color: var(--muted); font-size: 15px; }
+
+    .blocks {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+    }
+
+    .block {
+      padding: 24px;
+      background: rgba(255, 253, 248, .58);
+      border: 1px solid rgba(221, 213, 196, .82);
+      border-radius: 18px;
+    }
+
+    .block code { color: var(--sage); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+    .block h3 { margin-top: 8px; font-size: 21px; }
+    .block p { color: var(--muted); font-size: 14px; line-height: 1.55; }
+
+    .dashboard {
+      display: grid;
+      grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr);
+      gap: clamp(44px, 8vw, 96px);
+      align-items: center;
+    }
+
+    .dashboard-copy p { color: var(--muted); font-size: 18px; }
+    .dashboard-copy ul { margin: 34px 0 0; padding: 0; list-style: none; }
+    .dashboard-copy li { padding: 14px 0; border-top: 1px solid var(--line); }
+    .dashboard-copy li:last-child { border-bottom: 1px solid var(--line); }
+
+    .board {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      padding: 18px;
+      background: rgba(255, 253, 248, .62);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+    }
+
+    .column { min-height: 330px; padding: 14px; background: rgba(247, 241, 229, .72); border-radius: 16px; }
+    .column h3 { margin-bottom: 18px; font-family: var(--sans); font-size: 13px; font-weight: 700; letter-spacing: .04em; }
+    .mini {
+      margin-bottom: 10px;
+      padding: 14px;
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    .mini span { display: block; margin-top: 8px; color: var(--muted); font-size: 11px; }
+    .mini.urgent { border-color: #e5a173; }
+    .empty { color: #a4a696; font-size: 13px; text-align: center; padding-top: 42px; }
+
+    .principles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 72px; }
+    .principle { padding: 30px 0; border-top: 1px solid var(--line); }
+    .principle:nth-child(-n+2) { border-top: 0; padding-top: 0; }
+    .principle p { color: var(--muted); }
+
+    .closing { padding-bottom: 96px; text-align: center; }
+    .closing .enso {
+      width: 74px;
+      height: 74px;
+      margin: 0 auto 38px;
+      border: 3px solid var(--sage);
+      border-right-color: transparent;
+      border-radius: 50%;
+      transform: rotate(-28deg);
+      opacity: .72;
+    }
+    .closing p { max-width: 620px; margin: 0 auto; color: var(--muted); font-size: 19px; }
+    .closing a {
+      display: inline-block;
+      margin-top: 36px;
+      padding: 12px 22px;
+      border: 1px solid var(--ink);
+      border-radius: 999px;
+      text-decoration: none;
+    }
+    .closing a:hover { background: var(--ink); color: var(--cream); }
+
+    footer {
+      display: flex;
+      justify-content: space-between;
+      gap: 24px;
+      padding: 34px 0 46px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 14px;
+    }
+    footer a { text-decoration: none; }
+    footer a:hover { color: var(--ink); }
+
+    @media (max-width: 900px) {
+      .idea, .dashboard { grid-template-columns: 1fr; }
+      .steps { grid-template-columns: repeat(2, 1fr); }
+      .blocks { grid-template-columns: repeat(2, 1fr); }
+      .board { grid-template-columns: repeat(2, 1fr); }
+      .column { min-height: 250px; }
+    }
+
+    @media (max-width: 620px) {
+      body { font-size: 16px; }
+      .wrap { width: min(100% - 32px, 1120px); }
+      nav { gap: 18px; }
+      .hero { padding-top: 48px; }
+      .steps, .blocks, .principles { grid-template-columns: 1fr; }
+      .step { min-height: auto; }
+      .number { margin-bottom: 34px; }
+      .principle:nth-child(2) { border-top: 1px solid var(--line); padding-top: 30px; }
+      .board { grid-template-columns: 1fr 1fr; padding: 10px; gap: 8px; }
+      .column { padding: 10px; }
+      footer { flex-direction: column; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <a class="brand" href="#top" aria-label="Confucius home">Confucius</a>
+      <nav aria-label="Page">
+        <a href="#idea">Idea</a>
+        <a href="#how">How it works</a>
+        <a href="#blocks">Blocks</a>
+        <a href="PRD.md">PRD</a>
+        <a href="https://github.com/kyjus25/confucius">GitHub</a>
+      </nav>
+    </header>
+
+    <main id="top">
+      <div class="hero">
+        <p class="eyebrow">Decision inbox · Life dashboard</p>
+        <h1>Confucius</h1>
+        <p class="pitch">Agents push tickets. You decide. <strong>Nothing clears until you answer, snooze, or dismiss.</strong></p>
+        <img class="banner" src="assets/banner.webp" alt="A sage at a desk receiving questions from small robot agents">
+        <p class="hero-note">Self-hosted. Quiet by design. Built for one human and the agents who need them.</p>
+      </div>
+
+      <section id="idea" class="idea">
+        <div class="idea-copy">
+          <p class="eyebrow">The idea</p>
+          <h2>Visible debt.</h2>
+          <p class="large">A decision buried in chat is a decision that did not happen.</p>
+          <p class="quiet">Confucius gives each decision a place to wait. Agents keep the ticket current as facts change. Silence is not mistaken for an answer, and dismissal is recorded with a reason.</p>
+        </div>
+
+        <article class="ticket" aria-label="Illustrative ticket">
+          <div class="ticket-top">
+            <span class="chip urgent">Needs a decision</span>
+            <span class="illustrative">Illustrative ticket</span>
+          </div>
+          <h3>Approve the renewal before it lapses tonight</h3>
+          <p class="ticket-summary">Auto-renew will fail because the card on file expired. The service supports the agent receiver.</p>
+          <div class="recommendation">
+            <span>Recommendation</span>
+            Renew for one year. It is the only option that avoids an outage.
+          </div>
+          <p class="question">What should the agent do?</p>
+          <div class="options" aria-hidden="true">
+            <span class="option primary">Renew</span>
+            <span class="option">Let it lapse</span>
+            <span class="option">Custom</span>
+          </div>
+          <div class="meta"><span>Muse</span><span>·</span><span>Opened 2h ago</span><span>·</span><span>Sources cited</span></div>
+        </article>
+      </section>
+
+      <section id="how">
+        <div class="section-head">
+          <p class="eyebrow">How it works</p>
+          <h2>Ask clearly.<br>Answer once.</h2>
+          <p>The agent brings context. Confucius renders it, records intent, and routes the answer back.</p>
+        </div>
+        <div class="steps">
+          <article class="step">
+            <span class="number">01</span>
+            <h3>Agents push</h3>
+            <p>No connectors. Agents that already read mail, code, and chat push a ticket with typed blocks and sources.</p>
+          </article>
+          <article class="step">
+            <span class="number">02</span>
+            <h3>Questions step</h3>
+            <p>One question is a simple choice. Several become a stepper, with room to go back and edit.</p>
+          </article>
+          <article class="step">
+            <span class="number">03</span>
+            <h3>Everything confirms</h3>
+            <p>Every irreversible choice gets a confirm step. A custom answer is always available.</p>
+          </article>
+          <article class="step">
+            <span class="number">04</span>
+            <h3>Responded, not gone</h3>
+            <p>Answering records a round. The agent may ask more, or mark the ticket Done when it has enough.</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="blocks">
+        <div class="section-head">
+          <p class="eyebrow">Typed blocks</p>
+          <h2>Evidence, composed.</h2>
+          <p>Agents choose from a small vocabulary. The renderer owns the styling. No raw HTML, no walls of text.</p>
+        </div>
+        <div class="blocks">
+          <article class="block"><code>comparison</code><h3>Comparison</h3><p>Options as columns. Criteria as rows. Tap a column to choose.</p></article>
+          <article class="block"><code>agenda</code><h3>Agenda</h3><p>Times, places, people, and conflicts at a glance.</p></article>
+          <article class="block"><code>results</code><h3>Results</h3><p>Pass, fail, flake, skip. Test outcomes without the log dive.</p></article>
+          <article class="block"><code>chart</code><h3>Chart</h3><p>Trends and goals for dashboard cards that stay current.</p></article>
+          <article class="block"><code>stat_row</code><h3>Stats</h3><p>Big numbers, deltas, and small sparklines.</p></article>
+          <article class="block"><code>table</code><h3>Table</h3><p>Structured rows with quiet status tones.</p></article>
+          <article class="block"><code>timeline</code><h3>Timeline</h3><p>What happened, in order, with relative time.</p></article>
+          <article class="block"><code>checklist</code><h3>Checklist</h3><p>Done and open work, plainly separated.</p></article>
+          <article class="block"><code>diff_summary</code><h3>Diff</h3><p>Files changed and line counts, linked out.</p></article>
+          <article class="block"><code>code</code><h3>Code</h3><p>Short excerpts with highlighted lines.</p></article>
+          <article class="block"><code>quote</code><h3>Quote</h3><p>An attributed excerpt, always with its source.</p></article>
+          <article class="block"><code>progress</code><h3>Progress</h3><p>Batch two of twenty. Routes counted. No guessing.</p></article>
+          <article class="block"><code>key_value</code><h3>Facts</h3><p>Key values for the details that matter.</p></article>
+          <article class="block"><code>image</code><h3>Image</h3><p>Screenshots and photos with captions.</p></article>
+          <article class="block"><code>file</code><h3>File</h3><p>Attachments that travel with the ticket.</p></article>
+          <article class="block"><code>callout</code><h3>Callout</h3><p>One risk, cost, or deadline, held up to the light.</p></article>
+          <article class="block"><code>text</code><h3>Text</h3><p>A short paragraph when prose is the honest form.</p></article>
+          <article class="block"><code>link_list</code><h3>Links</h3><p>Deep links back to tickets, threads, and sources.</p></article>
+        </div>
+      </section>
+
+      <section>
+        <div class="dashboard">
+          <div class="dashboard-copy">
+            <p class="eyebrow">Dashboard</p>
+            <h2>The day, on one page.</h2>
+            <p>Reminders, to-dos, upcoming events, and progress sit beside the decisions. The goal is simple: zero tickets left to review by the end of the day.</p>
+            <ul>
+              <li>Today, Needs review, and Stale</li>
+              <li>List view or board view</li>
+              <li>Responded and Snoozed stay visible</li>
+              <li>Done means the agent has enough</li>
+            </ul>
+          </div>
+
+          <div class="board" aria-label="Illustrative board view">
+            <div class="column">
+              <h3>Needs review</h3>
+              <div class="mini urgent">Renewal approval<span>Urgent · Muse</span></div>
+              <div class="mini">Review the open pull request<span>Today · Scout</span></div>
+              <div class="mini">Log exact work hours<span>Ledger</span></div>
+            </div>
+            <div class="column">
+              <h3>Responded</h3>
+              <div class="mini">Merge hold answered<span>Waiting on agent</span></div>
+            </div>
+            <div class="column">
+              <h3>Snoozed</h3>
+              <div class="mini">Photo backup check<span>Returns in 3 days</span></div>
+            </div>
+            <div class="column">
+              <h3>Done</h3>
+              <div class="mini">Release notes approved<span>Done</span></div>
+              <div class="empty">All caught up.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div class="section-head">
+          <p class="eyebrow">Principles</p>
+          <h2>Calm, with receipts.</h2>
+        </div>
+        <div class="principles">
+          <article class="principle">
+            <h3>No LLM in the inbox</h3>
+            <p>The agent with context does the summarizing. Confucius renders and routes. It does not think.</p>
+          </article>
+          <article class="principle">
+            <h3>Agents keep authorization</h3>
+            <p>Confucius records intent. The source agent still runs its own checks before anything irreversible.</p>
+          </article>
+          <article class="principle">
+            <h3>Sources are cited</h3>
+            <p>Every ticket carries provenance. Quotes require a source link. Claims can be checked.</p>
+          </article>
+          <article class="principle">
+            <h3>Custom is always there</h3>
+            <p>Agent options are never the whole answer. The human can always write their own.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="closing">
+        <div class="enso" aria-hidden="true"></div>
+        <h2>Confucius says: decide.</h2>
+        <p>A small, self-hosted place for the questions agents should not bury in chat.</p>
+        <a href="https://github.com/kyjus25/confucius">View the repository</a>
+      </section>
+    </main>
+
+    <footer>
+      <span>Confucius. Decision inbox and life dashboard.</span>
+      <span><a href="PRD.md">Read the PRD</a> · <a href="https://github.com/kyjus25/confucius">GitHub</a></span>
+    </footer>
+  </div>
+</body>
+</html>

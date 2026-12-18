@@ -48,6 +48,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { Skeleton } from "@/components/ui/skeleton"
 import { LogoMark } from "./logo"
 import { AgentAvatar } from "./ticket/meta"
 
@@ -109,12 +110,24 @@ export function AppSidebar() {
                       <span>{n.label}</span>
                     </Link>
                   </SidebarMenuButton>
-                  {"badge" in n && n.badge > 0 && (
-                    <SidebarMenuBadge className="rounded-full bg-primary/12 text-primary peer-data-[active=true]/menu-button:text-primary">{n.badge}</SidebarMenuBadge>
-                  )}
-                  {"mutedBadge" in n && n.mutedBadge > 0 && (
-                    <SidebarMenuBadge className="text-muted-foreground">{n.mutedBadge}</SidebarMenuBadge>
-                  )}
+                  {"badge" in n &&
+                    (ticketsPending ? (
+                      <SidebarMenuBadge aria-hidden="true">
+                        <Skeleton className="h-3.5 w-4 rounded-full" />
+                      </SidebarMenuBadge>
+                    ) : (
+                      n.badge > 0 && (
+                        <SidebarMenuBadge className="rounded-full bg-primary/12 text-primary peer-data-[active=true]/menu-button:text-primary">{n.badge}</SidebarMenuBadge>
+                      )
+                    ))}
+                  {"mutedBadge" in n &&
+                    (ticketsPending ? (
+                      <SidebarMenuBadge aria-hidden="true">
+                        <Skeleton className="h-3 w-4 rounded-full" />
+                      </SidebarMenuBadge>
+                    ) : (
+                      n.mutedBadge > 0 && <SidebarMenuBadge className="text-muted-foreground">{n.mutedBadge}</SidebarMenuBadge>
+                    ))}
                   {n.to === "/inbox" && (
                     <SidebarMenuSub>
                       {[
@@ -129,7 +142,13 @@ export function AppSidebar() {
                           <SidebarMenuSubButton asChild isActive={path === "/inbox" && hash === s.hash}>
                             <Link to="/inbox" hash={s.hash}>
                               <span className="flex-1">{s.label}</span>
-                              <span className="w-4 text-right text-xs text-muted-foreground tabular">{ticketsPending ? "" : s.n}</span>
+                              {ticketsPending ? (
+                                <span className="flex w-4 justify-end" aria-hidden="true">
+                                  <Skeleton className="h-3 w-3 rounded-full" />
+                                </span>
+                              ) : (
+                                <span className="w-4 text-right text-xs text-muted-foreground tabular">{s.n}</span>
+                              )}
                             </Link>
                           </SidebarMenuSubButton>
                         </SidebarMenuSubItem>
@@ -142,26 +161,41 @@ export function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
 
-        {!ticketsPending && perAgent.length > 0 && (
         <SidebarGroup className="group-data-[collapsible=icon]:hidden">
           <SidebarGroupLabel>Open tickets by agent</SidebarGroupLabel>
           <SidebarGroupContent>
-            <SidebarMenu>
-              {perAgent.map(({ a, n }) => (
-                <SidebarMenuItem key={a.id}>
-                  <SidebarMenuButton asChild size="sm">
-                    <Link to="/inbox" search={{ agent: a.id }}>
-                      <AgentAvatar id={a.id} className="size-5 text-[9px]" />
-                      <span>{a.name}</span>
-                    </Link>
-                  </SidebarMenuButton>
-                  <SidebarMenuBadge className="text-muted-foreground">{n}</SidebarMenuBadge>
+            <SidebarMenu className="min-h-7">
+              {ticketsPending ? (
+                <SidebarMenuItem aria-hidden="true">
+                  <div className="flex h-7 items-center gap-2 px-2">
+                    <Skeleton className="size-5 shrink-0 rounded-full" />
+                    <Skeleton className="h-3 w-16 rounded-full" />
+                    <Skeleton className="ml-auto h-3 w-3 rounded-full" />
+                  </div>
                 </SidebarMenuItem>
-              ))}
+              ) : perAgent.length > 0 ? (
+                perAgent.map(({ a, n }) => (
+                  <SidebarMenuItem key={a.id}>
+                    <SidebarMenuButton asChild size="sm">
+                      <Link to="/inbox" search={{ agent: a.id }}>
+                        <AgentAvatar id={a.id} className="size-5 text-[9px]" />
+                        <span>{a.name}</span>
+                      </Link>
+                    </SidebarMenuButton>
+                    <SidebarMenuBadge className="text-muted-foreground">{n}</SidebarMenuBadge>
+                  </SidebarMenuItem>
+                ))
+              ) : (
+                <SidebarMenuItem>
+                  <div className="flex h-7 items-center px-2 text-xs text-muted-foreground">
+                    <span className="flex-1">All caught up!</span>
+                    <span className="tabular">0</span>
+                  </div>
+                </SidebarMenuItem>
+              )}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
-        )}
 
         <SidebarGroup className="mt-auto">
           <SidebarGroupLabel>System</SidebarGroupLabel>
@@ -223,8 +257,8 @@ export function AppSidebar() {
                   <RotateCcwIcon /> Reset mock data
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                  onClick={() => {
-                    logout()
+                  onClick={async () => {
+                    await logout()
                     navigate({ to: "/login" })
                   }}
                 >

@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import * as React from "react"
-import { KeyRoundIcon } from "lucide-react"
+import { KeyRoundIcon, Loader2Icon } from "lucide-react"
 import { useLogin } from "@/lib/queries"
 import { LogoMark } from "@/components/logo"
 import { Button } from "@/components/ui/button"
@@ -36,13 +36,14 @@ function LoginPage() {
             autoComplete="off"
             placeholder="cfx_…"
             value={key}
+            disabled={login.isPending}
             onChange={(e) => setKey(e.target.value)}
           />
           {login.isError && <p className="text-sm text-destructive">That key did not work.</p>}
           <p className="text-xs text-muted-foreground">Mock backend: any key works. Try cfx_demo.</p>
         </div>
         <Button type="submit" className="w-full" disabled={!key.trim() || login.isPending}>
-          <KeyRoundIcon />
+          {login.isPending ? <Loader2Icon className="animate-spin" /> : <KeyRoundIcon />}
           {login.isPending ? "Checking…" : "Log in"}
         </Button>
       </form>

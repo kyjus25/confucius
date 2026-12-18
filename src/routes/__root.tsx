@@ -3,6 +3,7 @@ import {
   createRootRouteWithContext,
   HeadContent,
   Outlet,
+  redirect,
   Scripts,
   useNavigate,
   useRouterState,
@@ -16,8 +17,8 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import { Toaster } from "@/components/ui/sonner"
 import { AppSidebar } from "@/components/app-sidebar"
 import { CommandMenu, ShortcutsDialog } from "@/components/command-menu"
-import { getApiKey } from "@/lib/api"
-import { useMe, useMockChangeSync } from "@/lib/queries"
+import { getSessionMe, type Me } from "@/lib/session"
+import { queryKeys, useMe, useMockChangeSync } from "@/lib/queries"
 import appCss from "../styles.css?url"
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
@@ -36,6 +37,17 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "stylesheet", href: appCss },
     ],
   }),
+  // Session gate. The key is in an httpOnly cookie, so this runs during
+  // SSR: no cookie, no shell, a straight redirect to /login. Signed-in
+  // visitors hitting /login bounce home the same way.
+  beforeLoad: async ({ context, location }) => {
+    if (location.pathname.startsWith("/api/")) return
+    const cached = context.queryClient.getQueryData<Me>(queryKeys.me)
+    const me = cached ?? (await getSessionMe())
+    if (me && !cached) context.queryClient.setQueryData(queryKeys.me, me)
+    if (!me && location.pathname !== "/login") throw redirect({ to: "/login" })
+    if (me && location.pathname === "/login") throw redirect({ to: "/" })
+  },
   component: RootComponent,
 })
 
@@ -65,32 +77,36 @@ function RootDocument({ children }: Readonly<{ children: React.ReactNode }>) {
 }
 
 function RootLayout() {
-  const path = useRouterState({ select: (s) => s.location.pathname })
+  // Key off the committed match, not location.pathname: pathname flips
+  // the moment a navigation starts, while Outlet still renders the
+  // previous route until beforeLoad resolves. That gap put the login
+  // form inside the dashboard shell after signing in.
+  const onLogin = useRouterState({
+    select: (s) => s.matches[s.matches.length - 1]?.routeId === "/login",
+  })
   const navigate = useNavigate()
   const me = useMe()
   useMockChangeSync()
 
-  const onLogin = path === "/login"
   const unauthed = me.isError
-  // The API key lives in localStorage, so auth is only known on the
-  // client. The server renders the shell; after mount, a missing key
-  // redirects to /login. First client render matches the server.
-  const [mounted, setMounted] = React.useState(false)
-  React.useEffect(() => setMounted(true), [])
-  const noKey = mounted && !getApiKey()
 
+  // The beforeLoad gate already redirected during SSR. This only covers
+  // a session dying mid-visit (cookie cleared or expired elsewhere).
   React.useEffect(() => {
-    if (!mounted) return
-    if (!onLogin && (unauthed || noKey)) navigate({ to: "/login" })
-    if (onLogin && me.isSuccess) navigate({ to: "/" })
-  }, [mounted, onLogin, unauthed, noKey, me.isSuccess, navigate])
+    if (!onLogin && unauthed) navigate({ to: "/login" })
+  }, [onLogin, unauthed, navigate])
 
   return (
     <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
       <TooltipProvider delayDuration={300}>
         {onLogin ? (
           <Outlet />
-        ) : mounted && (unauthed || noKey) ? null : (
+        ) : !me.data ? (
+          // Auth not resolved yet (or just died): never flash app
+          // content. SSR seeds me in beforeLoad, so this only shows
+          // while the client re-checks or redirects to /login.
+          <div className="min-h-svh" aria-hidden />
+        ) : (
           // Real shell immediately, server-rendered: sidebar nav, page
           // titles, and static controls are known before any data
           // lands. Routes skeleton only their data-dependent regions
