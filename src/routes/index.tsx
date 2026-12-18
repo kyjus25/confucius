@@ -7,6 +7,7 @@ import { Page, SectionHeading } from "@/components/page"
 import { Sunrise } from "@/components/sunrise"
 import { CardRow } from "@/components/card/card-row"
 import { DashboardCard } from "@/components/card/dashboard-card"
+import { CardDrawer } from "@/components/card/card-drawer"
 import { Card, CardAction, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -21,16 +22,23 @@ function greeting() {
 
 function Home() {
   const { cards } = useStore()
-  const [expanded, setExpanded] = React.useState<string | null>(null)
+  const [drawerId, setDrawerId] = React.useState<string | null>(null)
   const g = groupInbox(cards)
   const today = new Date().toDateString()
   const closedToday = cards.filter((c) => c.resolution && new Date(c.resolution.at).toDateString() === today && c.kind !== "dashboard")
-  const decidedToday = closedToday.filter((c) => c.resolution?.kind === "Done").length
+  const respondedToday = cards.filter(
+    (c) => c.kind !== "dashboard" && c.responses.some((r) => new Date(r.at).toDateString() === today),
+  ).length
   const remaining = g.total
-  const progress = closedToday.length / Math.max(1, closedToday.length + remaining)
+  const progress = (closedToday.length + g.responded.length) / Math.max(1, closedToday.length + g.responded.length + remaining)
   const open = cards.filter((c) => c.status === "open" && c.kind !== "dashboard")
   const oldest = [...open].sort((a, b) => +new Date(a.created_at) - +new Date(b.created_at))[0]
   const urgent = open.filter((c) => c.urgency === "now")
+  const openDecisions = open.filter((c) => c.kind !== "fyi").length
+  const openSub =
+    [g.today.length ? `${g.today.length} today` : null, g.stale.length ? `${g.stale.length} stale` : null]
+      .filter(Boolean)
+      .join(", ") || (openDecisions ? "Nothing due today" : "All clear")
   const needs = [...g.today, ...g.review].filter((c) => c.kind !== "fyi").slice(0, 4)
   const dash = cards.filter((c) => c.kind === "dashboard" && c.status === "open")
   const life = dash.find((c) => c.id === "d-life")
@@ -53,10 +61,10 @@ function Home() {
           </h1>
           <p className="max-w-sm text-[0.95rem] text-muted-foreground">
             {remaining === 0 ? (
-              <>Nothing is waiting on you. Enjoy the quiet.</>
+              <>Nothing waiting.</>
             ) : (
               <>
-                <span className="font-medium text-foreground">{remaining} cards</span> left to review today, {closedToday.length} cleared so far.
+                <span className="font-medium text-foreground">{remaining} to review</span>, {closedToday.length} cleared.
               </>
             )}
           </p>
@@ -64,7 +72,7 @@ function Home() {
             <Button asChild>
               <Link to="/inbox">
                 <InboxIcon />
-                Work through the inbox
+                Open inbox
               </Link>
             </Button>
           </div>
@@ -72,14 +80,14 @@ function Home() {
       </section>
 
       {urgent.length > 0 && (
-        <Alert className="mb-6 border-primary/30 bg-primary/[0.05] [&>svg]:text-primary">
+        <Alert className="mb-6 border-destructive/45 bg-destructive/[0.05] [&>svg]:text-destructive">
           <ZapIcon />
           <AlertTitle>{urgent.length === 1 ? "One card can't wait" : `${urgent.length} cards can't wait`}</AlertTitle>
           <AlertDescription className="flex flex-wrap items-center gap-x-3">
             {urgent.map((c) => (
-              <Link key={c.id} to="/cards/$cardId" params={{ cardId: c.id }} className="font-medium text-foreground underline-offset-4 hover:underline">
+              <button key={c.id} onClick={() => setDrawerId(c.id)} className="font-medium text-foreground underline-offset-4 hover:underline">
                 {c.title}
-              </Link>
+              </button>
             ))}
           </AlertDescription>
         </Alert>
@@ -90,28 +98,28 @@ function Home() {
         <Card>
           <CardHeader className="px-4">
             <CardDescription>Open decisions</CardDescription>
-            <CardTitle className="tabular text-3xl font-semibold">{open.filter((c) => c.kind !== "fyi").length}</CardTitle>
+            <CardTitle className="tabular text-3xl font-semibold">{openDecisions}</CardTitle>
             <CardAction>
-              <Badge variant="outline" className="text-primary">
-                <ZapIcon /> {urgent.length} now
+              <Badge variant="outline" className="border-destructive/40 bg-destructive/10 text-destructive">
+                <ZapIcon /> {urgent.length} urgent
               </Badge>
             </CardAction>
           </CardHeader>
-          <CardFooter className="px-4 text-xs text-muted-foreground">Visible debt is the point.</CardFooter>
+          <CardFooter className="px-4 text-xs text-muted-foreground">{openSub}</CardFooter>
         </Card>
         <Card>
           <CardHeader className="px-4">
             <CardDescription>Waiting longest</CardDescription>
-            <CardTitle className="tabular text-3xl font-semibold">{oldest ? relative(oldest.created_at).replace(" ago", "") : "—"}</CardTitle>
+            <CardTitle className="tabular text-3xl font-semibold">{oldest ? relative(oldest.created_at).replace(" ago", "") : "-"}</CardTitle>
             <CardAction>
               <HourglassIcon className="size-4 text-warning" />
             </CardAction>
           </CardHeader>
           <CardFooter className="px-4 text-xs text-muted-foreground">
             {oldest ? (
-              <Link to="/cards/$cardId" params={{ cardId: oldest.id }} className="line-clamp-1 hover:text-foreground hover:underline">
+              <button onClick={() => setDrawerId(oldest.id)} className="line-clamp-1 text-left hover:text-foreground hover:underline">
                 {oldest.title}
-              </Link>
+              </button>
             ) : (
               "Nothing waiting"
             )}
@@ -119,8 +127,8 @@ function Home() {
         </Card>
         <Card>
           <CardHeader className="px-4">
-            <CardDescription>Decided today</CardDescription>
-            <CardTitle className="tabular text-3xl font-semibold">{decidedToday}</CardTitle>
+            <CardDescription>Answered today</CardDescription>
+            <CardTitle className="tabular text-3xl font-semibold">{respondedToday}</CardTitle>
             <CardAction>
               <CheckCircle2Icon className="size-4 text-success" />
             </CardAction>
@@ -159,27 +167,29 @@ function Home() {
           />
           <div className="space-y-2">
             {needs.map((c) => (
-              <CardRow key={c.id} card={c} expanded={expanded === c.id} onToggle={() => setExpanded((e) => (e === c.id ? null : c.id))} />
+              <CardRow key={c.id} card={c} onToggle={() => setDrawerId(c.id)} />
             ))}
           </div>
         </div>
         {life && (
           <div>
-            <SectionHeading title="Your day" description="Kept current automatically so nothing slips." />
-            <DashboardCard card={life} />
+            <SectionHeading title="Your day" />
+            <DashboardCard card={life} onOpen={() => setDrawerId(life.id)} />
           </div>
         )}
       </section>
 
       {/* Dashboard */}
       <section>
-        <SectionHeading title="Dashboard" description="Live metrics maintained by your agents. Dismiss one to stop tracking it." />
+        <SectionHeading title="Dashboard" />
         <div className="grid gap-4 md:grid-cols-2">
           {otherDash.map((c) => (
-            <DashboardCard key={c.id} card={c} />
+            <DashboardCard key={c.id} card={c} onOpen={() => setDrawerId(c.id)} />
           ))}
         </div>
       </section>
+
+      <CardDrawer card={cards.find((c) => c.id === drawerId) ?? null} onClose={() => setDrawerId(null)} />
     </Page>
   )
 }

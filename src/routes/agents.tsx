@@ -56,10 +56,17 @@ function AgentsPage() {
           ],
         },
       ],
-      options: [
-        { id: "ship", label: "Deploy now", recommended: true },
-        { id: "wait", label: "Wait for weekend" },
+      questions: [
+        {
+          id: "q1",
+          prompt: "Ship Confucius v0 to the Pi tonight?",
+          options: [
+            { id: "ship", label: "Deploy now", recommended: true },
+            { id: "wait", label: "Wait for weekend" },
+          ],
+        },
       ],
+      responses: [],
       provenance: { basis: "Local test run on macbook", infoAge: now, confidence: "high" },
       history: [{ at: now, who: "dex", kind: "created", note: "Pushed via simulated agent call" }],
       history_summary: ["Simulated push from Agents & delivery"],
@@ -72,25 +79,24 @@ function AgentsPage() {
     <Page crumbs={[{ label: "Agents & delivery" }]}>
       <PageTitle
         title="Agents & delivery"
-        description="Agents push cards with scoped API keys. Decisions, replies, and dismissals wake the owning agent with at-least-once delivery."
       >
         <div className="flex flex-wrap items-center gap-2">
           <Button
             size="sm"
             variant="outline"
             onClick={() =>
-              simulateUpdateInPlace("c-pr75", "Ember commented on #412 — agrees with Cosmo", {
+              simulateUpdateInPlace("c-pr75", "Ember commented on #412: agrees with Cosmo", {
                 summary:
                   "The rerun Shawn asked for finished. 45 of 46 Cherry tests pass; `auth/refresh-token` fails the same way it did Tuesday. Ember just chimed in and agrees with Cosmo.",
               })
             }
           >
             <RefreshCwIcon />
-            Simulate update-in-place
+            Simulate update
           </Button>
           <Button size="sm" onClick={pushSampleCard}>
             <SendIcon />
-            Simulate agent push
+            Simulate push
           </Button>
         </div>
       </PageTitle>
@@ -100,7 +106,6 @@ function AgentsPage() {
         <SectionHeading
           title="Wake ping & decision delivery"
           count={decisions.length}
-          description="Decided-but-undelivered is an explicit state — idempotency key is card ID + decision ID."
         />
         <div className="overflow-hidden rounded-xl border bg-card">
           <Table>
@@ -149,7 +154,7 @@ function AgentsPage() {
                           Retry
                         </Button>
                       ) : (
-                        <span className="text-xs text-muted-foreground">—</span>
+                        <span className="text-xs text-muted-foreground">-</span>
                       )}
                     </TableCell>
                   </TableRow>
@@ -165,7 +170,6 @@ function AgentsPage() {
         <SectionHeading
           title="Registered agents"
           count={Object.values(AGENTS).length}
-          description="Per-agent API keys (hashed at rest). Cross-agent updates land as suggestions in the card thread — only the owning agent mutates."
         />
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {Object.values(AGENTS).map((a) => {

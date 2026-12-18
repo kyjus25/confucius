@@ -6,7 +6,7 @@ import { toast } from "sonner"
 import { useStore } from "@/lib/store"
 import { SCHEMA_VERSION } from "@/lib/types"
 import { Page, PageTitle } from "@/components/page"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Switch } from "@/components/ui/switch"
 import { Button } from "@/components/ui/button"
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
@@ -38,8 +38,8 @@ const ENDPOINTS = [
   ["POST", "/api/cards/:id/withdraw", "Agent withdraws card (resolved elsewhere)"],
   ["GET", "/api/cards?status=open", "List cards (agent view: own cards)"],
   ["GET", "/api/decisions?since=...", "Poll for decisions on own cards"],
-  ["POST", "/api/cards/:id/decide", "Human only (UI) — record decision + wake ping"],
-  ["POST", "/api/cards/:id/snooze", "Human only (UI) — defer card"],
+  ["POST", "/api/cards/:id/respond", "Record answers, wake agent"],
+  ["POST", "/api/cards/:id/snooze", "Defer card"],
   ["GET", "/api/schema", `Versioned component + card schema (v${SCHEMA_VERSION})`],
   ["GET", "/health", "Liveness + SQLite WAL status"],
 ] as const
@@ -53,14 +53,13 @@ function SettingsPage() {
 
   return (
     <Page crumbs={[{ label: "Settings" }]}>
-      <PageTitle title="Settings" description="Self-hosted on the Pi, tailnet-only. Single user (Justin)." />
+      <PageTitle title="Settings" />
 
       <div className="max-w-3xl space-y-6">
         {/* Appearance */}
         <Card className="py-5 shadow-none">
           <CardHeader className="px-5">
             <CardTitle className="text-sm">Appearance</CardTitle>
-            <CardDescription className="text-xs">Light, dark, or match your system.</CardDescription>
           </CardHeader>
           <CardContent className="px-5">
             <ToggleGroup type="single" value={theme} onValueChange={(v) => v && setTheme(v)} variant="outline" size="sm">
@@ -87,23 +86,20 @@ function SettingsPage() {
               <BellIcon className="size-4 text-muted-foreground" />
               Inbox & notifications
             </CardTitle>
-            <CardDescription className="text-xs">
-              Confucius is a place you visit, not a firehose. Only urgent cards push to your phone.
-            </CardDescription>
           </CardHeader>
           <CardContent className="px-5">
             <FieldGroup>
               <Field orientation="horizontal">
                 <FieldContent>
                   <FieldLabel htmlFor="push-now">Web push for urgency: now</FieldLabel>
-                  <FieldDescription>Send a PWA push notification when a card arrives or escalates to Now.</FieldDescription>
+                  <FieldDescription>Push when a card is Now.</FieldDescription>
                 </FieldContent>
                 <Switch
                   id="push-now"
                   checked={pushNow}
                   onCheckedChange={(v) => {
                     setPushNow(v)
-                    toast(v ? "Push enabled for Now cards" : "Push disabled")
+                    toast(v ? "Push on" : "Push off")
                   }}
                 />
               </Field>
@@ -111,7 +107,7 @@ function SettingsPage() {
               <Field orientation="horizontal">
                 <FieldContent>
                   <FieldLabel htmlFor="offline-digest">Offline pile-up ping</FieldLabel>
-                  <FieldDescription>If unread cards pile up while you're away, send one simple "check Confucius" ping.</FieldDescription>
+                  <FieldDescription>One ping if cards pile up.</FieldDescription>
                 </FieldContent>
                 <Switch id="offline-digest" checked={offlineDigest} onCheckedChange={setOfflineDigest} />
               </Field>
@@ -119,7 +115,7 @@ function SettingsPage() {
               <Field orientation="horizontal">
                 <FieldContent>
                   <FieldLabel>Staleness threshold</FieldLabel>
-                  <FieldDescription>Cards and dashboard metrics older than this get flagged Stale for review.</FieldDescription>
+                  <FieldDescription>Flag older cards as Stale.</FieldDescription>
                 </FieldContent>
                 <Select value={staleDays} onValueChange={setStaleDays}>
                   <SelectTrigger size="sm" className="w-32">
@@ -143,9 +139,6 @@ function SettingsPage() {
               <KeyboardIcon className="size-4 text-muted-foreground" />
               Keyboard navigation
             </CardTitle>
-            <CardDescription className="text-xs">
-              Work through the inbox without touching the mouse. Press <Kbd>?</Kbd> anywhere to pull this up.
-            </CardDescription>
           </CardHeader>
           <CardContent className="px-5">
             <ul className="grid gap-x-8 divide-y text-xs sm:grid-cols-2">
@@ -176,7 +169,6 @@ function SettingsPage() {
               <ServerIcon className="size-4 text-muted-foreground" />
               Instance & wake receiver
             </CardTitle>
-            <CardDescription className="text-xs">Boring stack on the Raspberry Pi, reachable on the tailnet only.</CardDescription>
           </CardHeader>
           <CardContent className="px-5">
             <dl className="grid grid-cols-[minmax(8rem,auto)_1fr] gap-x-4 gap-y-2.5 text-sm">
@@ -203,7 +195,6 @@ function SettingsPage() {
         <Card className="py-5 shadow-none">
           <CardHeader className="px-5">
             <CardTitle className="text-sm">HTTP API contract</CardTitle>
-            <CardDescription className="text-xs">The real backend endpoints this mock UI is designed to swap onto.</CardDescription>
           </CardHeader>
           <CardContent className="px-5">
             <ul className="divide-y text-xs">
@@ -222,7 +213,7 @@ function SettingsPage() {
         <div className="flex items-center justify-between rounded-xl border border-dashed p-4">
           <div className="space-y-0.5">
             <p className="text-sm font-medium">Mock UI state</p>
-            <p className="text-xs text-muted-foreground">Reset all cards, chat messages, and decisions back to the initial seed.</p>
+            <p className="text-xs text-muted-foreground">Restore seed data.</p>
           </div>
           <Button
             size="sm"
@@ -233,7 +224,7 @@ function SettingsPage() {
             }}
           >
             <RotateCcwIcon />
-            Reset mock data
+            Reset
           </Button>
         </div>
       </div>

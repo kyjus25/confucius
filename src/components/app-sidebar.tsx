@@ -52,6 +52,7 @@ import { AgentAvatar } from "./card/meta"
 export function AppSidebar() {
   const { cards, reset } = useStore()
   const path = useRouterState({ select: (s) => s.location.pathname })
+  const hash = useRouterState({ select: (s) => s.location.hash.replace(/^#/, "") })
   const g = groupInbox(cards)
   const { theme, setTheme } = useTheme()
 
@@ -115,10 +116,11 @@ export function AppSidebar() {
                         { label: "Needs review", n: g.review.length, hash: "review" },
                         { label: "Stale", n: g.stale.length, hash: "stale" },
                         { label: "FYI", n: g.fyi.length, hash: "fyi" },
+                        { label: "Responded", n: g.responded.length, hash: "responded" },
                         { label: "Snoozed", n: g.snoozed.length, hash: "snoozed" },
                       ].map((s) => (
                         <SidebarMenuSubItem key={s.label}>
-                          <SidebarMenuSubButton asChild>
+                          <SidebarMenuSubButton asChild isActive={path === "/inbox" && hash === s.hash}>
                             <Link to="/inbox" hash={s.hash}>
                               <span className="flex-1">{s.label}</span>
                               <span className="text-xs text-muted-foreground tabular">{s.n}</span>

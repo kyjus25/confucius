@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
 import { UrgencyDot } from "./card/meta"
 
-// Navigation-only palette. Per PRD §5.12 the UI does not search card content —
+// Navigation-only palette. Per PRD §5.12 the UI does not search card content -
 // it jumps between pages and open cards by title.
 export function CommandMenu() {
   const [open, setOpen] = React.useState(false)
@@ -62,7 +62,7 @@ export function CommandMenu() {
   const open_ = cards.filter((c) => c.status === "open" && c.kind !== "dashboard")
 
   return (
-    <CommandDialog open={open} onOpenChange={setOpen} title="Go to" description="Jump to a page or an open card">
+    <CommandDialog open={open} onOpenChange={setOpen} title="Go to" description="Go to a page or card">
       <CommandInput placeholder="Go to a page or open card…" />
       <CommandList>
         <CommandEmpty>Nothing matches.</CommandEmpty>
@@ -130,7 +130,7 @@ export function ShortcutsDialog() {
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>Keyboard shortcuts</DialogTitle>
-          <DialogDescription>Work through the inbox without touching the mouse.</DialogDescription>
+          <DialogDescription>Keyboard shortcuts</DialogDescription>
         </DialogHeader>
         <ul className="divide-y text-sm">
           {shortcuts.map(([label, keys]) => (

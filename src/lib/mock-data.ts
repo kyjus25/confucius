@@ -37,7 +37,8 @@ function card(seed: Seed): Card {
     links: [],
     relates_to: [],
     components: [],
-    options: [],
+    questions: [],
+    responses: [],
     provenance: { basis: "Pushed by agent", infoAge: created, confidence: "high" },
     history: [{ at: created, who: seed.source_agent, kind: "created", note: "Card created" }],
     history_summary: [],
@@ -56,11 +57,11 @@ export const MOCK_CARDS: Card[] = [
     kind: "decision",
     source_agent: "dex",
     title: "Approve $240 Hetzner renewal before it lapses tonight",
-    question: "Should I update the expired card and renew the AX41 server for another year ($240)?",
+    short_title: "Hetzner renewal $240",
     summary:
       "The yearly AX41 box that runs the no-carrier receiver renews at midnight. The card on file expired in November, so auto-renew will fail.",
     recommendation:
-      "Approve. Moving the receiver to the Pi is a weekend of work and the box is still at 11% CPU — renewing is cheaper than the migration.",
+      "Approve. Moving the receiver to the Pi is a weekend of work and the box is still at 11% CPU. Renewing is cheaper than the migration.",
     waiting_on: "Hetzner billing (cutoff 11:59 PM)",
     urgency: "now",
     tags: ["money", "time-sensitive", "infra"],
@@ -79,11 +80,18 @@ export const MOCK_CARDS: Card[] = [
           { key: "Lapses", value: "Tonight, 11:59 PM CST" },
         ],
       },
+      { type: "file", attachment_id: "a3" },
     ],
-    options: [
-      { id: "approve", label: "Approve", recommended: true, confirm: true, detail: "Update card, renew 12 months" },
-      { id: "monthly", label: "Switch to monthly", detail: "$22/mo, cancel anytime" },
-      { id: "decline", label: "Decline", destructive: true, detail: "Let it lapse; receiver goes down" },
+    questions: [
+      {
+        id: "q1",
+        prompt: "Should I update the expired card and renew the AX41 server for another year ($240)?",
+        options: [
+        { id: "approve", label: "Approve", recommended: true, detail: "Update card, renew 12 months" },
+        { id: "monthly", label: "Switch to monthly", detail: "$22/mo, cancel anytime" },
+        { id: "decline", label: "Decline", destructive: true, detail: "Let it lapse; receiver goes down" },
+        ],
+      },
     ],
     links: [
       { label: "Hetzner invoice #R0049-221", href: "#", kind: "email" },
@@ -101,8 +109,8 @@ export const MOCK_CARDS: Card[] = [
     id: "c-pr75",
     kind: "decision",
     source_agent: "dex",
-    title: "Merge hold on PR #75 — Cherry rerun still fails 1 of 46",
-    question: "What should I tell Shawn to do with PR #75?",
+    title: "Merge hold on PR #75: Cherry rerun still fails 1 of 46",
+    short_title: "PR #75 merge hold",
     summary:
       "The rerun Shawn asked for finished. 45 of 46 Cherry tests pass; `auth/refresh-token` fails the same way it did Tuesday, so it isn't a flake.",
     recommendation:
@@ -112,7 +120,7 @@ export const MOCK_CARDS: Card[] = [
     tags: ["no-carrier", "board", "github"],
     created_at: hoursAgo(26),
     updated_at: ago(12),
-    change_note: "Cherry rerun finished — still 1 failing",
+    change_note: "Cherry rerun finished: still 1 failing",
     components: [
       {
         type: "stat_row",
@@ -121,6 +129,41 @@ export const MOCK_CARDS: Card[] = [
           { label: "Coverage", value: "81.4%", delta: "+0.6%", tone: "ok", sparkline: [78, 79, 79.5, 80.2, 80.8, 81.4] },
           { label: "Reviews", value: "1 of 2", tone: "neutral" },
         ],
+      },
+      {
+        type: "results",
+        rows: [
+          { name: "auth/refresh-token", status: "fail", meta: "38s", detail: "Second rotation, same as Tue. Not a flake" },
+          { name: "auth/session-store", status: "pass", meta: "6s" },
+          { name: "checkout/cart-totals", status: "pass", meta: "4s" },
+          { name: "webhook/retry-backoff", status: "flake", meta: "2/5 reruns", detail: "Passed on retry without code changes" },
+          { name: "catalog/search-index", status: "pass", meta: "11s" },
+          { name: "admin/customer-lookup", status: "skip", meta: "needs staging DB", detail: "Skipped in this run" },
+          { name: "e2e/checkout-payment", status: "pending", detail: "Queued after auth suite" },
+        ],
+      },
+      {
+        type: "code",
+        language: "log",
+        title: "cherry-2219 · auth.log excerpt",
+        maxLines: 8,
+        highlightLines: [13],
+        code: [
+          "09:41:02 INFO  cherry: run #2219 started (46 tests)",
+          "09:41:09 PASS  auth/login-email",
+          "09:41:15 PASS  auth/session-store",
+          "09:41:22 PASS  checkout/cart-totals",
+          "09:41:31 WARN  webhook/retry-backoff slow (8.2s > 5s budget)",
+          "09:41:38 PASS  catalog/search-index",
+          "09:41:43 SKIP  admin/customer-lookup (needs staging DB)",
+          "09:41:52 RUN   auth/refresh-token … rotation 1 ok",
+          "09:42:01 RUN   auth/refresh-token … rotation 2",
+          "09:42:04 INFO  token endpoint returned 200, new cookie set",
+          "09:42:09 INFO  client sent refresh with stale cookie jar",
+          "09:42:12 INFO  asserting session still valid after rotation …",
+          "09:42:12 ERROR auth/refresh-token FAIL expected 200 got 401",
+          "09:42:12 INFO  cherry: run #2219 finished: 45 passed, 1 failed",
+        ].join("\n"),
       },
       {
         type: "quote",
@@ -138,10 +181,32 @@ export const MOCK_CARDS: Card[] = [
         ],
       },
     ],
-    options: [
-      { id: "hold", label: "Keep hold", recommended: true, detail: "Muse tells Shawn on the board" },
-      { id: "ember", label: "Post Ember review", detail: "Ask Ember for a second read first" },
-      { id: "close", label: "Close PR", destructive: true, allow_note: true },
+    questions: [
+      {
+        id: "q1",
+        prompt: "What should I tell Shawn to do with PR #75?",
+        options: [
+        { id: "hold", label: "Keep hold", recommended: true, detail: "Muse tells Shawn on the board" },
+        { id: "ember", label: "Post Ember review", detail: "Ask Ember for a second read first" },
+        { id: "close", label: "Close PR", destructive: true, allow_note: true },
+        ],
+      },
+      {
+        id: "q2",
+        prompt: "Should Ember's review go on the PR now, or wait until the test is fixed?",
+        options: [
+          { id: "post-now", label: "Post it now", recommended: true, detail: "Shawn sees the findings while it's fresh" },
+          { id: "wait-fix", label: "Wait for the fix", detail: "One clean review instead of two rounds" },
+        ],
+      },
+      {
+        id: "q3",
+        prompt: "Refresh the PR preview for Shawn to poke at?",
+        options: [
+          { id: "refresh", label: "Refresh preview", detail: "Rebuilds nc-pr75 with the current head" },
+          { id: "leave", label: "Leave it", recommended: true, detail: "Preview still matches the failing head" },
+        ],
+      },
     ],
     links: [
       { label: "PR #75 · token refresh rewrite", href: "#", kind: "pr" },
@@ -156,13 +221,13 @@ export const MOCK_CARDS: Card[] = [
     history_summary: [
       "Opened when Shawn asked for a decision on the hold",
       "Cosmo's review added as a quote",
-      "Cherry rerun finished — still failing on the same test",
+      "Cherry rerun finished: still failing on the same test",
     ],
     history: [
       { at: hoursAgo(26), who: "dex", kind: "created", note: "Card created from no-carrier #412" },
       { at: hoursAgo(9), who: "cosmo", kind: "updated", note: "Cosmo suggested adding the failing test name" },
       { at: hoursAgo(8), who: "dex", kind: "updated", note: "Applied Cosmo's suggestion" },
-      { at: ago(12), who: "dex", kind: "updated", note: "Cherry rerun finished — still 1 failing" },
+      { at: ago(12), who: "dex", kind: "updated", note: "Cherry rerun finished: still 1 failing" },
     ],
     chat: [
       { id: "m1", at: hoursAgo(10), from: "justin", body: "Is the failing test new in this PR or did it exist before?" },
@@ -170,7 +235,7 @@ export const MOCK_CARDS: Card[] = [
         id: "m2",
         at: hoursAgo(10),
         from: "dex",
-        body: "It existed — it's been green on main for 40 runs. It only fails on this branch, on the second token rotation. I added the failing test to the card summary.",
+        body: "It existed. It has been green on main for 40 runs. It only fails on this branch, on the second token rotation. I added the failing test to the card summary.",
       },
       {
         id: "m3",
@@ -192,8 +257,8 @@ export const MOCK_CARDS: Card[] = [
     id: "c-pavlov",
     kind: "decision",
     source_agent: "pm-check",
-    title: "Untracked Pavlov time on Dec 10 — how many hours for PB-1896?",
-    question: "How many hours should PM check log to PB-1896 for Dec 10?",
+    title: "Untracked Pavlov time on Dec 10: how many hours for PB-1896?",
+    short_title: "PB-1896 hours, Dec 10",
     summary:
       "You committed to PB-1896 from 9:40 AM to 3:15 PM on Dec 10 but nothing is logged in Jira. The calendar shows a 45 minute lunch in between.",
     recommendation: "Log 4.5 hours. That's the commit window minus lunch, rounded down to the half hour.",
@@ -222,17 +287,24 @@ export const MOCK_CARDS: Card[] = [
         rows: [
           { day: "Mon Dec 8", ticket: "PB-1880", hours: 6 },
           { day: "Tue Dec 9", ticket: "PB-1880", hours: 7.5 },
-          { day: "Wed Dec 10", ticket: "PB-1896", hours: { value: "—", tone: "bad" } },
+          { day: "Wed Dec 10", ticket: "PB-1896", hours: { value: "-", tone: "bad" } },
           { day: "Thu Dec 11", ticket: "PB-1902", hours: 5 },
           { day: "Fri Dec 12", ticket: "PB-1902", hours: { value: 8.5, tone: "warn" } },
         ],
       },
+      { type: "file", attachment_id: "a2" },
     ],
-    options: [
-      { id: "h3", label: "3 hours" },
-      { id: "h45", label: "4.5 hours", recommended: true },
-      { id: "h55", label: "5.5 hours", detail: "Full commit window" },
-      { id: "other", label: "Something else", allow_note: true, detail: "Tell PM check the number" },
+    questions: [
+      {
+        id: "q1",
+        prompt: "How many hours should PM check log to PB-1896 for Dec 10?",
+        options: [
+        { id: "h3", label: "3 hours" },
+        { id: "h45", label: "4.5 hours", recommended: true },
+        { id: "h55", label: "5.5 hours", detail: "Full commit window" },
+        { id: "exact", label: "Log exact hours", input: { type: "number", step: 0.5, default: 4.5, unit: "h" } },
+        ],
+      },
     ],
     attachments: [{ id: "a2", name: "pavlov-week-50.csv", size: "3 KB", mime: "text/csv", from: "pm-check" }],
     links: [
@@ -247,7 +319,7 @@ export const MOCK_CARDS: Card[] = [
     kind: "decision",
     source_agent: "dex",
     title: "Pick the layout for Heed's morning check-in",
-    question: "Which layout direction should ship first in Heed v0.4?",
+    short_title: "Heed check-in layout",
     summary: "Three directions for the check-in screen. All three are built behind a flag; this only picks which ships to you first.",
     recommendation: "B. It keeps the question first and puts yesterday's answer one tap away, which matches how you said you use it.",
     waiting_on: "Heed v0.4 build",
@@ -255,14 +327,30 @@ export const MOCK_CARDS: Card[] = [
     tags: ["heed", "design"],
     created_at: hoursAgo(20),
     components: [
-      { type: "image", src: mockShot("A · stacked cards", 250), alt: "Layout A", caption: "A — stacked cards, one question per screen" },
-      { type: "image", src: mockShot("B · question first", 48), alt: "Layout B", caption: "B — question first, yesterday in a drawer" },
-      { type: "image", src: mockShot("C · checklist", 155, "list"), alt: "Layout C", caption: "C — single checklist" },
+      {
+        type: "comparison",
+        columns: [
+          { optionId: "a", label: "A · Stacked", image: { src: mockShot("A · stacked cards", 250), alt: "Layout A mockup", caption: "One question per screen" } },
+          { optionId: "b", label: "B · Question first", recommended: true, image: { src: mockShot("B · question first", 48), alt: "Layout B mockup", caption: "Yesterday one tap away" } },
+          { optionId: "c", label: "C · Checklist", image: { src: mockShot("C · checklist", 155, "list"), alt: "Layout C mockup", caption: "Single checklist" } },
+        ],
+        rows: [
+          { criterion: "Effort", cells: { a: "Small: reorder existing cards", b: "**Medium**: new drawer for yesterday", c: "Small: collapse to one list" } },
+          { criterion: "Morning focus", cells: { a: "Slowest, most focused", b: "Question first, context below", c: "Fastest, least reflective" } },
+          { criterion: "Ships to", cells: { a: "Behind `heed.layout=a`", b: ["Flag `heed.layout=b`", "You only, first week"] } },
+        ],
+      },
     ],
-    options: [
-      { id: "a", label: "A · Stacked", detail: "Slowest, most focused" },
-      { id: "b", label: "B · Question first", recommended: true },
-      { id: "c", label: "C · Checklist", detail: "Fastest, least reflective" },
+    questions: [
+      {
+        id: "q1",
+        prompt: "Which layout direction should ship first in Heed v0.4?",
+        options: [
+        { id: "a", label: "A · Stacked", detail: "Slowest, most focused" },
+        { id: "b", label: "B · Question first", recommended: true },
+        { id: "c", label: "C · Checklist", detail: "Fastest, least reflective" },
+        ],
+      },
     ],
     attachments: [{ id: "a4", name: "heed-checkin-wireframes.png", size: "418 KB", mime: "image/png", from: "dex" }],
     provenance: { basis: "Heed design notes, Dec 14 chat with Justin", infoAge: hoursAgo(20), confidence: "medium" },
@@ -272,7 +360,7 @@ export const MOCK_CARDS: Card[] = [
     kind: "decision",
     source_agent: "dex",
     title: "jurassic-pork cleanup is blocked by the execution-risk check",
-    question: "Should I push the two unpushed branches and delete the 12 GB local copy, or leave it alone?",
+    short_title: "jurassic-pork cleanup blocked",
     summary:
       "The old jurassic-pork repo on the NAS is 12 GB. It has two branches that were never pushed, so the risk check stopped the delete.",
     recommendation: "Leave it for now. The unpushed branches look like experiments, but nothing is lost by waiting until you've looked.",
@@ -301,9 +389,15 @@ export const MOCK_CARDS: Card[] = [
         ],
       },
     ],
-    options: [
-      { id: "process", label: "Process and delete", destructive: true, confirm: true, detail: "Push branches, then delete" },
-      { id: "leave", label: "Leave it", recommended: true },
+    questions: [
+      {
+        id: "q1",
+        prompt: "Should I push the two unpushed branches and delete the 12 GB local copy, or leave it alone?",
+        options: [
+        { id: "process", label: "Process and delete", destructive: true, detail: "Push branches, then delete" },
+        { id: "leave", label: "Leave it", recommended: true },
+        ],
+      },
     ],
     provenance: { basis: "NAS scan on Dec 16 and git status of the repo", infoAge: daysAgo(2), confidence: "high" },
   }),
@@ -311,8 +405,8 @@ export const MOCK_CARDS: Card[] = [
     id: "c-pr81",
     kind: "decision",
     source_agent: "pr-watcher",
-    title: "Shawn requested your review on PR #81 — receiver backoff",
-    question: "Approve PR #81 or request changes?",
+    title: "Shawn requested your review on PR #81: receiver backoff",
+    short_title: "Review PR #81",
     summary: "Small change: the wake receiver now backs off exponentially instead of retrying every 5 seconds. CI is green.",
     recommendation: "Approve. It's 60 lines, tested, and fixes the retry storm from last Thursday.",
     waiting_on: "Shawn",
@@ -338,10 +432,15 @@ export const MOCK_CARDS: Card[] = [
         ],
       },
     ],
-    options: [
-      { id: "approve", label: "Approve", recommended: true },
-      { id: "changes", label: "Request changes", allow_note: true },
-      { id: "notmine", label: "Not mine" },
+    questions: [
+      {
+        id: "q1",
+        prompt: "Approve PR #81?",
+        options: [
+        { id: "approve", label: "Approve", recommended: true },
+        { id: "notmine", label: "Not mine" },
+        ],
+      },
     ],
     links: [{ label: "PR #81 · receiver backoff", href: "#", kind: "pr" }],
     provenance: { basis: "GitHub review request webhook and PR diff", infoAge: hoursAgo(4), confidence: "high" },
@@ -352,8 +451,8 @@ export const MOCK_CARDS: Card[] = [
     id: "c-flake",
     kind: "attention",
     source_agent: "e2e-watcher",
-    title: "Nightly E2E flake rate is climbing — 6% this week",
-    question: "Want an agent to investigate the checkout flakes, or just pin Playwright back to 1.57?",
+    title: "Nightly E2E flake rate is climbing: 6% this week",
+    short_title: "E2E flake rate 6%",
     summary: "Up from 2% two weeks ago. Most flakes are in the checkout suite and started after the Playwright 1.58 bump.",
     urgency: "whenever",
     tags: ["e2e", "ci"],
@@ -375,9 +474,15 @@ export const MOCK_CARDS: Card[] = [
         ],
       },
     ],
-    options: [
-      { id: "investigate", label: "Ask Muse to investigate", recommended: true },
-      { id: "pin", label: "Pin Playwright to 1.57" },
+    questions: [
+      {
+        id: "q1",
+        prompt: "Want an agent to investigate the checkout flakes, or just pin Playwright back to 1.57?",
+        options: [
+        { id: "investigate", label: "Ask Muse to investigate", recommended: true },
+        { id: "pin", label: "Pin Playwright to 1.57" },
+        ],
+      },
     ],
     provenance: { basis: "Last 42 nightly runs", infoAge: hoursAgo(7), confidence: "high" },
   }),
@@ -386,7 +491,7 @@ export const MOCK_CARDS: Card[] = [
     kind: "attention",
     source_agent: "pr-watcher",
     title: "Issue #112 reporter is waiting on a repro answer",
-    question: "Should an agent reply to @mkessler on GitHub Issue #112?",
+    short_title: "Issue #112 repro answer",
     summary: "Someone asked whether the SSE drop happens behind Tailscale Funnel. It's been 3 days without a reply.",
     urgency: "today",
     tags: ["github", "confucius"],
@@ -399,9 +504,15 @@ export const MOCK_CARDS: Card[] = [
         source: { label: "Issue #112", href: "#", kind: "issue" },
       },
     ],
-    options: [
-      { id: "reply", label: "Have Muse reply", allow_note: true, recommended: true, detail: "Tell Muse what to say" },
-      { id: "notmine", label: "Not mine" },
+    questions: [
+      {
+        id: "q1",
+        prompt: "Should an agent reply to @mkessler on GitHub Issue #112?",
+        options: [
+        { id: "reply", label: "Have Muse reply", allow_note: true, recommended: true, detail: "Tell Muse what to say" },
+        { id: "notmine", label: "Not mine" },
+        ],
+      },
     ],
     links: [{ label: "Issue #112 · SSE drops", href: "#", kind: "issue" }],
     provenance: { basis: "GitHub issue thread", infoAge: daysAgo(3), confidence: "high" },
@@ -413,16 +524,22 @@ export const MOCK_CARDS: Card[] = [
     kind: "decision",
     source_agent: "dex",
     title: "Rotate the Tailscale auth key used by the Pi?",
-    question: "Rotate the Pi & NAS Tailscale auth key now, or wait until Jan 2?",
+    short_title: "Rotate Pi Tailscale key",
     summary: "The reusable key expires Jan 3. Muse can mint a new one and roll it to the Pi and the NAS.",
     recommendation: "Rotate now while you're around to fix it if the Pi drops off the tailnet.",
     urgency: "whenever",
     tags: ["infra", "tailnet"],
     created_at: daysAgo(9),
     updated_at: daysAgo(9),
-    options: [
-      { id: "rotate", label: "Rotate now", recommended: true },
-      { id: "later", label: "Remind me Jan 2" },
+    questions: [
+      {
+        id: "q1",
+        prompt: "Rotate the Pi & NAS Tailscale auth key now, or wait until Jan 2?",
+        options: [
+        { id: "rotate", label: "Rotate now", recommended: true },
+        { id: "later", label: "Remind me Jan 2" },
+        ],
+      },
     ],
     provenance: { basis: "Tailscale admin API", infoAge: daysAgo(9), confidence: "high" },
   }),
@@ -431,15 +548,21 @@ export const MOCK_CARDS: Card[] = [
     kind: "attention",
     source_agent: "dex",
     title: "Rachel asked you to book the kids' dentist follow-up",
-    question: "Have you booked Dr. Ortiz yet, or should this come back Monday?",
+    short_title: "Book kids' dentist",
     summary: "Dr. Ortiz's office wants a 6-month follow-up for both kids. Rachel mentioned it on Dec 8.",
     urgency: "whenever",
     tags: ["family", "rachel"],
     created_at: daysAgo(10),
     updated_at: daysAgo(10),
-    options: [
-      { id: "booked", label: "I booked it" },
-      { id: "remind", label: "Remind me Monday" },
+    questions: [
+      {
+        id: "q1",
+        prompt: "Have you booked Dr. Ortiz yet, or should this come back Monday?",
+        options: [
+        { id: "booked", label: "I booked it" },
+        { id: "remind", label: "Remind me Monday" },
+        ],
+      },
     ],
     provenance: { basis: "iMessage thread with Rachel, Dec 8", infoAge: daysAgo(10), confidence: "medium" },
   }),
@@ -450,15 +573,22 @@ export const MOCK_CARDS: Card[] = [
     kind: "decision",
     source_agent: "dex",
     title: "Renew justinwhite.dev for 3 years?",
+    short_title: "Renew justinwhite.dev",
     summary: "Renews Feb 2. 3-year renewal saves $9 over yearly.",
     urgency: "whenever",
     tags: ["money", "infra"],
     created_at: daysAgo(4),
     status: "snoozed",
     snoozed_until: fromNow(18 * 60),
-    options: [
-      { id: "3y", label: "Renew 3 years", recommended: true, confirm: true },
-      { id: "1y", label: "Renew 1 year", confirm: true },
+    questions: [
+      {
+        id: "q1",
+        prompt: "Renew justinwhite.dev for 3 years?",
+        options: [
+        { id: "3y", label: "Renew 3 years", recommended: true },
+        { id: "1y", label: "Renew 1 year" },
+        ],
+      },
     ],
     provenance: { basis: "Cloudflare registrar", infoAge: daysAgo(4) },
   }),
@@ -467,13 +597,16 @@ export const MOCK_CARDS: Card[] = [
     kind: "attention",
     source_agent: "dex",
     title: "Photo library backup is 2 weeks behind",
+    short_title: "Photo backup 2 weeks behind",
     summary: "The NAS → B2 sync paused when the API token rotated.",
     urgency: "whenever",
     tags: ["nas"],
     created_at: daysAgo(1),
     status: "snoozed",
     snoozed_until: fromNow(3 * 24 * 60),
-    options: [{ id: "fix", label: "Have Muse fix the token", recommended: true }],
+    questions: [
+      { id: "q1", prompt: "Photo library backup is 2 weeks behind", options: [{ id: "fix", label: "Have Muse fix the token", recommended: true }] },
+    ],
     provenance: { basis: "B2 sync log", infoAge: daysAgo(1) },
   }),
 
@@ -483,7 +616,8 @@ export const MOCK_CARDS: Card[] = [
     kind: "fyi",
     source_agent: "dex",
     title: "No-carrier: PR #79 is open and waiting on Shawn's merge call",
-    summary: "Ember approved. Nothing needed from you — this clears once you open it.",
+    short_title: "PR #79 waiting on Shawn",
+    summary: "Ember approved. Nothing needed. Clears on open.",
     urgency: "whenever",
     tags: ["no-carrier", "board"],
     created_at: hoursAgo(2),
@@ -498,6 +632,7 @@ export const MOCK_CARDS: Card[] = [
     kind: "fyi",
     source_agent: "dex",
     title: "School is out Dec 22 – Jan 5",
+    short_title: "School out Dec 22-Jan 5",
     summary: "Winter break starts Monday. Rachel already arranged care for Dec 22–23.",
     urgency: "whenever",
     tags: ["family", "kids"],
@@ -511,6 +646,7 @@ export const MOCK_CARDS: Card[] = [
     kind: "dashboard",
     source_agent: "dex",
     title: "Today",
+    short_title: "Today",
     summary: "Three things to do, two follow-ups, one event tonight.",
     urgency: "whenever",
     tags: ["life"],
@@ -528,11 +664,11 @@ export const MOCK_CARDS: Card[] = [
         ],
       },
       {
-        type: "timeline",
-        events: [
-          { at: fromNow(6 * 60), title: "Ella's winter concert", detail: "Lincoln Elementary gym · 6:30 PM" },
-          { at: fromNow(26 * 60), title: "Rachel's mom arrives", detail: "AUS · AA 2219 · 2:05 PM" },
-          { at: fromNow(4 * 24 * 60), title: "Christmas Eve dinner at the Whites'" },
+        type: "agenda",
+        items: [
+          { at: fromNow(6 * 60), end: fromNow(7.5 * 60), title: "Ella's winter concert", location: "Lincoln Elementary gym", who: "dex", status: "confirmed" },
+          { at: fromNow(26 * 60), title: "Rachel's mom arrives", location: "AUS · AA 2219 · 2:05 PM", who: "dex", status: "confirmed" },
+          { at: fromNow(4 * 24 * 60), title: "Christmas Eve dinner at the Whites'", location: "The Whites'", status: "tentative" },
         ],
       },
     ],
@@ -543,7 +679,8 @@ export const MOCK_CARDS: Card[] = [
     kind: "dashboard",
     source_agent: "dex",
     title: "Calories this week",
-    summary: "Averaging 2,140 — 160 under target. Yesterday was the long run.",
+    short_title: "Calories this week",
+    summary: "Averaging 2,140, 160 under target. Yesterday was the long run.",
     urgency: "whenever",
     tags: ["health"],
     created_at: daysAgo(40),
@@ -552,9 +689,9 @@ export const MOCK_CARDS: Card[] = [
       {
         type: "stat_row",
         stats: [
-          { label: "Today", value: "1,380", delta: "920 left", tone: "neutral" },
-          { label: "7-day avg", value: "2,140", delta: "−160 vs goal", tone: "ok" },
-          { label: "Protein avg", value: "142 g", delta: "+12 g", tone: "ok" },
+          { label: "Today", value: "1,380", delta: "920 left", tone: "neutral", sparkline: [180, 640, 980, 1240, 1380] },
+          { label: "7-day avg", value: "2,140", delta: "−160 vs goal", tone: "ok", sparkline: [2210, 2380, 1990, 2050, 2420, 2600, 1380] },
+          { label: "Protein avg", value: "142 g", delta: "+12 g", tone: "ok", sparkline: [128, 135, 141, 139, 147, 152, 142] },
         ],
       },
       {
@@ -574,6 +711,7 @@ export const MOCK_CARDS: Card[] = [
     kind: "dashboard",
     source_agent: "dex",
     title: "Weight trend",
+    short_title: "Weight trend",
     summary: "Down 6.8 lb since Oct 1. On pace for the Feb goal.",
     urgency: "whenever",
     tags: ["health"],
@@ -608,6 +746,7 @@ export const MOCK_CARDS: Card[] = [
     kind: "dashboard",
     source_agent: "e2e-watcher",
     title: "E2E batches",
+    short_title: "E2E batches",
     summary: "Batch 1 passed. Batch 2 at 854 of 891 routes; a failure spawns a decision card.",
     urgency: "whenever",
     tags: ["e2e", "pavlov"],
@@ -626,6 +765,7 @@ export const MOCK_CARDS: Card[] = [
     kind: "dashboard",
     source_agent: "pm-check",
     title: "Work log · week 51",
+    short_title: "Work log, week 51",
     summary: "26.5 hours across 4 tickets. Muse wrote the summaries so the Jira IDs mean something.",
     urgency: "whenever",
     tags: ["pavlov", "jira"],
@@ -642,7 +782,7 @@ export const MOCK_CARDS: Card[] = [
         rows: [
           { ticket: "PB-1880", what: "Rebuilt the invoice PDF renderer so totals stop wrapping", hours: 9 },
           { ticket: "PB-1896", what: "Webhook retries with backoff for the Stripe 429 storms", hours: { value: "4.5?", tone: "warn" } },
-          { ticket: "PB-1902", what: "Admin search — indexed customer email + phone", hours: 8.5 },
+          { ticket: "PB-1902", what: "Admin search: indexed customer email + phone", hours: 8.5 },
           { ticket: "PB-1911", what: "Pairing with Dana on the migration dry run", hours: 4.5 },
         ],
       },
@@ -654,6 +794,7 @@ export const MOCK_CARDS: Card[] = [
     kind: "dashboard",
     source_agent: "dex",
     title: "Reading list",
+    short_title: "Reading list",
     summary: "4 of 12 books this year.",
     urgency: "whenever",
     tags: ["life"],
@@ -663,26 +804,40 @@ export const MOCK_CARDS: Card[] = [
     provenance: { basis: "Goodreads", infoAge: daysAgo(8) },
   }),
 
-  // ───────────────────────── Closed / history ─────────────────────────
+  // ───────────────────────── Responded / closed / history ─────────────────────────
   card({
     id: "h-pr77",
     kind: "decision",
     source_agent: "dex",
-    title: "Merge PR #77 — board digest formatting",
+    title: "Merge PR #77: board digest formatting",
+    short_title: "Merge PR #77",
     summary: "Ember and Cosmo approved; CI green.",
     urgency: "today",
     tags: ["no-carrier", "github"],
     created_at: hoursAgo(6),
-    status: "decided",
-    options: [
-      { id: "merge", label: "Approve", recommended: true },
-      { id: "wait", label: "Wait for Shawn" },
+    status: "done",
+    questions: [
+      {
+        id: "q1",
+        prompt: "Merge PR #77: board digest formatting",
+        options: [
+        { id: "merge", label: "Approve", recommended: true },
+        { id: "wait", label: "Wait for Shawn" },
+        ],
+      },
     ],
     decision: { id: "dec-77", at: hoursAgo(3), optionId: "merge", optionLabel: "Approve", delivery: "acked", attempts: 1, lastAttemptAt: hoursAgo(3) },
+    responses: [
+      {
+        id: "dec-77", round: 1, at: hoursAgo(3), optionId: "merge", optionLabel: "Approve", delivery: "acked", attempts: 1, lastAttemptAt: hoursAgo(3),
+        answers: [{ questionId: "q1", prompt: "Merge PR #77: board digest formatting", optionId: "merge", optionLabel: "Approve" }],
+      },
+    ],
     resolution: { kind: "Done", at: hoursAgo(3), detail: "Justin chose Approve. Muse merged and posted on #409." },
     history: [
       { at: hoursAgo(6), who: "dex", kind: "created", note: "Card created" },
-      { at: hoursAgo(3), who: "justin", kind: "decided", note: "Approve" },
+      { at: hoursAgo(3), who: "justin", kind: "responded", note: "Round 1: Approve" },
+      { at: hoursAgo(3), who: "dex", kind: "done", note: "Marked Done: merged and posted on #409" },
       { at: hoursAgo(3), who: "system", kind: "delivered", note: "Wake ping delivered, Muse fetched the decision" },
     ],
     provenance: { basis: "GitHub PR #77", infoAge: hoursAgo(6) },
@@ -692,18 +847,26 @@ export const MOCK_CARDS: Card[] = [
     kind: "decision",
     source_agent: "pm-check",
     title: "Log 3 hours to PB-1880 for Dec 9 evening",
+    short_title: "Log 3h to PB-1880",
     summary: "Late commits after 8 PM.",
     urgency: "today",
     tags: ["pavlov", "jira"],
     created_at: hoursAgo(4),
-    status: "decided",
-    options: [{ id: "log", label: "Log 3h", recommended: true }],
+    status: "responded",
+    questions: [
+      { id: "q1", prompt: "Log 3 hours to PB-1880 for Dec 9 evening", options: [{ id: "log", label: "Log 3h", recommended: true }] },
+    ],
     decision: { id: "dec-1880", at: ago(48), optionId: "log", optionLabel: "Log 3h", delivery: "retrying", attempts: 3, lastAttemptAt: ago(4) },
-    resolution: { kind: "Done", at: ago(48), detail: "Justin chose Log 3h." },
+    responses: [
+      {
+        id: "dec-1880", round: 1, at: ago(48), optionId: "log", optionLabel: "Log 3h", delivery: "retrying", attempts: 3, lastAttemptAt: ago(4),
+        answers: [{ questionId: "q1", prompt: "Log 3 hours to PB-1880 for Dec 9 evening", optionId: "log", optionLabel: "Log 3h" }],
+      },
+    ],
     history: [
       { at: hoursAgo(4), who: "pm-check", kind: "created", note: "Card created" },
-      { at: ago(48), who: "justin", kind: "decided", note: "Log 3h" },
-      { at: ago(4), who: "system", kind: "delivered", note: "Wake ping failed (attempt 3) — receiver timed out" },
+      { at: ago(48), who: "justin", kind: "responded", note: "Round 1: Log 3h" },
+      { at: ago(4), who: "system", kind: "delivered", note: "Wake ping failed (attempt 3): receiver timed out" },
     ],
     provenance: { basis: "git log", infoAge: hoursAgo(4) },
   }),
@@ -711,7 +874,8 @@ export const MOCK_CARDS: Card[] = [
     id: "h-pr74",
     kind: "decision",
     source_agent: "dex",
-    title: "Shawn merged PR #74 — no decision needed anymore",
+    title: "Shawn merged PR #74: no decision needed anymore",
+    short_title: "PR #74 merged",
     summary: "Was waiting on your approval; Shawn merged it after Ember's review.",
     urgency: "today",
     tags: ["no-carrier"],
@@ -725,13 +889,14 @@ export const MOCK_CARDS: Card[] = [
     kind: "attention",
     source_agent: "pr-watcher",
     title: "Dependabot PRs piling up on old-portfolio",
+    short_title: "Dependabot on old-portfolio",
     summary: "11 open Dependabot PRs.",
     urgency: "whenever",
     tags: ["github"],
     created_at: daysAgo(2),
     status: "dismissed",
-    decision: { id: "dec-dis", at: daysAgo(1), note: "That repo is archived — stop watching it.", delivery: "acked", attempts: 1 },
-    resolution: { kind: "Dismissed", at: daysAgo(1), detail: "“That repo is archived — stop watching it.”" },
+    decision: { id: "dec-dis", at: daysAgo(1), note: "That repo is archived. Stop watching it.", delivery: "acked", attempts: 1 },
+    resolution: { kind: "Dismissed", at: daysAgo(1), detail: "“That repo is archived. Stop watching it.”" },
     provenance: { basis: "GitHub", infoAge: daysAgo(2) },
   }),
   card({
@@ -739,6 +904,7 @@ export const MOCK_CARDS: Card[] = [
     kind: "fyi",
     source_agent: "dex",
     title: "no-carrier deployed v0.9.2 to the Pi",
+    short_title: "no-carrier v0.9.2 deployed",
     summary: "Deploy finished in 41s.",
     urgency: "whenever",
     tags: ["no-carrier"],
@@ -752,6 +918,7 @@ export const MOCK_CARDS: Card[] = [
     kind: "decision",
     source_agent: "dex",
     title: "Reschedule Pavlov sync with Dana?",
+    short_title: "Reschedule Pavlov sync",
     summary: "Conflicted with Ella's concert.",
     urgency: "today",
     tags: ["pavlov", "calendar"],

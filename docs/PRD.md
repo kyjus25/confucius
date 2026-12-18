@@ -53,7 +53,7 @@ Fields:
 
 ### 5.2 Options
 
-Each option: `id`, `label`, optional `detail`, optional `recommended: true`, optional `destructive: true` (confirm step), optional free-text allowed (`allow_note`).
+Each option: `id`, `label`, optional `detail`, optional `recommended: true`, optional `destructive: true` (red styling), optional free-text allowed (`allow_note`). No confirm flag in the API: every option selection confirms (Dec 18).
 
 Standard verbs agents should reuse: Approve / Request changes / Decline / Snooze / Not mine. Custom options allowed (A/B/C choices).
 
@@ -103,14 +103,16 @@ Not every card needs a decision. Some are **dashboard** cards: graphs, timelines
 
 ### 5.12 Round-two decisions (Justin, Dec 18)
 
-- **Resolved vs Done:** Resolved = completed without Justin's intervention (Muse closed it); Done = Justin answered. History records both.
+- **Board view** (Justin, Dec 18): List/Board toggle in inbox. Columns: Needs review / Responded / Snoozed / Done. Agent provides `short_title` (max ~40 chars) for board cards. Click opens detail. No drag; statuses are agent/answer-driven.
+- **Questions array + stepper** (Justin, Dec 18): a card carries `questions: [...]`, each with prompt + options (+ input, + UI-provided Custom per question). One question renders as a single decision; multiple render as a stepper with back/edit. One confirm at the end showing all answers; submission delivers all answers together.
+- **Responded state** (Justin, Dec 18): answering does NOT close the ticket. It moves to **Responded** — answers recorded in history, delivery tracked — and the agent may come back with more questions (new round appended to the same ticket, history shows every round). **Done is the agent's call**: the agent marks Done when it has everything it needs. Resolved = completed without Justin's intervention (Muse closed it). History records Responded rounds, Done, and Resolved.
 - **Dismiss asks why.** Dismissal prompts for a reason, sent to Muse. Applies to dashboard cards too (replaces silent dismissal).
 - **Snooze:** presets and free-form; no expiry warning.
 - **Curation:** Muse curates the list. Duplicates get merged into the first ticket — first ticket always wins, unless it is Done/Resolved. Done/Resolved cards remain only for history/search.
 - **Wake latency:** seconds, same as no-carrier.
 - **Attachments:** both directions in card chat (Justin attaches, Muse attaches back).
 - **Voice:** no.
-- **Approve vs Approve+Confirm:** agent chooses per option; both render as "Approve", the latter adds a confirm dialog (e.g. send money). Agent determines the options offered.
+- **Options:** agent determines the options offered. Every selection gets a confirm dialog (Dec 18) — no Approve vs Approve+Confirm split in the API.
 - **Provenance:** every card has a background/provenance area (source, age of info, basis for summary).
 - **Access:** tailnet only, at confucius.justinwhite.dev.
 - **Layout:** full shadcn component set; Dex picks layout. Dashboard with progress, "needs my attention" decision area, plus other pages as needed. Grouping: **Today / Needs Review / Stale**.
@@ -134,6 +136,11 @@ Not every card needs a decision. Some are **dashboard** cards: graphs, timelines
 - **Dashboard freshness:** stale if not updated within the same one-week timeframe; "ask agent to recalc" button like tickets' status check.
 - **Resolution field:** every closed card carries a resolution record (how it closed: Done/Resolved/Dismissed/Acknowledged + detail).
 - **Approval is not a kind** (Justin, Dec 18): it is just a ticket; the pushing agent defines what decisions/options it offers Justin.
+- **Confirm every irreversible action** (Justin, Dec 18): selecting an option, dismissing, any state change that cannot be undone gets a confirm dialog. Supersedes the earlier Approve vs Approve+Confirm split — confirm is the default for everything irreversible.
+- **Inline option detail in tooltip** (Justin, Dec 18): in the inline/compact option layout, the option's additional info (detail) goes in a tooltip, not inline text. List layout (card detail) keeps detail visible.
+- **Confirm dialog copy** (Justin, Dec 18): two paragraphs — what happens next ("Muse will act on this as soon as it wakes up") and the authorization boundary ("Confucius records your intent; the agent still runs its own checks before anything irreversible").
+- **Custom free-form always provided** (Justin, Dec 18): the UI always offers a "Custom" write-your-own-answer option; agents are told this exists and must not add their own request-changes/free-text option. Agent options + Custom, nothing else.
+- **value_input is an option, not a block** (Justin, Dec 18): `option.input {type, unit, min/max/step, default}` renders inline in the option list; decision payload carries the typed value. Card body blocks are evidence only.
 - **Ordering:** chronological. Do not overthink priority scoring.
 - **Offline pile-up:** one digest ping, like no-carrier — if unread builds up, just say "check."
 - **Backup:** none. Pi SQLite is the record; loss accepted.
@@ -188,7 +195,7 @@ Validation: unknown block types are rejected at push time with a clear error, so
 ## 7. UI
 
 - **Home:** stat row (open decisions, waiting longest, decided today, snoozed), then grouped sections: **Needs your decision** (urgency-ordered), **Attention** (no decision, just look), **Snoozed / later**, **Recently decided**. Each card collapsed shows headline, summary, waiting-on, age, source agent; expand for components + options.
-- **Decide in place:** option buttons on the card; optional note field; destructive options confirm. Keyboard: j/k navigate, 1–9 pick option, s snooze, e expand.
+- **Decide in place:** option buttons on the card; optional note field; every irreversible action confirms (option select, dismiss). Keyboard: j/k navigate, 1–9 pick option, s snooze, e expand.
 - **Card detail:** full components, history timeline, source links, delivery status.
 - **History:** every decision ever, searchable, newest first. The audit trail is a feature.
 - **Mobile:** PWA, five-second taps, **web push** for `urgency: now` (Justin, Dec 18). No notification for routine cards — the inbox is a place you visit, not another firehose.
@@ -263,7 +270,7 @@ Justin's picks (Dec 18): **work logs** (Jira IDs tell him nothing; cards let Mus
 5. Wake latency expectation for card chat: seconds, minutes, or next wake?
 6. Chat attachments both ways (screenshots)?
 7. Voice replies on cards: v1 or later?
-8. Approval cards that execute: which actions run straight from a tap (Jira log), which always need a second confirm (money, sending as Justin, deleting)?
+8. ~~Approval cards that execute: which actions run straight from a tap, which always need a second confirm?~~ Answered Dec 18: everything irreversible confirms.
 9. Wrong-card risk: does a card need a confidence/provenance line ("based on Slack thread X, 2h old")?
 10. Auth on the Pi: tailnet-only, or login required?
 11. Home layout: one grouped list, or tabs (Decisions / Dashboard / History)?

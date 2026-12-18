@@ -4,7 +4,7 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
-  Confucius theme — stock shadcn token set, retuned from the banner:
+  Confucius theme: stock shadcn token set, retuned from the banner:
   sunrise orange as the one accent, robe-indigo ink, mountain-mist neutrals.
 */
 :root {

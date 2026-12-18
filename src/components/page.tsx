@@ -55,7 +55,7 @@ export function Page({
                 Live
               </span>
             </TooltipTrigger>
-            <TooltipContent>Connected — cards update in place as agents push.</TooltipContent>
+            <TooltipContent>Connected</TooltipContent>
           </Tooltip>
           <Button
             variant="outline"

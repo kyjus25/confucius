@@ -7,18 +7,48 @@ import {
   ArrowUpIcon,
   BanknoteIcon,
   CheckIcon,
+  ChevronDownIcon,
+  ClockIcon,
+  CopyIcon,
+  DownloadIcon,
   ExternalLinkIcon,
   FileDiffIcon,
+  FileSpreadsheetIcon,
+  FileTextIcon,
+  ImageIcon,
   InfoIcon,
+  PaperclipIcon,
   ShieldAlertIcon,
+  SparklesIcon,
   TriangleAlertIcon,
+  XIcon,
 } from "lucide-react"
-import type { Block, Link, Tone } from "@/lib/types"
+import { toast } from "sonner"
+import type { AgentId, Attachment, Block, Link, Option, Tone } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { relative } from "@/lib/format"
+import { clock, relative } from "@/lib/format"
+import { agentName } from "@/lib/agents"
 import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart"
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Button } from "@/components/ui/button"
 import { LinkIcon } from "@/components/card/link-icon"
+import { ConfirmPickDialog, type PendingPick } from "@/components/card/actions"
+
+/** Card-scoped context threaded through Blocks so interactive blocks
+ * (comparison, file) can act on the card they belong to. */
+export interface BlockContext {
+  cardId?: string
+  sourceAgent?: AgentId
+  attachments?: Attachment[]
+  options?: Option[]
+  /** Commit callback. For single-question cards it fires only after the
+   * block's confirm dialog passes; on multi-question cards confirmPicks is
+   * false and it merely records the answer in the stepper (one confirm at
+   * the end covers all answers). */
+  onPickOption?: (optionId: string, value?: string) => void
+  confirmPicks?: boolean
+  disabled?: boolean
+}
 
 export const toneText: Record<Tone, string> = {
   ok: "text-success",
@@ -65,6 +95,7 @@ function TextBlock({ body }: { body: string }) {
 
 // ---------- stat_row ----------
 function Sparkline({ data, className }: { data: number[]; className?: string }) {
+  if (data.length < 2) return null
   const min = Math.min(...data)
   const max = Math.max(...data)
   const w = 64
@@ -72,6 +103,7 @@ function Sparkline({ data, className }: { data: number[]; className?: string }) 
   const pts = data.map((d, i) => `${(i / (data.length - 1)) * w},${h - ((d - min) / (max - min || 1)) * h}`).join(" ")
   return (
     <svg viewBox={`-2 -2 ${w + 4} ${h + 4}`} className={cn("h-5 w-16 overflow-visible", className)} aria-hidden>
+      <polygon points={`${pts} ${w},${h} 0,${h}`} fill="currentColor" opacity={0.15} stroke="none" />
       <polyline points={pts} fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   )
@@ -83,7 +115,7 @@ function StatRow({ stats }: Extract<Block, { type: "stat_row" }>) {
       {stats.map((s, i) => (
         <div key={i} className="flex flex-col gap-1 border-b border-r p-3.5 last:border-r-0 sm:border-b-0 [&:nth-child(2n)]:border-r-0 sm:[&:nth-child(2n)]:border-r sm:last:border-r-0">
           <span className="text-xs text-muted-foreground">{s.label}</span>
-          <div className="flex items-end justify-between gap-2">
+          <div className="flex flex-wrap items-end justify-between gap-x-2 gap-y-1">
             <span className="tabular text-xl font-semibold tracking-tight">{s.value}</span>
             {s.sparkline && <Sparkline data={s.sparkline} className={toneText[s.tone ?? "neutral"]} />}
           </div>
@@ -110,7 +142,7 @@ function TableBlock({ columns, rows, caption }: Extract<Block, { type: "table" }
   }, [rows, sort])
   return (
     <div className="overflow-hidden rounded-lg border">
-      <Table>
+      <Table className={columns.length > 2 ? "min-w-[28rem]" : undefined}>
         {caption && <TableCaption className="mt-0 border-t py-2 text-xs">{caption}</TableCaption>}
         <TableHeader className="bg-muted/50">
           <TableRow>
@@ -270,11 +302,11 @@ function ProgressBlock({ label, value, max, tone, note }: Extract<Block, { type:
 // ---------- key_value ----------
 function KeyValue({ items }: Extract<Block, { type: "key_value" }>) {
   return (
-    <dl className="grid grid-cols-[minmax(7rem,auto)_1fr] gap-x-4 gap-y-2 text-sm">
+    <dl className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-4 gap-y-2 text-sm">
       {items.map((it) => (
         <React.Fragment key={it.key}>
-          <dt className="text-muted-foreground">{it.key}</dt>
-          <dd className="font-medium">{it.value}</dd>
+          <dt className="min-w-0 break-words text-muted-foreground">{it.key}</dt>
+          <dd className="min-w-0 break-words font-medium">{it.value}</dd>
         </React.Fragment>
       ))}
     </dl>
@@ -332,6 +364,322 @@ function Callout({ tone, title, body }: Extract<Block, { type: "callout" }>) {
   )
 }
 
+// ---------- comparison ----------
+function ComparisonCell({ cell }: { cell: string | string[] | undefined }) {
+  if (cell === undefined || cell === "")
+    return <span className="text-muted-foreground">-</span>
+  if (Array.isArray(cell))
+    return (
+      <ul className="space-y-1">
+        {cell.map((item, i) => (
+          <li key={i} className="flex gap-1.5">
+            <span className="mt-[7px] size-1 shrink-0 rounded-full bg-muted-foreground/50" />
+            <span><MarkdownLite body={item} /></span>
+          </li>
+        ))}
+      </ul>
+    )
+  return <MarkdownLite body={cell} />
+}
+
+function ComparisonBlock({ columns, rows, context }: Extract<Block, { type: "comparison" }> & { context?: BlockContext }) {
+  const [selected, setSelected] = React.useState<string | null>(null)
+  const [pending, setPending] = React.useState<PendingPick | null>(null)
+  const disabled = context?.disabled
+  // Tapping a column chooses that option: but every pick confirms first,
+  // so the tap only opens the dialog; the commit happens in confirmPick.
+  const pick = (col: Extract<Block, { type: "comparison" }>["columns"][number]) => {
+    if (disabled) return
+    const option = context?.options?.find((o) => o.id === col.optionId) ?? { id: col.optionId, label: col.label, recommended: col.recommended }
+    if (context?.confirmPicks === false) {
+      setSelected(col.optionId)
+      context?.onPickOption?.(col.optionId)
+      return
+    }
+    setPending({ option })
+  }
+  const confirmPick = (p: PendingPick) => {
+    setSelected(p.option.id)
+    setPending(null)
+    context?.onPickOption?.(p.option.id, p.value)
+  }
+  return (
+    <div>
+      <div className="overflow-hidden rounded-lg border">
+        <Table>
+          <TableHeader className="bg-muted/50">
+            <TableRow>
+              <TableHead className="h-auto w-24 align-top whitespace-normal">
+                <span className="text-xs text-muted-foreground">Criterion</span>
+              </TableHead>
+              {columns.map((col) => (
+                <TableHead key={col.optionId} className={cn("h-auto min-w-36 align-top whitespace-normal p-2", col.recommended && "bg-primary/[0.04]")}>
+                  <button
+                    type="button"
+                    data-option-id={col.optionId}
+                    disabled={disabled}
+                    aria-label={`Choose ${col.label}`}
+                    onClick={() => pick(col)}
+                    className={cn(
+                      "flex w-full flex-col gap-2 rounded-md p-1 text-left outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                      !disabled && "hover:bg-background/70",
+                      selected === col.optionId && "ring-2 ring-primary/50",
+                    )}
+                  >
+                    {col.image && (
+                      <span className="flex flex-col gap-1">
+                        <img src={col.image.src} alt={col.image.alt} className="h-20 w-full rounded-md border bg-muted object-cover" />
+                        {col.image.caption && <span className="text-[11px] font-normal text-muted-foreground">{col.image.caption}</span>}
+                      </span>
+                    )}
+                    <span className="text-sm font-medium">{col.label}</span>
+                    {col.recommended && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary">
+                        <SparklesIcon className="size-3" />
+                        Recommended
+                      </span>
+                    )}
+                  </button>
+                </TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((row) => (
+              <TableRow key={row.criterion}>
+                <TableCell className="font-medium whitespace-normal">{row.criterion}</TableCell>
+                {columns.map((col) => (
+                  <TableCell key={col.optionId} className={cn("min-w-36 text-sm whitespace-normal", col.recommended && "bg-primary/[0.03]")}>
+                    <ComparisonCell cell={row.cells[col.optionId]} />
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+      <ConfirmPickDialog agent={context?.sourceAgent ?? "dex"} pending={pending} onCancel={() => setPending(null)} onConfirm={confirmPick} />
+    </div>
+  )
+}
+
+// ---------- code ----------
+function CodeBlock({ code, language, title, lineNumbers, highlightLines, maxLines }: Extract<Block, { type: "code" }>) {
+  const [expanded, setExpanded] = React.useState(false)
+  const [copied, setCopied] = React.useState(false)
+  const allLines = code.replace(/\n$/, "").split("\n")
+  const limit = maxLines ?? 12
+  const collapsed = !expanded && allLines.length > limit
+  const visible = collapsed ? allLines.slice(0, limit) : allLines
+  const copy = () => {
+    navigator.clipboard?.writeText(code)
+    setCopied(true)
+    toast("Copied code")
+    setTimeout(() => setCopied(false), 1500)
+  }
+  return (
+    <div className="overflow-hidden rounded-lg border">
+      <div className="flex items-center justify-between gap-2 border-b bg-muted/50 px-3 py-2">
+        <span className="min-w-0 truncate font-mono text-xs font-medium">{title ?? language ?? "Code"}</span>
+        <span className="flex shrink-0 items-center gap-1">
+          {language && <span className="font-mono text-[11px] text-muted-foreground">{language}</span>}
+          <Button size="icon-xs" variant="ghost" onClick={copy} aria-label="Copy code">
+            {copied ? <CheckIcon /> : <CopyIcon />}
+          </Button>
+        </span>
+      </div>
+      <pre className="overflow-x-auto bg-muted/30 p-3 font-mono text-xs leading-relaxed">
+        {visible.map((line, i) => {
+          const n = i + 1
+          let cls = ""
+          if (language === "diff") {
+            if (line.startsWith("+") && !line.startsWith("+++")) cls = "text-success"
+            else if (line.startsWith("-") && !line.startsWith("---")) cls = "text-destructive"
+          } else if (language === "log") {
+            if (line.includes("ERROR") || line.includes("FAIL")) cls = "font-medium text-destructive"
+            else if (line.includes("WARN")) cls = "text-warning"
+          }
+          return (
+            <span key={i} className={cn("-mx-1 flex gap-3 rounded-[3px] px-1", highlightLines?.includes(n) && "bg-warning/15")}>
+              {lineNumbers && <span className="w-6 shrink-0 text-right text-muted-foreground/60 tabular select-none">{n}</span>}
+              <code className={cn("whitespace-pre", cls)}>{line || " "}</code>
+            </span>
+          )
+        })}
+      </pre>
+      {allLines.length > limit && (
+        <button
+          type="button"
+          onClick={() => setExpanded((e) => !e)}
+          className="flex w-full items-center justify-center gap-1 border-t py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
+        >
+          <ChevronDownIcon className={cn("size-3.5 transition-transform", expanded && "rotate-180")} />
+          {expanded ? "Show fewer lines" : `Show all ${allLines.length} lines (${allLines.length - limit} more)`}
+        </button>
+      )}
+    </div>
+  )
+}
+
+// ---------- results ----------
+const resultStatusMeta: Record<"pass" | "fail" | "flake" | "skip" | "pending", { label: string; badge: string }> = {
+  pass: { label: "Pass", badge: "border-success/40 bg-success/10 text-success" },
+  fail: { label: "Fail", badge: "border-destructive/40 bg-destructive/10 text-destructive" },
+  flake: { label: "Flake", badge: "border-warning/40 bg-warning/10 text-warning" },
+  skip: { label: "Skip", badge: "border-border bg-muted text-muted-foreground" },
+  pending: { label: "Pending", badge: "border-border bg-muted text-muted-foreground" },
+}
+
+function ResultStatusIcon({ status }: { status: "pass" | "fail" | "flake" | "skip" | "pending" }) {
+  if (status === "pass")
+    return <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-success/15 text-success"><CheckIcon className="size-3" strokeWidth={3} /></span>
+  if (status === "fail")
+    return <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-destructive/15 text-destructive"><XIcon className="size-3" strokeWidth={3} /></span>
+  if (status === "flake")
+    return <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-warning/15 text-warning"><TriangleAlertIcon className="size-3" /></span>
+  if (status === "pending")
+    return <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"><ClockIcon className="size-3" /></span>
+  return <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"><span className="block h-0.5 w-2.5 rounded-full bg-current" /></span>
+}
+
+function ResultsBlock({ rows }: Extract<Block, { type: "results" }>) {
+  const count = (s: string) => rows.filter((r) => r.status === s).length
+  const summary: { label: string; n: number; cls: string }[] = [
+    { label: "passed", n: count("pass"), cls: "text-success" },
+    { label: "failed", n: count("fail"), cls: count("fail") ? "font-medium text-destructive" : "text-muted-foreground" },
+    { label: "flaky", n: count("flake"), cls: count("flake") ? "text-warning" : "text-muted-foreground" },
+    { label: "skipped", n: count("skip"), cls: "text-muted-foreground" },
+    { label: "pending", n: count("pending"), cls: "text-muted-foreground" },
+  ]
+  return (
+    <div className="@container overflow-hidden rounded-lg border">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 border-b bg-muted/50 px-3 py-2 text-xs tabular">
+        {summary.filter((s) => s.n > 0 || s.label === "passed").map((s, i) => (
+          <React.Fragment key={s.label}>
+            {i > 0 && <span className="text-muted-foreground/50">·</span>}
+            <span className={s.cls}>{s.n} {s.label}</span>
+          </React.Fragment>
+        ))}
+      </div>
+      <ul className="divide-y">
+        {rows.map((r, i) => (
+          <li key={i} className={cn("flex items-start gap-2.5 px-3 py-2", r.status === "fail" && "bg-destructive/[0.06]", r.status === "flake" && "bg-warning/[0.06]")}>
+            <span className="mt-0.5"><ResultStatusIcon status={r.status} /></span>
+            <span className="min-w-0 flex-1">
+              {r.href ? (
+                <a href={r.href} className="group inline-flex items-center gap-1 text-sm font-medium hover:underline hover:underline-offset-4">
+                  <span className="truncate">{r.name}</span>
+                  <ExternalLinkIcon className="size-3 shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100" />
+                </a>
+              ) : (
+                <span className="text-sm font-medium">{r.name}</span>
+              )}
+              {r.detail && <span className="block text-xs text-muted-foreground">{r.detail}</span>}
+            </span>
+            {r.meta && <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular">{r.meta}</span>}
+            <span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium @max-[24rem]:hidden", resultStatusMeta[r.status].badge)}>{resultStatusMeta[r.status].label}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+// ---------- agenda ----------
+const agendaStatusMeta: Record<"confirmed" | "tentative" | "conflict", { label: string; badge: string }> = {
+  confirmed: { label: "Confirmed", badge: "border-success/40 bg-success/10 text-success" },
+  tentative: { label: "Tentative", badge: "border-warning/40 bg-warning/10 text-warning" },
+  conflict: { label: "Conflict", badge: "border-destructive/40 bg-destructive/10 text-destructive" },
+}
+
+/** "8:56–10:26 PM" when both ends share a meridiem, else "11:30 AM – 12:15 PM". */
+function clockRange(at: string, end?: string) {
+  const start = clock(at)
+  if (!end) return start
+  const finish = clock(end)
+  return start.slice(-2) === finish.slice(-2) ? `${start.slice(0, -3)}–${finish}` : `${start} – ${finish}`
+}
+
+function AgendaBlock({ items }: Extract<Block, { type: "agenda" }>) {
+  const sorted = [...items].sort((a, b) => +new Date(a.at) - +new Date(b.at))
+  return (
+    <ol className="divide-y overflow-hidden rounded-lg border">
+      {sorted.map((item, i) => {
+        const status = item.status ?? "confirmed"
+        const meta = [item.location, item.who ? agentName(item.who) : undefined].filter(Boolean).join(" · ")
+        const day = new Date(item.at).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })
+        return (
+          <li key={i} className={cn("px-3.5 py-3", status === "conflict" && "bg-destructive/[0.06]")}>
+            <div className="flex items-start justify-between gap-3">
+              {item.href ? (
+                <a href={item.href} className="group inline-flex min-w-0 items-center gap-1 text-sm font-medium leading-snug hover:underline hover:underline-offset-4">
+                  <span>{item.title}</span>
+                  <ExternalLinkIcon className="size-3 shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100" />
+                </a>
+              ) : (
+                <span className="min-w-0 text-sm font-medium leading-snug">{item.title}</span>
+              )}
+              <span className={cn("mt-px shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium", agendaStatusMeta[status].badge)}>{agendaStatusMeta[status].label}</span>
+            </div>
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+              <time dateTime={item.at} title={new Date(item.at).toLocaleString()} className="tabular">
+                <span className="font-medium whitespace-nowrap text-foreground/80">{clockRange(item.at, item.end)}</span>
+                {" · "}
+                {day}
+              </time>
+              {meta && <>{" · "}{meta}</>}
+            </p>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+// ---------- file ----------
+function FileBlock({ attachment_id, context }: Extract<Block, { type: "file" }> & { context?: BlockContext }) {
+  const a = context?.attachments?.find((x) => x.id === attachment_id)
+  if (!a)
+    return (
+      <div className="flex items-center gap-2 rounded-lg border border-dashed px-3 py-2.5 text-xs text-muted-foreground">
+        <PaperclipIcon className="size-3.5 shrink-0" />
+        <span className="truncate">Attachment <code className="font-mono">{attachment_id}</code> not found</span>
+      </div>
+    )
+  const Icon = a.mime === "text/csv" ? FileSpreadsheetIcon : a.mime === "image/png" ? ImageIcon : FileTextIcon
+  const previewLabel = a.mime === "application/pdf" ? "PDF preview" : a.mime === "text/csv" ? "CSV preview" : a.mime.startsWith("image/") ? "Image preview" : "Text preview"
+  return (
+    <div className="overflow-hidden rounded-lg border">
+      <div className="flex h-28 flex-col items-center justify-center gap-2 border-b bg-muted/40 px-4">
+        <Icon className="size-7 text-muted-foreground/60" />
+        <span className="text-xs text-muted-foreground">{previewLabel}</span>
+        <span className="w-44 space-y-1.5" aria-hidden>
+          <span className="block h-1.5 rounded-full bg-muted-foreground/15" />
+          <span className="block h-1.5 w-4/5 rounded-full bg-muted-foreground/15" />
+          <span className="block h-1.5 w-3/5 rounded-full bg-muted-foreground/15" />
+        </span>
+      </div>
+      <div className="flex items-center gap-2.5 px-3 py-2.5">
+        <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-md", a.mime === "text/csv" ? "bg-success/10 text-success" : "bg-muted text-muted-foreground")}>
+          <Icon className="size-4" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium">{a.name}</span>
+          <span className="block text-xs text-muted-foreground tabular">{a.size} · {a.mime} · from {agentName(a.from)}</span>
+        </span>
+        <Button size="xs" variant="ghost" className="shrink-0" onClick={() => toast(`Opened ${a.name}`)}>
+          <ExternalLinkIcon />
+          Open
+        </Button>
+        <Button size="xs" variant="outline" className="shrink-0" onClick={() => toast.success(`Downloaded ${a.name}`)}>
+          <DownloadIcon />
+          Download
+        </Button>
+      </div>
+    </div>
+  )
+}
+
 // ---------- chart ----------
 function ChartBlock({ variant, series, data, x, goal, unit }: Extract<Block, { type: "chart" }>) {
   const config = Object.fromEntries(series.map((s, i) => [s.key, { label: s.label, color: `var(--chart-${i + 1})` }])) as ChartConfig
@@ -367,7 +715,7 @@ function ChartBlock({ variant, series, data, x, goal, unit }: Extract<Block, { t
     </>
   )
   return (
-    <ChartContainer config={config} className="aspect-auto h-48 w-full">
+    <ChartContainer config={config} className="aspect-auto h-full min-h-48 w-full flex-1">
       {variant === "bar" ? (
         <BarChart {...common}>
           {axes}
@@ -403,7 +751,7 @@ function ChartBlock({ variant, series, data, x, goal, unit }: Extract<Block, { t
 }
 
 // ---------- dispatcher ----------
-export function BlockView({ block }: { block: Block }) {
+export function BlockView({ block, context }: { block: Block; context?: BlockContext }) {
   switch (block.type) {
     case "text":
       return <TextBlock {...block} />
@@ -429,12 +777,22 @@ export function BlockView({ block }: { block: Block }) {
       return <LinkList {...block} />
     case "callout":
       return <Callout {...block} />
+    case "comparison":
+      return <ComparisonBlock {...block} context={context} />
+    case "code":
+      return <CodeBlock {...block} />
+    case "results":
+      return <ResultsBlock {...block} />
+    case "agenda":
+      return <AgendaBlock {...block} />
+    case "file":
+      return <FileBlock {...block} context={context} />
     case "chart":
       return <ChartBlock {...block} />
   }
 }
 
-export function Blocks({ blocks, className }: { blocks: Block[]; className?: string }) {
+export function Blocks({ blocks, className, context }: { blocks: Block[]; className?: string; context?: BlockContext }) {
   // Consecutive images render as a grid (A/B/C choices, before/after).
   const groups: Block[][] = []
   for (const b of blocks) {
@@ -443,14 +801,21 @@ export function Blocks({ blocks, className }: { blocks: Block[]; className?: str
     else groups.push([b])
   }
   return (
-    <div className={cn("space-y-5", className)}>
+    <div className={cn("flex flex-col gap-5", className)}>
       {groups.map((g, i) =>
         g.length > 1 ? (
           <div key={i} className={cn("grid gap-3", g.length === 2 ? "sm:grid-cols-2" : "sm:grid-cols-3")}>
-            {g.map((b, j) => <BlockView key={j} block={b} />)}
+            {g.map((b, j) => <BlockView key={j} block={b} context={context} />)}
+          </div>
+        ) : g[0].type === "chart" ? (
+          // A lone chart fills whatever height its card gives the blocks
+          // area (flex-1 chain from DashboardCard), instead of sitting at a
+          // fixed short height in a tall card.
+          <div key={i} className="flex min-h-0 flex-1 flex-col">
+            <BlockView block={g[0]} context={context} />
           </div>
         ) : (
-          <BlockView key={i} block={g[0]} />
+          <BlockView key={i} block={g[0]} context={context} />
         ),
       )}
     </div>

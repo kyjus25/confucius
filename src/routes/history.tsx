@@ -1,6 +1,6 @@
 import * as React from "react"
 import { createFileRoute, Link } from "@tanstack/react-router"
-import { HistoryIcon, RotateCwIcon } from "lucide-react"
+import { BotIcon, HistoryIcon, RotateCwIcon } from "lucide-react"
 import { isClosed, useStore } from "@/lib/store"
 import type { AgentId, Card, Resolution } from "@/lib/types"
 import { AGENTS } from "@/lib/agents"
@@ -10,7 +10,7 @@ import { AgentAvatar, AgentChip, DeliveryBadge, KindBadge, ResolutionBadge } fro
 import { Button } from "@/components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 
 export const Route = createFileRoute("/history")({
   component: HistoryPage,
@@ -57,10 +57,10 @@ function HistoryPage() {
     <Page crumbs={[{ label: "History" }]}>
       <PageTitle
         title="History"
-        description="Append-only audit trail of every closed card — Done (you answered), Resolved (agent closed it), Dismissed (with reason), Acknowledged (FYI), and Withdrawn."
       >
         <Select value={agent} onValueChange={setAgent}>
           <SelectTrigger size="sm" className="w-40">
+            <BotIcon className="size-3.5 text-muted-foreground" />
             <SelectValue placeholder="All agents" />
           </SelectTrigger>
           <SelectContent>
@@ -102,7 +102,6 @@ function HistoryPage() {
               <HistoryIcon />
             </EmptyMedia>
             <EmptyTitle>No closed cards match</EmptyTitle>
-            <EmptyDescription>Try switching the filter back to All.</EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (

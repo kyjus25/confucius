@@ -14,7 +14,7 @@ import { Card as UiCard, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 
 export const Route = createFileRoute("/calendar")({
   component: CalendarPage,
@@ -115,7 +115,6 @@ function CalendarPage() {
     <Page crumbs={[{ label: "Calendar" }]}>
       <PageTitle
         title="Calendar"
-        description="Deadlines, upcoming events, and snoozed returns pulled automatically from your cards."
       >
         <ToggleGroup type="single" value={filter} onValueChange={(v) => setFilter(v || "all")} variant="outline" size="sm">
           <ToggleGroupItem value="all">All ({allItems.length})</ToggleGroupItem>
@@ -158,9 +157,6 @@ function CalendarPage() {
                   <CalendarIcon />
                 </EmptyMedia>
                 <EmptyTitle>{selected ? `Nothing on ${format(selected, "MMM d")}` : "No dated items"}</EmptyTitle>
-                <EmptyDescription>
-                  {selected ? "Pick another highlighted date or clear the date filter." : "Deadlines, events, and snoozed cards appear here automatically."}
-                </EmptyDescription>
               </EmptyHeader>
             </Empty>
           ) : (

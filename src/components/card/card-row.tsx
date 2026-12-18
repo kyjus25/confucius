@@ -20,15 +20,15 @@ import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { AgentAvatar, kindMeta } from "./meta"
-import { DismissButton, OptionButtons, SnoozeMenu, StatusCheckButton } from "./actions"
+import { AgentAvatar, kindMeta, StatusBadge } from "./meta"
+import { DismissButton, OptionButtons, RespondedPanel, SnoozeMenu, StatusCheckButton } from "./actions"
 
 export function ChangeNote({ card, className }: { card: Card; className?: string }) {
   if (!card.change_note || card.updated_at === card.created_at) return null
   return (
     <span className={cn("inline-flex items-center gap-1.5 text-xs text-primary", className)}>
       <span className="size-1.5 rounded-full bg-primary" />
-      Updated {relative(card.updated_at)} — {card.change_note}
+      Updated {relative(card.updated_at)}: {card.change_note}
     </span>
   )
 }
@@ -96,7 +96,7 @@ export function CardRow({
           "data-[active]:ring-[3px]",
           severity.card,
           expanded && card.urgency !== "now" && "shadow-sm",
-          card.status !== "open" && card.status !== "snoozed" && "opacity-70",
+          card.status !== "open" && card.status !== "snoozed" && card.status !== "responded" && "opacity-70",
         )}
       >
         <div
@@ -164,6 +164,7 @@ export function CardRow({
                   Stale
                 </Badge>
               )}
+              <StatusBadge card={card} />
               {card.chat.length > 0 && (
                 <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                   <MessageCircleIcon className="size-3" />
@@ -189,17 +190,33 @@ export function CardRow({
             </div>
 
             {/* Supporting evidence blocks */}
-            {card.components.length > 0 && <Blocks blocks={card.components} />}
+            {card.components.length > 0 && (
+              <Blocks
+                blocks={card.components}
+                context={{
+                  cardId: card.id,
+                  sourceAgent: card.source_agent,
+                  attachments: card.attachments,
+                  options: card.questions.flatMap((q) => q.options),
+                  disabled: card.status !== "open",
+                  confirmPicks: card.questions.length === 1,
+                  onPickOption: (optionId, value) =>
+                    window.dispatchEvent(
+                      new CustomEvent("confucius:answer", { detail: { id: card.id, optionId, value, confirmed: card.questions.length === 1 } }),
+                    ),
+                }}
+              />
+            )}
 
             {/* Clear Question + Recommendation + Your Answer block */}
-            {card.status === "open" && card.options.length > 0 && (
-              <div className="space-y-3.5 rounded-xl border border-primary/20 bg-primary/[0.03] p-4">
+            {(card.status === "responded" || card.status === "done") && <RespondedPanel card={card} />}
+            {card.status === "open" && (card.questions.length > 0 || card.kind === "decision") && (
+              <div className="space-y-3 rounded-xl border border-primary/20 bg-primary/[0.03] p-4">
                 <div className="space-y-1.5">
                   <div className="flex items-center gap-1.5 text-xs font-medium text-primary">
                     <HelpCircleIcon className="size-3.5" />
-                    <span>Question</span>
+                    <span>{card.questions.length > 1 ? `Questions · ${card.questions.length}` : "Question"}</span>
                   </div>
-                  <p className="text-[0.95rem] font-semibold text-foreground">{card.question ?? card.title}</p>
                   {card.recommendation && (
                     <p className="flex items-start gap-2 pt-0.5 text-sm text-muted-foreground">
                       <SparklesIcon className="mt-0.5 size-4 shrink-0 text-primary" />

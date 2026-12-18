@@ -1,0 +1,16 @@
+services:
+  confucius:
+    build: .
+    container_name: confucius
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      DATA_DIR: /data
+    ports:
+      - "3000:3000"
+    volumes:
+      - confucius-data:/data
+
+volumes:
+  confucius-data:

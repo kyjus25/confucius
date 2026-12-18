@@ -77,10 +77,10 @@ export function KindBadge({ kind }: { kind: CardKind }) {
 export function UrgencyBadge({ urgency, className }: { urgency: Urgency; className?: string }) {
   if (urgency === "now")
     return (
-      <Badge className={cn("gap-1 bg-primary/12 text-primary hover:bg-primary/15 shadow-none", className)}>
+      <Badge className={cn("gap-1 bg-destructive/12 text-destructive hover:bg-destructive/15 shadow-none", className)}>
         <span className="relative flex size-1.5">
-          <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-60" />
-          <span className="relative inline-flex size-1.5 rounded-full bg-primary" />
+          <span className="absolute inline-flex size-full animate-ping rounded-full bg-destructive opacity-60" />
+          <span className="relative inline-flex size-1.5 rounded-full bg-destructive" />
         </span>
         Now
       </Badge>
@@ -104,7 +104,7 @@ export function UrgencyDot({ urgency }: { urgency: Urgency }) {
     <span
       className={cn(
         "inline-block size-2 shrink-0 rounded-full",
-        urgency === "now" ? "bg-primary ring-4 ring-primary/15" : urgency === "today" ? "bg-primary/50" : "bg-muted-foreground/25",
+        urgency === "now" ? "bg-destructive ring-4 ring-destructive/15" : urgency === "today" ? "bg-primary/50" : "bg-muted-foreground/25",
       )}
     />
   )
@@ -115,12 +115,12 @@ export function Tag({ children }: { children: React.ReactNode }) {
 }
 
 export const deliveryMeta: Record<DeliveryStatus, { label: string; icon: typeof CheckIcon; cls: string; spin?: boolean; help: string }> = {
-  recorded: { label: "Recorded", icon: CircleDashedIcon, cls: "text-muted-foreground", help: "Saved. Wake ping not sent yet." },
-  pinging: { label: "Waking agent", icon: Loader2Icon, cls: "text-primary", spin: true, help: "Sending the wake ping." },
-  delivered: { label: "Delivered", icon: RadioIcon, cls: "text-info", help: "Ping landed. Waiting for the agent to fetch the decision." },
-  acked: { label: "Agent has it", icon: CheckCheckIcon, cls: "text-success", help: "The agent fetched the decision. Done." },
-  retrying: { label: "Delivery pending", icon: RotateCwIcon, cls: "text-warning", help: "Recorded, but the wake ping failed. Retrying with backoff." },
-  failed: { label: "Delivery failed", icon: XIcon, cls: "text-destructive", help: "Gave up retrying. Retry manually." },
+  recorded: { label: "Recorded", icon: CircleDashedIcon, cls: "text-muted-foreground", help: "Not sent yet." },
+  pinging: { label: "Waking agent", icon: Loader2Icon, cls: "text-primary", spin: true, help: "Sending." },
+  delivered: { label: "Delivered", icon: RadioIcon, cls: "text-info", help: "Waiting for agent." },
+  acked: { label: "Agent has it", icon: CheckCheckIcon, cls: "text-success", help: "Agent fetched it." },
+  retrying: { label: "Delivery pending", icon: RotateCwIcon, cls: "text-warning", help: "Ping failed. Retrying." },
+  failed: { label: "Delivery failed", icon: XIcon, cls: "text-destructive", help: "Retry manually." },
 }
 
 export function DeliveryBadge({ status, attempts, className }: { status: DeliveryStatus; attempts?: number; className?: string }) {
@@ -157,7 +157,27 @@ export function ResolutionBadge({ kind }: { kind: Resolution["kind"] }) {
   )
 }
 
+export function StatusBadge({ card, className }: { card: Card; className?: string }) {
+  if (card.status === "responded")
+    return (
+      <Badge variant="outline" className={cn("gap-1 border-success/30 bg-success/10 text-success", className)}>
+        <CheckCheckIcon className="size-3" />
+        Responded
+      </Badge>
+    )
+  if (card.resolution) return <ResolutionBadge kind={card.resolution.kind} />
+  if (card.status === "snoozed")
+    return (
+      <Badge variant="outline" className={cn("gap-1 font-normal text-muted-foreground", className)}>
+        <ClockIcon className="size-3" />
+        Snoozed
+      </Badge>
+    )
+  return null
+}
+
 export function statusLabel(c: Card) {
+  if (c.status === "responded") return "Responded"
   if (c.resolution) return c.resolution.kind
   if (c.status === "snoozed") return "Snoozed"
   return "Open"

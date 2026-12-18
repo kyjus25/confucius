@@ -1,4 +1,4 @@
-// Confucius card schema — mirrors docs/PRD.md sections 5 and 6.
+// Confucius card schema: mirrors docs/PRD.md sections 5 and 6.
 // This is the contract the mock UI is built against; the real API should
 // return exactly these shapes so the UI can swap mock data for fetches.
 
@@ -10,7 +10,8 @@ export type CardKind = "decision" | "attention" | "fyi" | "dashboard"
 export type Urgency = "now" | "today" | "whenever"
 export type CardStatus =
   | "open"
-  | "decided" // Done — Justin answered
+  | "responded" // Justin answered; agent may ask more, agent marks Done
+  | "done" // Agent marked Done: it has everything it needs
   | "dismissed"
   | "snoozed"
   | "resolved" // Muse closed it without Justin
@@ -43,8 +44,37 @@ export interface Option {
   detail?: string
   recommended?: boolean
   destructive?: boolean
-  confirm?: boolean // Approve + Confirm (5.12)
+  // No confirm flag: every option selection opens a confirm dialog (PRD Dec 18).
   allow_note?: boolean
+  // A typed value the user enters inline beside the option label (e.g. exact
+  // hours); submitting carries the typed value through the confirm dialog.
+  input?: {
+    type: "number" | "date" | "time" | "text"
+    unit?: string
+    min?: string | number
+    max?: string | number
+    step?: string | number
+    default?: string | number
+    placeholder?: string
+  }
+}
+
+/** One question on a card. A card carries an array of these: one renders as
+ * a single decision, several render as a stepper (PRD Dec 18). The UI
+ * always appends a Custom free-form option per question. */
+export interface Question {
+  id: string
+  prompt: string
+  options: Option[]
+}
+
+/** Justin's answer to one question, recorded per response round. */
+export interface Answer {
+  questionId: string
+  prompt: string
+  optionId: string
+  optionLabel: string
+  value?: string // note text (Custom / allow_note) or typed input value
 }
 
 // ---- Component vocabulary (section 6) ----
@@ -83,6 +113,51 @@ export type Block =
       goal?: number
       unit?: string
     }
+  | {
+      // Options as columns, criteria as rows. Column header carries the
+      // optionId: tapping a column chooses that option. Cells may be a
+      // short bullet list.
+      type: "comparison"
+      columns: {
+        optionId: string
+        label: string
+        recommended?: boolean
+        image?: { src: string; alt: string; caption?: string }
+      }[]
+      rows: { criterion: string; cells: Record<string, string | string[]> }[]
+    }
+  | {
+      type: "code"
+      code: string
+      language?: string // e.g. "ts", "diff", "log", "bash"
+      title?: string
+      lineNumbers?: boolean
+      highlightLines?: number[] // 1-based
+      maxLines?: number // collapse past N lines with expand (default 12)
+    }
+  | {
+      type: "results"
+      rows: {
+        name: string
+        status: "pass" | "fail" | "flake" | "skip" | "pending"
+        meta?: string // duration / count, e.g. "38s", "2/5"
+        detail?: string
+        href?: string
+      }[]
+    }
+  | {
+      type: "agenda"
+      items: {
+        at: string
+        end?: string
+        title: string
+        location?: string
+        who?: string
+        status?: "confirmed" | "tentative" | "conflict"
+        href?: string
+      }[]
+    }
+  | { type: "file"; attachment_id: string }
 
 export type BlockType = Block["type"]
 
@@ -108,7 +183,7 @@ export interface ChatMessage {
 export interface HistoryEntry {
   at: string
   who: "justin" | AgentId | "system"
-  kind: "created" | "updated" | "decided" | "dismissed" | "snoozed" | "resolved" | "acknowledged" | "status_check" | "delivered" | "withdrawn" | "stale"
+  kind: "created" | "updated" | "responded" | "questions" | "done" | "dismissed" | "snoozed" | "resolved" | "acknowledged" | "status_check" | "delivered" | "withdrawn" | "stale"
   note: string
 }
 
@@ -121,6 +196,14 @@ export interface Decision {
   delivery: DeliveryStatus
   attempts: number
   lastAttemptAt?: string
+}
+
+/** One round of answers Justin submitted (all questions together), with its
+ * own delivery state. Rounds accumulate in Card.responses; the latest also
+ * sits in Card.decision for delivery badges/retry. */
+export interface ResponseRound extends Decision {
+  round: number
+  answers: Answer[]
 }
 
 export interface Resolution {
@@ -144,7 +227,9 @@ export interface Card {
   source_agent: AgentId
   kind: CardKind
   title: string
-  question?: string // Direct question the agent is asking Justin to decide
+  // Agent-provided short title for board view (about 40 chars max).
+  // Falls back to a truncated title when missing.
+  short_title?: string
   summary: string
   recommendation?: string
   waiting_on?: string
@@ -157,7 +242,8 @@ export interface Card {
   links: Link[]
   relates_to: Link[]
   components: Block[]
-  options: Option[]
+  questions: Question[]
+  responses: ResponseRound[]
   provenance: Provenance
   history: HistoryEntry[]
   history_summary: string[]

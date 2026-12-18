@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 
 export const Route = createFileRoute("/attachments")({
   component: AttachmentsPage,
@@ -73,7 +73,6 @@ function AttachmentsPage() {
     <Page crumbs={[{ label: "Attachments" }]}>
       <PageTitle
         title="Attachments"
-        description="Every CSV, screenshot, PDF, and log attached to your cards and card threads — retained in the data volume."
       >
         <ToggleGroup type="single" value={kind} onValueChange={(v) => setKind(v || "all")} variant="outline" size="sm">
           <ToggleGroupItem value="all">All ({all.length})</ToggleGroupItem>
@@ -90,7 +89,6 @@ function AttachmentsPage() {
               <PaperclipIcon />
             </EmptyMedia>
             <EmptyTitle>No attachments match</EmptyTitle>
-            <EmptyDescription>Files pushed by agents or uploaded in card threads show up here.</EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (

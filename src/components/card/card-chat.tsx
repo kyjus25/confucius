@@ -65,8 +65,14 @@ export function CardChat({ card }: { card: Card }) {
   const endRef = React.useRef<HTMLDivElement>(null)
   const frozen = card.status !== "open" && card.status !== "snoozed"
 
+  // Scroll to the newest message only when one arrives, never on open:
+  // the drawer/detail page should start at the headline.
+  const prevChatLength = React.useRef(card.chat.length)
   React.useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" })
+    if (card.chat.length > prevChatLength.current) {
+      endRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" })
+    }
+    prevChatLength.current = card.chat.length
   }, [card.chat.length])
 
   const send = () => {
@@ -156,7 +162,7 @@ export function CardChat({ card }: { card: Card }) {
                 }
                 e.stopPropagation()
               }}
-              placeholder={`Ask ${agentName(card.source_agent)} about this, or tell it to reply on the source thread…`}
+              placeholder={`Message ${agentName(card.source_agent)}…`}
               className="min-h-14"
             />
             <InputGroupAddon align="block-end">

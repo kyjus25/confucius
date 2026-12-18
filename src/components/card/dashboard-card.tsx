@@ -14,19 +14,35 @@ import { DismissDialog } from "./actions"
 import { AgentAvatar } from "./meta"
 import { agentName } from "@/lib/agents"
 
-export function DashboardCard({ card, className }: { card: CardT; className?: string }) {
-  const { statusCheck } = useStore()
+export function DashboardCard({ card, className, onOpen }: { card: CardT; className?: string; onOpen?: () => void }) {
+  const { statusCheck, respond } = useStore()
   const [dismissing, setDismissing] = React.useState(false)
   const stale = isStale(card.updated_at)
 
   return (
-    <Card className={cn("gap-4 py-5 shadow-none", className)}>
+    <Card
+      className={cn("h-full gap-4 py-5 shadow-none", onOpen && "cursor-pointer", className)}
+      onClick={
+        onOpen
+          ? (e) => {
+              if ((e.target as HTMLElement).closest("button, a, input, select, textarea, [role='button'], [data-no-drawer]")) return
+              onOpen()
+            }
+          : undefined
+      }
+    >
       <CardHeader className="px-5">
         <div className="flex flex-wrap items-center gap-2">
           <CardTitle className="text-[0.95rem]">
-            <Link to="/cards/$cardId" params={{ cardId: card.id }} className="hover:underline underline-offset-4">
-              {card.title}
-            </Link>
+            {onOpen ? (
+              <button onClick={onOpen} className="text-left hover:underline underline-offset-4">
+                {card.title}
+              </button>
+            ) : (
+              <Link to="/cards/$cardId" params={{ cardId: card.id }} className="hover:underline underline-offset-4">
+                {card.title}
+              </Link>
+            )}
           </CardTitle>
           {stale ? (
             <button
@@ -54,12 +70,19 @@ export function DashboardCard({ card, className }: { card: CardT; className?: st
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem asChild>
-                  <Link to="/cards/$cardId" params={{ cardId: card.id }}>
+                {onOpen ? (
+                  <DropdownMenuItem onClick={onOpen}>
                     <MaximizeIcon />
                     Open card
-                  </Link>
-                </DropdownMenuItem>
+                  </DropdownMenuItem>
+                ) : (
+                  <DropdownMenuItem asChild>
+                    <Link to="/cards/$cardId" params={{ cardId: card.id }}>
+                      <MaximizeIcon />
+                      Open card
+                    </Link>
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem onClick={() => statusCheck(card.id)}>
                   <RefreshCwIcon />
                   Ask {agentName(card.source_agent)} to recalculate
@@ -74,8 +97,26 @@ export function DashboardCard({ card, className }: { card: CardT; className?: st
           </div>
         </CardAction>
       </CardHeader>
-      <CardContent className="flex-1 px-5">
-        <Blocks blocks={card.components} />
+      <CardContent className="flex min-h-0 flex-1 flex-col px-5">
+        <Blocks
+          blocks={card.components}
+          className="min-h-0 flex-1"
+          context={{
+            cardId: card.id,
+            sourceAgent: card.source_agent,
+            attachments: card.attachments,
+            options: card.questions.flatMap((q) => q.options),
+            disabled: card.status !== "open",
+            onPickOption: (optionId, value) => {
+              const q = card.questions.find((qq) => qq.options.some((o) => o.id === optionId))
+              const o = q?.options.find((oo) => oo.id === optionId)
+              // Dashboard cards carry at most one question; multi-question
+              // cards answer in the inbox/detail stepper.
+              if (q && o && card.questions.length === 1)
+                respond(card.id, [{ questionId: q.id, prompt: q.prompt, optionId: o.id, optionLabel: o.label, value }])
+            },
+          }}
+        />
       </CardContent>
       {card.change_note && !stale && (
         <div className="px-5 text-xs text-muted-foreground">

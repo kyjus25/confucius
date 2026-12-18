@@ -2,13 +2,13 @@ import * as React from "react"
 import { createFileRoute } from "@tanstack/react-router"
 import { ArrowRightIcon, CheckIcon, Code2Icon, CopyIcon, EyeIcon, HourglassIcon, SparklesIcon } from "lucide-react"
 import { toast } from "sonner"
-import type { Block, Card as CardT, DeliveryStatus, Resolution } from "@/lib/types"
+import type { Attachment, Block, Card as CardT, DeliveryStatus, Option, Resolution } from "@/lib/types"
 import { SCHEMA_VERSION } from "@/lib/types"
 import { mockShot } from "@/lib/mock-data"
 import { useStore } from "@/lib/store"
-import { ago, daysAgo, hoursAgo } from "@/lib/format"
+import { ago, daysAgo, fromNow, hoursAgo } from "@/lib/format"
 import { Page, PageTitle, SectionHeading } from "@/components/page"
-import { BlockView } from "@/components/blocks/blocks"
+import { BlockView, type BlockContext } from "@/components/blocks/blocks"
 import { DashboardCard } from "@/components/card/dashboard-card"
 import { DeliveryBadge, KindBadge, ResolutionBadge, UrgencyBadge, deliveryMeta } from "@/components/card/meta"
 import { DismissButton, OptionButtons, SnoozeMenu, StatusCheckButton } from "@/components/card/actions"
@@ -24,15 +24,15 @@ export const Route = createFileRoute("/components")({
 const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
   {
     name: "text",
-    purpose: "Markdown-lite paragraph with **bold**, *italic*, `code`, and links. No raw HTML from agents.",
+    purpose: "Markdown-lite text.",
     block: {
       type: "text",
-      body: "The rerun finished with **45 of 46** passing. The only failure is `auth/refresh-token` on the second rotation — see [no-carrier #412](#) for Cosmo's read.",
+      body: "The rerun finished with **45 of 46** passing. The only failure is `auth/refresh-token` on the second rotation. See [no-carrier #412](#) for Cosmo's read.",
     },
   },
   {
     name: "stat_row",
-    purpose: "Big-number stat cards with label, delta, tone, and optional sparkline.",
+    purpose: "Stat cards, optional sparkline.",
     block: {
       type: "stat_row",
       stats: [
@@ -44,10 +44,10 @@ const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
   },
   {
     name: "table",
-    purpose: "Sortable client-side table with right-aligned numbers and cell tones (ok / warn / bad).",
+    purpose: "Sortable table, cell tones.",
     block: {
       type: "table",
-      caption: "Click any column header to sort",
+      caption: "Work log",
       columns: [
         { key: "ticket", label: "Ticket" },
         { key: "what", label: "What it actually was" },
@@ -55,18 +55,18 @@ const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
       ],
       rows: [
         { ticket: "PB-1880", what: "Rebuilt invoice PDF renderer", hours: { value: 6, tone: "ok" } },
-        { ticket: "PB-1896", what: "Webhook backoff for Stripe 429s", hours: { value: "—", tone: "bad" } },
+        { ticket: "PB-1896", what: "Webhook backoff for Stripe 429s", hours: { value: "-", tone: "bad" } },
         { ticket: "PB-1902", what: "Admin customer search index", hours: { value: 8.5, tone: "warn" } },
       ],
     },
   },
   {
     name: "timeline",
-    purpose: "Dated events, newest first, with relative times and optional tones.",
+    purpose: "Dated events, newest first.",
     block: {
       type: "timeline",
       events: [
-        { at: ago(12), title: "Cherry rerun finished — still 1 failing", detail: "Run #2219", tone: "warn" },
+        { at: ago(12), title: "Cherry rerun finished: still 1 failing", detail: "Run #2219", tone: "warn" },
         { at: hoursAgo(4), title: "Cosmo reviewed on no-carrier #412", detail: "Called it a real regression" },
         { at: hoursAgo(9), title: "PR #75 opened", detail: "3 files, +146 −40", tone: "ok" },
       ],
@@ -74,7 +74,7 @@ const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
   },
   {
     name: "checklist",
-    purpose: "Read-only progress checklist with done/open state and summary count.",
+    purpose: "Done/open checklist.",
     block: {
       type: "checklist",
       items: [
@@ -87,7 +87,7 @@ const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
   },
   {
     name: "diff_summary",
-    purpose: "Files changed with +/- counts, proportional bar, and link out to GitHub.",
+    purpose: "Files changed, +/- counts.",
     block: {
       type: "diff_summary",
       href: "#",
@@ -100,7 +100,7 @@ const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
   },
   {
     name: "quote",
-    purpose: "Attributed excerpt from a board post, email, or issue — always requires a source link.",
+    purpose: "Excerpt with source link.",
     block: {
       type: "quote",
       body: "The refresh test is failing on the second rotation, which is exactly the code path this PR rewrites. I would not call this flaky.",
@@ -110,18 +110,18 @@ const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
   },
   {
     name: "progress",
-    purpose: "Progress bar with label, fraction, percentage, and note.",
+    purpose: "Progress bar.",
     block: {
       type: "progress",
       label: "Batch 2 · catalog routes",
       value: 854,
       max: 891,
-      note: "~6 min left — a failure spawns a decision card",
+      note: "~6 min left",
     },
   },
   {
     name: "key_value",
-    purpose: "Compact definition list for structured facts.",
+    purpose: "Definition list.",
     block: {
       type: "key_value",
       items: [
@@ -133,17 +133,17 @@ const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
   },
   {
     name: "image",
-    purpose: "Screenshot or mockup with caption. Consecutive image blocks auto-layout in a 2- or 3-column grid.",
+    purpose: "Image with caption.",
     block: {
       type: "image",
       src: mockShot("PR #75 · before / after", 48, "ui"),
       alt: "UI mockup",
-      caption: "B — question first, yesterday in a drawer",
+      caption: "B: question first",
     },
   },
   {
     name: "link_list",
-    purpose: "Titled list of typed source links (PR, issue, board, ticket, email, Slack, doc).",
+    purpose: "Typed source links.",
     block: {
       type: "link_list",
       title: "Related sources",
@@ -156,17 +156,17 @@ const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
   },
   {
     name: "callout",
-    purpose: "One highlighted fact: info, warn, risk, money, or deadline.",
+    purpose: "One highlighted fact.",
     block: {
       type: "callout",
       tone: "money",
       title: "$240.00 / year, charged to Amex ••1009",
-      body: "Charge happens when you approve. Muse updates the expired card on file first.",
+      body: "Charged on approval.",
     },
   },
   {
     name: "chart",
-    purpose: "Graphs for dashboard & attention cards — supports bar, line (multi-series), and area with optional goal line.",
+    purpose: "Bar, line, area. Optional goal.",
     block: {
       type: "chart",
       variant: "bar",
@@ -185,7 +185,107 @@ const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
       ],
     },
   },
+  {
+    name: "comparison",
+    purpose: "Options as columns. Tap to choose.",
+    block: {
+      type: "comparison",
+      columns: [
+        { optionId: "a", label: "A · Stacked", image: { src: mockShot("A · stacked cards", 250), alt: "Layout A mockup", caption: "One question per screen" } },
+        { optionId: "b", label: "B · Question first", recommended: true, image: { src: mockShot("B · question first", 48), alt: "Layout B mockup", caption: "Yesterday one tap away" } },
+        { optionId: "c", label: "C · Checklist", image: { src: mockShot("C · checklist", 155, "list"), alt: "Layout C mockup", caption: "Single checklist" } },
+      ],
+      rows: [
+        { criterion: "Effort", cells: { a: "Small: reorder existing cards", b: "**Medium**: new drawer for yesterday", c: "Small: collapse to one list" } },
+        { criterion: "Ships to", cells: { a: "Behind `heed.layout=a`", b: ["Flag `heed.layout=b`", "You only, first week"], c: "-" } },
+      ],
+    },
+  },
+  {
+    name: "code",
+    purpose: "Code, log, or diff excerpt.",
+    block: {
+      type: "code",
+      language: "diff",
+      title: "receiver/backoff.go",
+      lineNumbers: true,
+      maxLines: 8,
+      highlightLines: [4],
+      code: [
+        "--- a/receiver/backoff.go",
+        "+++ b/receiver/backoff.go",
+        " const baseDelay = 100 * time.Millisecond",
+        "-retry immediately on every wake ping",
+        "+delay := backoffFor(attempt) // exponential, capped at 30s",
+        " for {",
+        "   err := deliver(ping)",
+        "   if err == nil { break }",
+        "+  sleep(delay)",
+        "+  delay *= 2",
+        " }",
+        " ",
+        " // last Thursday this loop retried every 5s and",
+        " // hammered the wake relay for 11 minutes straight",
+      ].join("\n"),
+    },
+  },
+  {
+    name: "results",
+    purpose: "Pass/fail rows.",
+    block: {
+      type: "results",
+      rows: [
+        { name: "auth/refresh-token", status: "fail", meta: "38s", detail: "Second rotation, same as Tue" },
+        { name: "checkout/cart-totals", status: "pass", meta: "4s" },
+        { name: "webhook/retry-backoff", status: "flake", meta: "2/5 reruns", detail: "Passed on retry without code changes" },
+        { name: "admin/customer-lookup", status: "skip", meta: "needs staging DB" },
+        { name: "e2e/checkout-payment", status: "pending", detail: "Queued after auth suite" },
+      ],
+    },
+  },
+  {
+    name: "agenda",
+    purpose: "Upcoming items by time.",
+    block: {
+      type: "agenda",
+      items: [
+        { at: fromNow(4 * 24 * 60), title: "Christmas Eve dinner at the Whites'", location: "The Whites'", status: "tentative" },
+        { at: fromNow(6 * 60), end: fromNow(7.5 * 60), title: "Ella's winter concert", location: "Lincoln Elementary gym", who: "dex", status: "confirmed" },
+        { at: fromNow(26 * 60), title: "Dentist follow-up, Dr. Ortiz", location: "5280 Bee Cave Rd", who: "dex", status: "conflict", href: "#" },
+      ],
+    },
+  },
+  {
+    name: "file",
+    purpose: "Inline attachment preview.",
+    block: { type: "file", attachment_id: "demo-csv" },
+  },
 ]
+
+const DEMO_ATTACHMENTS: Attachment[] = [
+  { id: "demo-csv", name: "pavlov-week-50.csv", size: "3 KB", mime: "text/csv", from: "pm-check" },
+  { id: "demo-pdf", name: "hetzner-invoice-R0049-221.pdf", size: "84 KB", mime: "application/pdf", from: "dex" },
+]
+
+const DEMO_OPTIONS: Option[] = [
+  { id: "a", label: "A · Stacked", detail: "Slowest, most focused" },
+  { id: "b", label: "B · Question first", recommended: true, detail: "Recommended" },
+  { id: "c", label: "C · Checklist", detail: "Fastest, least reflective" },
+]
+
+/** Context for interactive showcase blocks (comparison / file):
+ * picks show as toasts instead of deciding a real card. */
+function demoContext(): BlockContext {
+  return {
+    sourceAgent: "dex",
+    attachments: DEMO_ATTACHMENTS,
+    options: DEMO_OPTIONS,
+    onPickOption: (optionId, value) => {
+      const label = DEMO_OPTIONS.find((o) => o.id === optionId)?.label ?? optionId
+      toast.success(value ? `${label}: ${value}` : label)
+    },
+  }
+}
 
 const SAMPLE_OPTION_CARD: CardT = {
   id: "demo-options",
@@ -195,7 +295,7 @@ const SAMPLE_OPTION_CARD: CardT = {
   source_agent: "dex",
   kind: "decision",
   title: "Demo card for testing option patterns",
-  summary: "Try any button below to see recommended styling, confirm dialogs, destructive warnings, and inline note capture.",
+  summary: "Demo options.",
   urgency: "today",
   tags: ["demo"],
   status: "open",
@@ -203,17 +303,59 @@ const SAMPLE_OPTION_CARD: CardT = {
   links: [],
   relates_to: [],
   components: [],
-  options: [
-    { id: "rec", label: "Approve", recommended: true, detail: "One-tap recommended option (no extra confirm)" },
-    { id: "confirm", label: "Approve ($240)", confirm: true, detail: "Approve + Confirm dialog (money / external send)" },
-    { id: "note", label: "Request changes", allow_note: true, detail: "Opens a required note field before sending" },
-    { id: "destroy", label: "Delete repo", destructive: true, confirm: true, detail: "Destructive styling + confirm dialog" },
+  questions: [
+    {
+      id: "q1",
+      prompt: "Approve the demo change?",
+      options: [
+        { id: "rec", label: "Approve", recommended: true, detail: "Recommended" },
+        { id: "money", label: "Approve ($240)", detail: "Money / external send" },
+        { id: "destroy", label: "Delete repo", destructive: true, detail: "Destructive" },
+        { id: "exact-hours", label: "Log exact hours", detail: "Exact hours", input: { type: "number", step: 0.5, default: 4.5, unit: "h" } },
+      ],
+    },
   ],
+  responses: [],
   provenance: { basis: "Component library demo", infoAge: hoursAgo(2), confidence: "high" },
   history: [],
   history_summary: [],
   chat: [],
   attachments: [],
+}
+
+
+const SAMPLE_STEPPER_CARD: CardT = {
+  ...SAMPLE_OPTION_CARD,
+  id: "demo-stepper",
+  dedupe_key: "demo-stepper",
+  title: "Demo card with three questions",
+  summary: "Three questions.",
+  questions: [
+    {
+      id: "q1",
+      prompt: "What should I tell Shawn to do with PR #75?",
+      options: [
+        { id: "hold", label: "Keep hold", recommended: true },
+        { id: "close", label: "Close PR", destructive: true, allow_note: true },
+      ],
+    },
+    {
+      id: "q2",
+      prompt: "How many hours should I log for the investigation?",
+      options: [
+        { id: "exact", label: "Log exact hours", detail: "Exact hours", input: { type: "number", step: 0.5, default: 2, unit: "h" } },
+        { id: "none", label: "Don't log" },
+      ],
+    },
+    {
+      id: "q3",
+      prompt: "Post the outcome back to the board thread?",
+      options: [
+        { id: "post", label: "Post it", recommended: true },
+        { id: "quiet", label: "Keep it here" },
+      ],
+    },
+  ],
 }
 
 function BlockShowcase({ name, purpose, block }: { name: string; purpose: string; block: Block }) {
@@ -224,7 +366,7 @@ function BlockShowcase({ name, purpose, block }: { name: string; purpose: string
   const copy = () => {
     navigator.clipboard?.writeText(json)
     setCopied(true)
-    toast("Copied JSON payload")
+    toast("Copied")
     setTimeout(() => setCopied(false), 1500)
   }
 
@@ -253,7 +395,7 @@ function BlockShowcase({ name, purpose, block }: { name: string; purpose: string
             <pre className="overflow-x-auto rounded-lg bg-muted p-3 font-mono text-xs leading-relaxed">{json}</pre>
           </div>
         ) : (
-          <BlockView block={block} />
+          <BlockView block={block} context={demoContext()} />
         )}
       </CardContent>
     </Card>
@@ -265,18 +407,18 @@ function ComponentsPage() {
   const dashboards = cards.filter((c) => c.kind === "dashboard")
   const deliveryOrder: DeliveryStatus[] = ["recorded", "pinging", "delivered", "acked", "retrying", "failed"]
   const resolutionKinds: { kind: Resolution["kind"]; who: string; note: string }[] = [
-    { kind: "Done", who: "Justin", note: "Justin picked an option or replied. Frozen; wake ping sent." },
-    { kind: "Resolved", who: "Agent", note: "Finished without your intervention (e.g., Shawn merged the PR)." },
-    { kind: "Dismissed", who: "Justin", note: "Justin chose to ignore it and gave a reason. Sent to the agent." },
-    { kind: "Acknowledged", who: "Justin", note: "FYI card opened — auto-cleared with an audit entry." },
-    { kind: "Withdrawn", who: "Agent", note: "Pushing agent withdrew the card because it's no longer relevant." },
+    { kind: "Done", who: "Agent", note: "Agent closed it." },
+    { kind: "Resolved", who: "Agent", note: "Closed without you." },
+    { kind: "Dismissed", who: "Justin", note: "You dismissed it." },
+    { kind: "Acknowledged", who: "Justin", note: "FYI opened." },
+    { kind: "Withdrawn", who: "Agent", note: "Agent withdrew it." },
   ]
 
   return (
     <Page crumbs={[{ label: "Component library" }]}>
       <PageTitle
         title="Component library"
-        description={`Everything agents can compose cards from (schema v${SCHEMA_VERSION}), plus ticket options, completion stages, delivery states, and dashboard cards.`}
+        description={`Schema v${SCHEMA_VERSION}`}
       />
 
       <Tabs defaultValue="blocks" className="space-y-6">
@@ -289,9 +431,6 @@ function ComponentsPage() {
 
         {/* 1. Typed block vocabulary */}
         <TabsContent value="blocks" className="space-y-4">
-          <p className="max-w-2xl text-sm text-muted-foreground">
-            Agents push cards composed from these typed blocks. Unknown block types are rejected at push time with a clear error; the renderer owns all styling. Toggle <strong>JSON</strong> on any block to inspect the wire format.
-          </p>
           <div className="grid gap-4 lg:grid-cols-2">
             {BLOCK_SAMPLES.map((s) => (
               <BlockShowcase key={s.name} {...s} />
@@ -305,12 +444,10 @@ function ComponentsPage() {
             <Card className="py-5 shadow-none">
               <CardHeader className="px-5">
                 <CardTitle className="text-sm">List layout (card detail)</CardTitle>
-                <CardDescription className="text-xs">
-                  Keyboard shortcuts 1–9, recommended highlight, confirm dialog, destructive guard, and optional/required note.
-                </CardDescription>
+                <CardDescription className="text-xs">Shortcuts 1-9. Custom always included.</CardDescription>
               </CardHeader>
               <CardContent className="px-5">
-                <OptionButtons card={SAMPLE_OPTION_CARD} layout="list" />
+                <OptionButtons card={SAMPLE_OPTION_CARD} layout="list" onSubmit={(a) => toast.success(a.map((x) => x.value ?? x.optionLabel).join(" · "))} />
               </CardContent>
             </Card>
 
@@ -318,19 +455,17 @@ function ComponentsPage() {
               <Card className="py-5 shadow-none">
                 <CardHeader className="px-5">
                   <CardTitle className="text-sm">Inline layout (expanded inbox row)</CardTitle>
-                  <CardDescription className="text-xs">Compact one-tap buttons for deciding without leaving the inbox list.</CardDescription>
+                  <CardDescription className="text-xs">Detail in tooltip.</CardDescription>
                 </CardHeader>
                 <CardContent className="px-5">
-                  <OptionButtons card={SAMPLE_OPTION_CARD} layout="inline" />
+                  <OptionButtons card={SAMPLE_OPTION_CARD} layout="inline" onSubmit={(a) => toast.success(a.map((x) => x.value ?? x.optionLabel).join(" · "))} />
                 </CardContent>
               </Card>
 
               <Card className="py-5 shadow-none">
                 <CardHeader className="px-5">
                   <CardTitle className="text-sm">Card exits & controls</CardTitle>
-                  <CardDescription className="text-xs">
-                    Snooze (presets + date picker), Dismiss (always asks why), and Status check / Recalculate.
-                  </CardDescription>
+                  <CardDescription className="text-xs">Snooze, dismiss, status check.</CardDescription>
                 </CardHeader>
                 <CardContent className="flex flex-wrap items-center gap-2 px-5">
                   <SnoozeMenu card={SAMPLE_OPTION_CARD} />
@@ -341,10 +476,25 @@ function ComponentsPage() {
             </div>
           </div>
 
+
+          <Card className="py-5 shadow-none">
+            <CardHeader className="px-5">
+              <CardTitle className="text-sm">Multi-question stepper</CardTitle>
+              <CardDescription className="text-xs"><code>questions: [...]</code>. One confirm at the end.</CardDescription>
+            </CardHeader>
+            <CardContent className="px-5">
+              <OptionButtons
+                card={SAMPLE_STEPPER_CARD}
+                layout="list"
+                onSubmit={(a) => toast.success(`Sent ${a.length} answers`, { description: a.map((x) => x.value ?? x.optionLabel).join(" · ") })}
+              />
+            </CardContent>
+          </Card>
+
           <Card className="py-5 shadow-none">
             <CardHeader className="px-5">
               <CardTitle className="text-sm">Card kinds & urgency tokens</CardTitle>
-              <CardDescription className="text-xs">Approval is not a separate kind — it's a decision card whose options include Approve (with or without Confirm).</CardDescription>
+              
             </CardHeader>
             <CardContent className="flex flex-wrap items-center gap-3 px-5">
               <KindBadge kind="decision" />
@@ -362,7 +512,7 @@ function ComponentsPage() {
               </Badge>
               <Badge variant="outline" className="gap-1 text-muted-foreground">
                 <EyeIcon className="size-3" />
-                Auto-clears on open
+                FYI
               </Badge>
             </CardContent>
           </Card>
@@ -373,7 +523,6 @@ function ComponentsPage() {
           <section>
             <SectionHeading
               title="Decision delivery pipeline"
-              description="Every decision, reply, or dismissal moves through explicit delivery states — never silently lost."
             />
             <Card className="py-5 shadow-none">
               <CardContent className="space-y-5 px-5">
@@ -402,7 +551,6 @@ function ComponentsPage() {
           <section>
             <SectionHeading
               title="Card resolutions (closed & frozen)"
-              description="Once closed, cards cannot be mutated. Materially new information creates a new card linked via Relates to."
             />
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {resolutionKinds.map((r) => (
@@ -426,11 +574,11 @@ function ComponentsPage() {
                 <CardHeader className="px-4 pb-0">
                   <CardTitle className="flex items-center gap-2 text-sm">
                     <SparklesIcon className="size-4 text-primary" />
-                    Same dedupe_key updates in place
+                    Update in place
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="px-4 text-xs leading-relaxed text-muted-foreground">
-                  Pushing again with the same <code className="font-mono">dedupe_key</code> refreshes the summary/blocks and shows a one-line change note (<span className="text-primary">Updated 12m ago — CI went green</span>) instead of spawning a duplicate card.
+                  Same <code className="font-mono">dedupe_key</code> updates the card.
                 </CardContent>
               </Card>
               <Card className="gap-2 py-4 shadow-none">
@@ -438,7 +586,7 @@ function ComponentsPage() {
                   <CardTitle className="text-sm">Cross-agent suggestions</CardTitle>
                 </CardHeader>
                 <CardContent className="px-4 text-xs leading-relaxed text-muted-foreground">
-                  If Cosmo or Nanobot pushes to a card owned by Muse, the update lands as a suggestion in the card's chat thread. Only the owning agent can mutate or close the card.
+                  Other agents suggest in thread. Owner mutates.
                 </CardContent>
               </Card>
             </div>
@@ -447,9 +595,6 @@ function ComponentsPage() {
 
         {/* 4. Dashboard & graphs */}
         <TabsContent value="dashboards" className="space-y-4">
-          <p className="max-w-2xl text-sm text-muted-foreground">
-            Dashboard cards carry metrics, checklists, progress bars, and charts that your agents keep current. They persist until dismissed (which tells the agent to stop tracking that metric), and go stale after 7 days without an update.
-          </p>
           <div className="grid gap-4 md:grid-cols-2">
             {dashboards.map((c) => (
               <DashboardCard key={c.id} card={c} />
