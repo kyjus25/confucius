@@ -60,15 +60,24 @@ function InboxPage() {
 
   const [drawerId, setDrawerId] = React.useState<string | null>(null)
   const [activeId, setActiveId] = React.useState<string | null>(null)
-  const [view, setView] = React.useState<"list" | "board">(() => {
-    try {
-      return window.localStorage.getItem("confucius:inbox-view") === "board" ? "board" : "list"
-    } catch {
-      return "list"
-    }
-  })
+  // Starts as "list" so the first client render matches SSR; the
+  // stored choice applies after mount.
+  const [view, setView] = React.useState<"list" | "board">("list")
+  const viewHydrated = React.useRef(false)
 
   React.useEffect(() => {
+    try {
+      if (window.localStorage.getItem("confucius:inbox-view") === "board") {
+        setView("board")
+      }
+    } catch {
+      // Storage unavailable. Default view stands.
+    }
+    viewHydrated.current = true
+  }, [])
+
+  React.useEffect(() => {
+    if (!viewHydrated.current) return
     try {
       window.localStorage.setItem("confucius:inbox-view", view)
     } catch {

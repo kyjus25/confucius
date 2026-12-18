@@ -9,13 +9,11 @@ RUN bun run build
 FROM oven/bun:1-alpine
 WORKDIR /app
 ENV NODE_ENV=production
+ENV HOST=0.0.0.0
 ENV PORT=3000
 ENV DATA_DIR=/data
-COPY package.json bun.lock ./
-RUN bun install --frozen-lockfile --production
-COPY --from=build /app/dist ./dist
-COPY serve.ts ./serve.ts
+# Nitro (bun preset) output is self-contained: server + public assets.
+COPY --from=build /app/.output ./.output
 VOLUME ["/data"]
 EXPOSE 3000
-# TODO: replace with the real server entry once the API lands.
-CMD ["bun", "serve.ts"]
+CMD ["bun", ".output/server/index.mjs"]

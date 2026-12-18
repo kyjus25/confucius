@@ -243,7 +243,7 @@ Justin's picks (Dec 18): **work logs** (Jira IDs tell him nothing; tickets let M
 
 ## 11. Architecture
 
-- **Stack: TanStack Start + shadcn** (Justin, Dec 18). SQLite (WAL) storage, single container. The API and schema remain the product; the stack is replaceable.
+- **Stack: TanStack Start (SSR, Nitro bun preset) + shadcn** (Justin, Dec 18). SQLite (WAL) storage, single container. The API and schema remain the product; the stack is replaceable.
 - **Hosting: Pi** (Justin, Dec 18) — always on, next to no-carrier and the wake receiver. Tailnet access; NPM host + cert if off-tailnet phone access is wanted.
 - **Realtime:** SSE for ticket updates to open UI (we have the pattern from no-carrier console). Polling fallback fine for v1.
 - **Backups:** SQLite file copy; decision history is append-only.
