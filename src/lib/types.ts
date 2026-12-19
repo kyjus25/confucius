@@ -4,7 +4,7 @@
 
 export const SCHEMA_VERSION = 1
 
-export type AgentId = "sage" | "atlas" | "wren" | "pm-check" | "pr-watcher" | "e2e-watcher" | "orin"
+export type AgentId = "sage" | "atlas" | "wren" | "pm-check" | "pr-watcher" | "e2e-watcher" | "orin" | (string & {})
 
 export type TicketKind = "decision" | "attention" | "fyi" | "dashboard"
 export type Urgency = "now" | "today" | "whenever"
@@ -30,6 +30,9 @@ export interface Agent {
   keyPrefix: string
   lastSeen: string
   online: boolean
+  pfpUrl?: string
+  wakeUrl?: string
+  hasWakeToken?: boolean
 }
 
 export interface Link {

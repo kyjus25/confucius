@@ -61,7 +61,8 @@ function Typing() {
 export function TicketChat({ ticket }: { ticket: Ticket }) {
   const sendChat = useSendChat()
   const [body, setBody] = React.useState("")
-  const [files, setFiles] = React.useState<Attachment[]>([])
+  const [files, setFiles] = React.useState<File[]>([])
+  const fileInput = React.useRef<HTMLInputElement>(null)
   const endRef = React.useRef<HTMLDivElement>(null)
   const frozen = ticket.status !== "open" && ticket.status !== "snoozed"
 
@@ -75,9 +76,15 @@ export function TicketChat({ ticket }: { ticket: Ticket }) {
     prevChatLength.current = ticket.chat.length
   }, [ticket.chat.length])
 
-  const send = () => {
+  const send = async () => {
     if (!body.trim() && !files.length) return
-    sendChat.mutate({ id: ticket.id, body: body.trim() || `Attached ${files[0].name}`, attachments: files.length ? files : undefined })
+    let attachments: Attachment[] | undefined
+    if (files.length) {
+      const { api } = await import("@/lib/api")
+      attachments = []
+      for (const f of files) attachments.push(await api.uploadAttachment(ticket.id, f))
+    }
+    sendChat.mutate({ id: ticket.id, body: body.trim() || `Attached ${files[0].name}`, attachments })
     setBody("")
     setFiles([])
   }
@@ -127,7 +134,7 @@ export function TicketChat({ ticket }: { ticket: Ticket }) {
                   </div>
                   {m.attachments?.map((a) => (
                     <div key={a.id}>
-                      <AttachmentChip a={a} />
+                      <AttachmentChip a={a} onDownload={() => { window.location.href = `/api/attachments/${a.id}` }} />
                     </div>
                   ))}
                 </div>
@@ -146,8 +153,8 @@ export function TicketChat({ ticket }: { ticket: Ticket }) {
         <div className="space-y-2">
           {files.length > 0 && (
             <div className="flex flex-wrap gap-2">
-              {files.map((f) => (
-                <AttachmentChip key={f.id} a={f} onRemove={() => setFiles((fs) => fs.filter((x) => x.id !== f.id))} />
+              {files.map((f, i) => (
+                <AttachmentChip key={`${f.name}-${i}`} a={{ id: String(i), name: f.name, size: `${Math.max(1, Math.round(f.size / 1024))} KB`, mime: (f.type || "text/plain") as Attachment["mime"], from: "owner" }} onRemove={() => setFiles((fs) => fs.filter((_, j) => j !== i))} />
               ))}
             </div>
           )}
@@ -170,17 +177,11 @@ export function TicketChat({ ticket }: { ticket: Ticket }) {
                 size="icon-xs"
                 variant="ghost"
                 aria-label="Attach file"
-                onClick={() =>
-                  setFiles((fs) => [
-                    ...fs,
-                    fs.length % 2 === 0
-                      ? { id: Math.random().toString(36), name: "northwind-week-50-completed.csv", size: "3 KB", mime: "text/csv", from: "owner" }
-                      : { id: Math.random().toString(36), name: "screenshot.png", size: "212 KB", mime: "image/png", from: "owner" },
-                  ])
-                }
+                onClick={() => fileInput.current?.click()}
               >
                 <PaperclipIcon />
               </InputGroupButton>
+              <input ref={fileInput} type="file" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) setFiles((fs) => [...fs, f]); e.target.value = "" }} />
               <span className="text-[11px] text-muted-foreground">Enter to send · wakes {agentName(ticket.source_agent)}</span>
               <InputGroupButton size="icon-xs" variant="default" className="ml-auto rounded-full" onClick={send} disabled={!body.trim() && !files.length} aria-label="Send">
                 <ArrowUpIcon />

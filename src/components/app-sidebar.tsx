@@ -31,7 +31,7 @@ import {
   SidebarMenuSubItem,
   SidebarRail,
 } from "@/components/ui/sidebar"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Skeleton } from "@/components/ui/skeleton"
 import { LogoMark } from "./logo"
 import { AgentAvatar } from "./ticket/meta"
@@ -219,6 +219,7 @@ export function AppSidebar() {
                 onClick={() => setUserMenu({ mounted: true, open: true })}
               >
                 <Avatar className="size-8 rounded-lg">
+                  {me?.pfpUrl ? <AvatarImage src={me.pfpUrl} alt="" /> : null}
                   <AvatarFallback className="rounded-lg bg-foreground text-xs font-semibold text-background">{(me?.name ?? "Alex Rivers").split(" ").map((w) => w[0]).slice(0, 2).join("")}</AvatarFallback>
                 </Avatar>
                 <div className="grid flex-1 text-left text-sm leading-tight">

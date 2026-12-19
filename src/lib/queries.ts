@@ -1,4 +1,4 @@
-// TanStack Query hooks over the mocked API (src/lib/api.ts).
+// TanStack Query hooks over the real API (src/lib/api.ts).
 // Components consume these; nothing reads the mock DB directly.
 
 import * as React from "react"
@@ -34,25 +34,14 @@ export function createQueryClient() {
   })
 }
 
-/** Mock timers mutate the DB outside requests (delivery, chat replies).
- * Invalidate on change, the job SSE or polling does on the real backend.
- * Also a slow poll so agent pushes appear without a manual refresh. */
+/** Change sync is polling against the real backend: agent pushes, chat
+ * replies and delivery transitions appear without a manual refresh. */
 export function useMockChangeSync(enabled = true) {
   const qc = useQueryClient()
   React.useEffect(() => {
     if (!enabled) return
-    let unsub: (() => void) | undefined
-    let live = true
-    void import("./api").then((m) => {
-      if (!live) return
-      unsub = m.onMockChange(() => {
-        qc.invalidateQueries({ queryKey: queryKeys.tickets })
-      })
-    })
-    return () => {
-      live = false
-      unsub?.()
-    }
+    const t = setInterval(() => qc.invalidateQueries({ queryKey: queryKeys.tickets }), 15_000)
+    return () => clearInterval(t)
   }, [qc, enabled])
 }
 
@@ -121,6 +110,7 @@ export function useTicket(id: string) {
     queryKey: queryKeys.ticket(id),
     queryFn: async () => (await loadApi()).getTicket(id),
     enabled: typeof window !== "undefined",
+    refetchInterval: 15_000,
     initialData: () => qc.getQueryData<Ticket[]>(queryKeys.tickets)?.find((c) => c.id === id),
     initialDataUpdatedAt: () => qc.getQueryState(queryKeys.tickets)?.dataUpdatedAt,
   })

@@ -177,7 +177,7 @@ function AttachmentsPage() {
                         <Button
                           size="xs"
                           variant="outline"
-                          onClick={() => toast.success(`Downloaded ${r.attachment.name}`)}
+                          onClick={() => { window.location.href = `/api/attachments/${r.attachment.id}` }}
                         >
                           <DownloadIcon />
                           Download

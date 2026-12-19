@@ -17,7 +17,8 @@ import {
 import type { AgentId, Ticket, TicketKind, DeliveryStatus, Resolution, Urgency } from "@/lib/types"
 import { AGENTS, agentInitials, agentName } from "@/lib/agents"
 import { cn } from "@/lib/utils"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { useAgents, useMe } from "@/lib/queries"
 import { Badge } from "@/components/ui/badge"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 
@@ -33,8 +34,12 @@ const agentHue: Record<string, string> = {
 }
 
 export function AgentAvatar({ id, className }: { id: AgentId | "owner"; className?: string }) {
+  const { data: agents } = useAgents()
+  const { data: me } = useMe()
+  const pfpUrl = id === "owner" ? me?.pfpUrl : agents?.find((a) => a.id === id)?.pfpUrl
   return (
     <Avatar className={cn("size-6 shrink-0 text-[10px]", className)}>
+      {pfpUrl ? <AvatarImage src={pfpUrl} alt="" /> : null}
       <AvatarFallback className={cn("font-semibold leading-none tracking-tight", agentHue[id])}>
         {agentInitials(id)}
       </AvatarFallback>
@@ -52,7 +57,7 @@ export function AgentChip({ id }: { id: AgentId }) {
           {agentName(id)}
         </span>
       </TooltipTrigger>
-      <TooltipContent className="max-w-60">{a.description}</TooltipContent>
+      <TooltipContent className="max-w-60">{a?.description ?? agentName(id)}</TooltipContent>
     </Tooltip>
   )
 }

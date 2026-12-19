@@ -18,7 +18,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 
 export function AppSidebarUserMenu({ initialOpen = false }: { initialOpen?: boolean }) {
   const { data: me } = useMe()
@@ -33,6 +33,7 @@ export function AppSidebarUserMenu({ initialOpen = false }: { initialOpen?: bool
       <DropdownMenuTrigger asChild>
         <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent">
           <Avatar className="size-8 rounded-lg">
+            {me?.pfpUrl ? <AvatarImage src={me.pfpUrl} alt="" /> : null}
             <AvatarFallback className="rounded-lg bg-foreground text-xs font-semibold text-background">{name.split(" ").map((w) => w[0]).slice(0, 2).join("")}</AvatarFallback>
           </Avatar>
           <div className="grid flex-1 text-left text-sm leading-tight">

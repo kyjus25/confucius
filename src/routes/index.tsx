@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router"
 import * as React from "react"
 import { ArrowRightIcon, BellOffIcon, CheckCircle2Icon, HourglassIcon, InboxIcon, ZapIcon } from "lucide-react"
 import { groupInbox } from "@/lib/selectors"
-import { useTickets } from "@/lib/queries"
+import { useMe, useTickets } from "@/lib/queries"
 import { relative } from "@/lib/format"
 import { Page, SectionHeading } from "@/components/page"
 import { Sunrise } from "@/components/sunrise"
@@ -25,6 +25,7 @@ function greeting() {
 
 function Home() {
   const { data: tickets = [], isPending } = useTickets()
+  const { data: me } = useMe()
   const [drawerId, setDrawerId] = React.useState<string | null>(null)
   const g = groupInbox(tickets)
   const today = new Date().toDateString()
@@ -60,7 +61,7 @@ function Home() {
             {new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })}
           </p>
           <h1 className="max-w-md text-3xl leading-[1.1] font-semibold tracking-tight sm:text-4xl">
-            {greeting()}, Alex.
+            {greeting()}{me?.firstName ? `, ${me.firstName}` : ""}.
           </h1>
           <div className="max-w-sm text-[0.95rem] leading-[22px] text-muted-foreground">
             {isPending ? (

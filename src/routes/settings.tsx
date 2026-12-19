@@ -3,7 +3,11 @@ import { createFileRoute } from "@tanstack/react-router"
 import { BellIcon, DatabaseIcon, KeyboardIcon, MonitorIcon, MoonIcon, RotateCcwIcon, ServerIcon, SunIcon } from "lucide-react"
 import { useTheme } from "next-themes"
 import { toast } from "@/lib/toast"
-import { useResetMock } from "@/lib/queries"
+import { useAgents, useMe, useResetMock, queryKeys } from "@/lib/queries"
+import { useQueryClient } from "@tanstack/react-query"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { AgentAvatar } from "@/components/ticket/meta"
 import { SCHEMA_VERSION } from "@/lib/types"
 import { Page, PageTitle } from "@/components/page"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -38,11 +42,131 @@ const ENDPOINTS = [
   ["POST", "/api/tickets/:id/withdraw", "Agent withdraws ticket (resolved elsewhere)"],
   ["GET", "/api/tickets?status=open", "List tickets (agent view: own tickets)"],
   ["GET", "/api/decisions?since=...", "Poll for decisions on own tickets"],
-  ["POST", "/api/tickets/:id/respond", "Record answers, wake agent"],
+  ["POST", "/api/tickets/:id/decide", "Record answers, wake agent"],
   ["POST", "/api/tickets/:id/snooze", "Defer ticket"],
   ["GET", "/api/schema", `Versioned component + ticket schema (v${SCHEMA_VERSION})`],
   ["GET", "/health", "Liveness + SQLite WAL status"],
 ] as const
+
+
+async function apiJson(path: string, init?: RequestInit) {
+  const res = await fetch(path, { ...init, headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) } })
+  const body = await res.json().catch(() => null)
+  if (!res.ok) throw new Error(body?.error ?? "Request failed")
+  return body
+}
+function TokenReveal({ label, token }: { label: string; token: string }) {
+  return (
+    <div className="space-y-1.5 rounded-lg border border-warning/40 bg-warning/5 p-3">
+      <p className="text-xs font-medium">{label} — save it now, it will not be shown again.</p>
+      <div className="flex gap-2">
+        <Input readOnly value={token} className="font-mono text-xs" onFocus={(e) => e.target.select()} />
+        <Button size="sm" variant="outline" onClick={() => navigator.clipboard.writeText(token).then(() => toast.success("Copied"))}>Copy</Button>
+      </div>
+    </div>
+  )
+}
+function ProfileCard() {
+  const { data: me } = useMe()
+  const qc = useQueryClient()
+  const [first, setFirst] = React.useState("")
+  const [last, setLast] = React.useState("")
+  const [token, setToken] = React.useState<string>()
+  React.useEffect(() => { if (me) { setFirst(me.firstName ?? ""); setLast(me.lastName ?? "") } }, [me?.id])
+  const save = async () => {
+    try { await apiJson("/api/me/profile", { method: "PATCH", body: JSON.stringify({ firstName: first, lastName: last }) }); qc.invalidateQueries({ queryKey: queryKeys.me }); toast.success("Profile saved") }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Failed") }
+  }
+  const upload = async (f: File) => {
+    const form = new FormData(); form.append("file", f)
+    const res = await fetch("/api/me/avatar", { method: "POST", body: form })
+    if (!res.ok) { toast.error("Picture upload failed"); return }
+    qc.invalidateQueries({ queryKey: queryKeys.me }); toast.success("Picture updated"); window.location.reload()
+  }
+  return (
+    <Card className="py-5 shadow-none">
+      <CardHeader className="px-4"><CardTitle className="text-sm">Your profile</CardTitle></CardHeader>
+      <CardContent className="space-y-4 px-4">
+        <div className="flex items-center gap-3">
+          <AgentAvatar id="owner" className="size-12 text-sm" />
+          <div className="space-y-1"><Label htmlFor="pfp">Profile picture</Label>
+            <Input id="pfp" type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="max-w-56"
+              onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f) }} /></div>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-2"><Label>First name</Label><Input value={first} onChange={(e) => setFirst(e.target.value)} /></div>
+          <div className="space-y-2"><Label>Last name</Label><Input value={last} onChange={(e) => setLast(e.target.value)} /></div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" onClick={save} disabled={!first.trim()}>Save profile</Button>
+          <Button size="sm" variant="outline" onClick={async () => { const r = await apiJson("/api/me/token", { method: "POST" }); setToken(r.token) }}>Regenerate my API token</Button>
+        </div>
+        {token && <TokenReveal label="New owner token" token={token} />}
+      </CardContent>
+    </Card>
+  )
+}
+function AgentsCard() {
+  const { data: agents = [] } = useAgents()
+  const qc = useQueryClient()
+  const [draft, setDraft] = React.useState({ name: "", wakeUrl: "", wakeToken: "" })
+  const [edits, setEdits] = React.useState<Record<string, { name: string; wakeUrl: string; wakeToken: string }>>({})
+  const [token, setToken] = React.useState<{ label: string; token: string }>()
+  const refresh = () => qc.invalidateQueries({ queryKey: queryKeys.agents })
+  const run = async (fn: () => Promise<void>) => { try { await fn(); refresh() } catch (e) { toast.error(e instanceof Error ? e.message : "Failed") } }
+  return (
+    <Card className="py-5 shadow-none">
+      <CardHeader className="px-4"><CardTitle className="text-sm">Agents</CardTitle></CardHeader>
+      <CardContent className="space-y-4 px-4">
+        {token && <TokenReveal label={token.label} token={token.token} />}
+        {agents.map((a) => {
+          const e = edits[a.id] ?? { name: a.name, wakeUrl: a.wakeUrl ?? "", wakeToken: "" }
+          const set = (patch: Partial<typeof e>) => setEdits({ ...edits, [a.id]: { ...e, ...patch } })
+          return (
+            <fieldset key={a.id} className="space-y-3 rounded-xl border p-4">
+              <div className="flex items-center gap-2">
+                <AgentAvatar id={a.id} className="size-8" />
+                <span className="text-sm font-medium">{a.name}</span>
+                <span className="font-mono text-xs text-muted-foreground">{a.id} · {a.keyPrefix || "no key"}</span>
+                <Button size="sm" variant="ghost" className="ml-auto text-destructive"
+                  onClick={() => run(async () => { await apiJson(`/api/agents/${a.id}`, { method: "DELETE" }); toast.success("Agent removed") })}>Remove</Button>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-2"><Label>Name</Label><Input value={e.name} onChange={(ev) => set({ name: ev.target.value })} /></div>
+                <div className="space-y-2"><Label>Profile picture</Label>
+                  <Input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={async (ev) => {
+                    const f = ev.target.files?.[0]; if (!f) return
+                    const form = new FormData(); form.append("file", f)
+                    const res = await fetch(`/api/agents/${a.id}/avatar`, { method: "POST", body: form })
+                    if (res.ok) { toast.success("Picture updated"); refresh(); window.location.reload() } else toast.error("Upload failed")
+                  }} /></div>
+                <div className="space-y-2"><Label>Wake URL</Label><Input placeholder="https://…/wake" value={e.wakeUrl} onChange={(ev) => set({ wakeUrl: ev.target.value })} /></div>
+                <div className="space-y-2"><Label>Wake token{a.hasWakeToken ? " (set; blank keeps it)" : ""}</Label>
+                  <Input type="password" autoComplete="off" value={e.wakeToken} onChange={(ev) => set({ wakeToken: ev.target.value })} /></div>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" onClick={() => run(async () => { await apiJson(`/api/agents/${a.id}`, { method: "PATCH", body: JSON.stringify({ name: e.name, wakeUrl: e.wakeUrl, ...(e.wakeToken ? { wakeToken: e.wakeToken } : {}) }) }); toast.success("Agent saved") })}>Save</Button>
+                <Button size="sm" variant="outline" onClick={() => run(async () => { const r = await apiJson(`/api/agents/${a.id}/key`, { method: "POST" }); setToken({ label: `${a.name} API key`, token: r.token }) })}>Regenerate API key</Button>
+              </div>
+            </fieldset>
+          )
+        })}
+        <fieldset className="space-y-3 rounded-xl border border-dashed p-4">
+          <legend className="text-sm font-medium">Add agent</legend>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="space-y-2"><Label>Name</Label><Input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></div>
+            <div className="space-y-2"><Label>Wake URL</Label><Input placeholder="https://…/wake" value={draft.wakeUrl} onChange={(e) => setDraft({ ...draft, wakeUrl: e.target.value })} /></div>
+            <div className="space-y-2"><Label>Wake token</Label><Input type="password" autoComplete="off" value={draft.wakeToken} onChange={(e) => setDraft({ ...draft, wakeToken: e.target.value })} /></div>
+          </div>
+          <Button size="sm" disabled={!draft.name.trim()} onClick={() => run(async () => {
+            const r = await apiJson("/api/agents", { method: "POST", body: JSON.stringify(draft) })
+            setToken({ label: `${r.name} API key`, token: r.token }); setDraft({ name: "", wakeUrl: "", wakeToken: "" })
+          })}>Add agent</Button>
+        </fieldset>
+      </CardContent>
+    </Card>
+  )
+}
 
 function SettingsPage() {
   const { theme, setTheme } = useTheme()
@@ -56,6 +180,8 @@ function SettingsPage() {
       <PageTitle title="Settings" />
 
       <div className="max-w-3xl space-y-6">
+        <ProfileCard />
+        <AgentsCard />
         {/* Appearance */}
         <Card className="py-5 shadow-none">
           <CardHeader className="px-4">
@@ -209,17 +335,17 @@ function SettingsPage() {
           </CardContent>
         </Card>
 
-        {/* Reset mock state */}
+        {/* Reset demo state */}
         <div className="flex items-center justify-between rounded-xl border border-dashed p-4">
           <div className="space-y-0.5">
-            <p className="text-sm font-medium">Mock UI state</p>
+            <p className="text-sm font-medium">Demo data</p>
             <p className="text-xs text-muted-foreground">Restore seed data.</p>
           </div>
           <Button
             size="sm"
             variant="outline"
             onClick={() => {
-              reset.mutate(undefined, { onSuccess: () => toast.success("Mock data reset") })
+              reset.mutate(undefined, { onSuccess: () => toast.success("Demo data reset") })
             }}
           >
             <RotateCcwIcon />
