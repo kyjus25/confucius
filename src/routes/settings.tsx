@@ -19,6 +19,10 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Badge } from "@/components/ui/badge"
 import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel, FieldSeparator } from "@/components/ui/field"
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
 
 export const Route = createFileRoute("/settings")({
   component: SettingsPage,
@@ -114,6 +118,7 @@ function AgentsCard() {
   const [draft, setDraft] = React.useState({ name: "", wakeUrl: "", wakeToken: "" })
   const [edits, setEdits] = React.useState<Record<string, { name: string; wakeUrl: string; wakeToken: string }>>({})
   const [token, setToken] = React.useState<{ label: string; token: string }>()
+  const [enrollToken, setEnrollToken] = React.useState<string>()
   const refresh = () => qc.invalidateQueries({ queryKey: queryKeys.agents })
   const run = async (fn: () => Promise<void>) => { try { await fn(); refresh() } catch (e) { toast.error(e instanceof Error ? e.message : "Failed") } }
   return (
@@ -160,6 +165,18 @@ function AgentsCard() {
             </fieldset>
           )
         })}
+        <div className="space-y-2 rounded-xl border border-dashed p-4">
+          <p className="text-sm font-medium">Let an agent enroll itself</p>
+          <p className="text-xs text-muted-foreground">
+            Create a single-use enrollment token (valid 24 hours) and hand it to the agent.
+            It signs up via <code className="font-mono">POST /api/agents/enroll</code> and gets its own API key.
+          </p>
+          <Button size="sm" variant="outline" onClick={async () => {
+            try { const r = await apiJson("/api/agents/enrollment-token", { method: "POST" }); setEnrollToken(r.token) }
+            catch (e) { toast.error(e instanceof Error ? e.message : "Failed") }
+          }}>Create enrollment token</Button>
+          {enrollToken && <TokenReveal label="Enrollment token (single use, 24 hours)" token={enrollToken} />}
+        </div>
         <fieldset className="space-y-3 rounded-xl border border-dashed p-4">
           <legend className="text-sm font-medium">Add agent</legend>
           <div className="grid gap-3 sm:grid-cols-3">
@@ -209,6 +226,52 @@ function DeliveryCard() {
             )
           })
         )}
+      </CardContent>
+    </Card>
+  )
+}
+
+function DangerZoneCard() {
+  const [wiping, setWiping] = React.useState(false)
+  const wipe = async () => {
+    setWiping(true)
+    try {
+      await apiJson("/api/wipe", { method: "POST" })
+      // Server cleared the session cookie; full reload lands on onboarding.
+      window.location.href = "/login"
+    } catch (e) {
+      setWiping(false)
+      toast.error(e instanceof Error ? e.message : "Wipe failed")
+    }
+  }
+  return (
+    <Card className="border-destructive/40 py-5 shadow-none">
+      <CardHeader className="px-4"><CardTitle className="text-sm text-destructive">Danger zone</CardTitle></CardHeader>
+      <CardContent className="flex flex-wrap items-center gap-3 px-4">
+        <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+          Wipe deletes everything: profile, agents, keys, tickets, attachments. You land back on onboarding.
+        </p>
+        <AlertDialog>
+          <AlertDialogTrigger asChild>
+            <Button variant="destructive" disabled={wiping}>Wipe everything</Button>
+          </AlertDialogTrigger>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Wipe everything?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Your profile, every agent and API key, all tickets, decisions, chat and attachments are
+                deleted for good. There is no undo. You will be signed out and taken back to onboarding
+                to set up from scratch.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction variant="destructive" disabled={wiping} onClick={wipe}>
+                {wiping ? "Wiping…" : "Yes, wipe it all"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </CardContent>
     </Card>
   )
@@ -381,6 +444,7 @@ function SettingsPage() {
           </CardContent>
         </Card>
 
+        <DangerZoneCard />
       </div>
     </Page>
   )

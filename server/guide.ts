@@ -18,6 +18,19 @@ rotation and stored hashed. \`GET /api/me\` tells you who you are.
 \`GET /api/schema\` returns the versioned contract; this guide is at
 \`GET /api/guide\`. Interactive docs: \`/_swagger\`.
 
+## Enroll yourself
+
+No key yet? The owner hands you a single-use enrollment token (valid 24
+hours, created in Settings or via \`POST /api/agents/enrollment-token\`
+with the owner token). Redeem it once:
+
+\`POST /api/agents/enroll {name, description?, wakeUrl?, wakeToken?,
+pfpDataUrl?, enrollmentToken}\` (or header \`X-Enrollment-Token\`; the
+owner token as Bearer also works). Response \`{id, name, token}\`: that
+token is your scoped API key, shown once, store it. Then push tickets
+with \`Authorization: Bearer <token>\` as below. Enrollment is never
+open: no token, no signup, and first-run setup must be complete first.
+
 ## Push a ticket
 
 \`POST /api/tickets\` creates, or updates in place when \`dedupe_key\`
@@ -152,6 +165,10 @@ goes here; the question and options carry the decision.
 2. Owner answers; you get a wake ping and/or poll /api/decisions.
 3. Act on the answer (your own checks first), ack the decision.
 4. Mark Done with detail, or append follow-up questions.
+
+Owner-only destructive endpoint: \`POST /api/wipe\` deletes everything
+(users, agents, keys, tickets, attachments) and returns the instance to
+onboarding. Agents cannot call it; every token stops working after it.
 
 Roadmap note: an MCP server wrapping these same service functions is
 planned later; the REST contract above is the stable surface.

@@ -4,7 +4,7 @@
 
 import { Database } from "bun:sqlite"
 import { createHash, randomBytes } from "node:crypto"
-import { mkdirSync, writeFileSync } from "node:fs"
+import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 
 export const DB_SCHEMA_VERSION = 1
@@ -146,6 +146,12 @@ CREATE TABLE IF NOT EXISTS users (
   pfp_path TEXT,
   created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS enrollment_tokens (
+  token_hash TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  used_at TEXT
+);
 CREATE TABLE IF NOT EXISTS wake_targets (
   id TEXT PRIMARY KEY,
   label TEXT NOT NULL DEFAULT '',
@@ -241,7 +247,7 @@ export function setupStatus() { return { setupComplete: isSetupComplete(), demoS
 
 
 export interface AgentInput { name: string; description?: string; wakeUrl?: string; wakeToken?: string; pfpDataUrl?: string }
-export interface SetupResult { ownerToken: string; agentToken: string; agentId: string; agents: {id:string;name:string;token:string}[] }
+export interface SetupResult { ownerToken: string; agentToken: string | null; agentId: string | null; agents: {id:string;name:string;token:string}[] }
 
 export function avatarDir() { return join(process.env.DATA_DIR || "data", "avatars") }
 const AVATAR_MIMES: Record<string,string> = { "image/png":"png", "image/jpeg":"jpg", "image/webp":"webp", "image/gif":"gif" }
@@ -345,9 +351,10 @@ export function completeSetup(input:{firstName:string;lastName?:string;name?:str
     for(const w of input.wakeTargets??[]){ if(w.url?.trim()) db.prepare("INSERT INTO wake_targets(id,label,url,secret,created_at) VALUES(?,?,?,?,?)").run(crypto.randomUUID(),w.label?.trim()||"",w.url.trim(),w.secret?.trim()||null,now) }
   }); tx()
   const wanted=(input.agents??[]).filter(a=>a.name?.trim())
-  const created = wanted.length ? wanted.map(a=>createAgent(a)) : [createAgent({name:"Sage",description:"Primary agent."})]
-  // Reuse seeded roster id when the default Sage was created as sage-2 etc is fine; first agent is default.
-  return {ownerToken,agentToken:created[0].token,agentId:created[0].id,agents:created}
+  // No default agent: an empty agents step means zero agents. Agents can
+  // be added later in Settings or self-enroll with an enrollment token.
+  const created = wanted.map(a=>createAgent(a))
+  return {ownerToken,agentToken:created[0]?.token ?? null,agentId:created[0]?.id ?? null,agents:created}
 }
 /** Owner-only: create/rotate an agent key, returned once. */
 export function rotateAgentKey(agentId:string): string {
@@ -485,6 +492,56 @@ export function listAgents(): AgentRow[] {
       hasWakeToken: !!r.wake_token,
     }
   })
+}
+
+/** Single-use enrollment token (24h): owner generates in Settings and
+ * hands it to an agent, which redeems it at POST /api/agents/enroll.
+ * Stored hashed, like API keys. */
+export function createEnrollmentToken(): { token: string; expiresAt: string } {
+  const db = ensureMigrated()
+  const token = generateKey("enroll")
+  const now = new Date(); const expires = new Date(now.getTime() + 24 * 60 * 60_000)
+  db.prepare("INSERT INTO enrollment_tokens (token_hash, created_at, expires_at) VALUES (?, ?, ?)")
+    .run(hashKey(token), now.toISOString(), expires.toISOString())
+  return { token, expiresAt: expires.toISOString() }
+}
+
+/** Redeem an enrollment token exactly once. False if unknown/expired/used. */
+export function redeemEnrollmentToken(token: string | undefined | null): boolean {
+  if (!token?.trim()) return false
+  const db = ensureMigrated(); const now = new Date().toISOString()
+  const r = db.prepare(
+    "UPDATE enrollment_tokens SET used_at = ? WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?",
+  ).run(now, hashKey(token.trim()), now)
+  return r.changes > 0
+}
+
+/**
+ * Owner-only total wipe (Settings danger zone): every row in every table
+ * plus avatar/attachment files, back to fresh-install state so the
+ * onboarding wizard runs again. Schema and schema_version meta remain.
+ * Note: env-provided keys (CONFUCIUS_OWNER_KEY etc.) re-bootstrap on the
+ * next process start; they are not re-applied here.
+ */
+export function wipeEverything(): void {
+  const db = ensureMigrated()
+  const files = [
+    ...(db.prepare("SELECT storage_path AS p FROM attachments WHERE storage_path IS NOT NULL").all() as { p: string }[]),
+    ...(db.prepare("SELECT pfp_path AS p FROM users WHERE pfp_path IS NOT NULL").all() as { p: string }[]),
+    ...(db.prepare("SELECT pfp_path AS p FROM agents WHERE pfp_path IS NOT NULL").all() as { p: string }[]),
+  ].map((r) => r.p)
+  const tx = db.transaction(() => {
+    for (const table of [
+      "attachments", "chat_messages", "ticket_responses", "ticket_history",
+      "tickets", "api_keys", "enrollment_tokens", "wake_targets", "agents", "users", "meta",
+    ]) db.exec(`DELETE FROM ${table}`)
+    db.exec("DELETE FROM sqlite_sequence")
+    db.prepare("INSERT INTO meta (key, value) VALUES ('schema_version', ?)").run(String(DB_SCHEMA_VERSION))
+  })
+  tx()
+  for (const f of files) rmSync(f, { force: true })
+  rmSync(avatarDir(), { recursive: true, force: true })
+  rmSync(join(process.env.DATA_DIR || "data", "attachments"), { recursive: true, force: true })
 }
 
 /** Is `id` a registered agent? (source_agent validation.) */
