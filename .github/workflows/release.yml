@@ -1,9 +1,12 @@
 name: Release
 
-# Push a semantic version tag (v1.0.0, v1.2.3, ...) to build and publish
-# the Docker image to GHCR and create a GitHub Release for the tag.
+# Push to main to build and publish the Docker image to GHCR as :latest
+# (plus a :sha-<short> tag for traceability). Push a semantic version tag
+# (v1.0.0, v1.2.3, ...) to publish version tags and create a GitHub Release.
 on:
   push:
+    branches:
+      - main
     tags:
       - "v*.*.*"
 
@@ -20,7 +23,7 @@ jobs:
     name: Build and publish Docker image
     runs-on: ubuntu-latest
     steps:
-      - name: Check out the tagged commit
+      - name: Check out the pushed commit
         uses: actions/checkout@v4
 
       - name: Set up QEMU (for linux/arm64)
@@ -41,13 +44,17 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ghcr.io/${{ github.repository }}
-          # latest=auto adds :latest for stable (non-prerelease) semver tags.
+          # latest=auto adds :latest for stable (non-prerelease) semver tags,
+          # so a prerelease tag (v1.0.0-SNAPSHOT) never overwrites :latest.
+          # Main pushes set :latest explicitly via the raw rule below.
           flavor: |
             latest=auto
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=semver,pattern={{major}}
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,enable={{is_default_branch}}
 
       - name: Build and push multi-arch image
         uses: docker/build-push-action@v6
@@ -61,6 +68,7 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Create GitHub Release
+        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}

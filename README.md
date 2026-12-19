@@ -83,14 +83,16 @@ To build the container image locally instead of pulling it, `docker compose up -
 
 ## Releasing
 
-Push a semantic version tag and GitHub Actions does the rest:
+Every push to `main` builds the multi-arch image and publishes it to `ghcr.io/kyjus25/confucius` as `latest`, plus a `sha-<short>` tag so a specific commit stays pullable after `latest` moves on.
+
+For a versioned release, push a semantic version tag and GitHub Actions does the rest:
 
 ```sh
 git tag v1.0.0
 git push origin v1.0.0
 ```
 
-That builds the multi-arch image, publishes it to `ghcr.io/kyjus25/confucius` with `1.0.0`, `1.0`, `1`, and `latest` tags, and creates a GitHub Release with generated notes and pull instructions.
+That builds the multi-arch image, publishes it to `ghcr.io/kyjus25/confucius` with `1.0.0`, `1.0`, `1`, and `latest` tags, and creates a GitHub Release with generated notes and pull instructions. Prerelease tags such as `v1.0.0-SNAPSHOT` publish only their own version tag and never overwrite `latest`.
 
 ## Status
 
