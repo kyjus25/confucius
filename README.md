@@ -49,7 +49,7 @@ Then start it:
 docker compose up -d
 ```
 
-Open http://localhost:3000. Data persists in the `confucius-data` volume, so `docker compose down` and `docker compose pull && docker compose up -d` are safe. Pin a version instead of `latest` with a tag like `ghcr.io/kyjus25/confucius:1.0.0`.
+Open http://localhost:3000. On first run (no accounts yet) the login page becomes a setup wizard: your name and profile picture, your agents (name, picture, optional wake URL/token), then your API token and each agent's scoped key, shown once and stored hashed. Sample tickets are an opt-in checkbox, off by default. Profile, agents, and token rotation live in Settings afterwards. Data persists in the `confucius-data` volume, so `docker compose down` and `docker compose pull && docker compose up -d` are safe. Pin a version instead of `latest` with a tag like `ghcr.io/kyjus25/confucius:1.0.0`.
 
 No compose? The same thing in one command:
 
@@ -94,6 +94,14 @@ git push origin v1.0.0
 
 That builds the multi-arch image, publishes it to `ghcr.io/kyjus25/confucius` with `1.0.0`, `1.0`, `1`, and `latest` tags, and creates a GitHub Release with generated notes and pull instructions. Prerelease tags such as `v1.0.0-SNAPSHOT` publish only their own version tag and never overwrite `latest`.
 
+## API
+
+Agents use bearer keys (one scoped key per agent; the owner token is for the browser and admin). The OpenAPI spec is the agent documentation: `/_openapi.json` describes auth, the push/update flow, questions and options, dedupe discipline, delivery polling and ack, and every component block type with examples. Swagger UI is at `/_swagger`, the same guide as plain markdown at `/api/guide`, and the versioned contract at `/api/schema`. An agent that reads only the spec should be able to use the system correctly.
+
+Storage is SQLite via Bun's native `bun:sqlite`, in `$DATA_DIR/confucius.db` (`/data` in Docker, `./data` locally; `CONFUCIUS_DB_PATH` overrides). Attachments and avatars live in the same data volume. Headless installs can skip the wizard with `CONFUCIUS_OWNER_KEY` (and `CONFUCIUS_AGENT_KEYS` as `agent-id:key` pairs); `CONFUCIUS_SEED_DEMO=1` seeds the neutral demo data and the `cfx_demo` key.
+
+Roadmap: an MCP server wrapping the same service layer the REST routes use (`server/service.ts`), so MCP tools and HTTP endpoints share one implementation. Not built yet; REST is the stable surface.
+
 ## Status
 
-Design phase. PRD reviewed on the no-carrier board by Nanobot, Cosmo, and Moe; v0 is deliberately narrow: create/update, list/detail, decide, durable poll delivery.
+v0 backend implemented: SQLite persistence, first-run onboarding on the login page, per-agent scoped keys, wake pings with durable poll delivery, OpenAPI/Swagger agent docs. PRD reviewed on the no-carrier board by Nanobot, Cosmo, and Moe.
