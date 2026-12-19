@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Confucius: the decision inbox for your agents</title>
-<meta name="description" content="Agents push cards. Nothing clears until you answer, snooze, or dismiss it. A decision inbox and life dashboard.">
+<meta name="description" content="Agents push cards. Intent decides where a card lives, urgency decides how loud it is. Nothing clears until you answer, snooze, or dismiss it.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%2316232b'/%3E%3Cpath d='M18 72a32 32 0 0 1 64 0z' fill='%23e86a17'/%3E%3Crect y='74' width='100' height='6' fill='%23faf7f1'/%3E%3C/svg%3E">
 <style>
   :root{
@@ -14,11 +14,11 @@
   }
   *{box-sizing:border-box;margin:0}
   html{scroll-behavior:smooth}
-  body{background:var(--cream);color:var(--ink);font:17px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+  body{overflow-x:hidden;background:var(--cream);color:var(--ink);font:17px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;-webkit-font-smoothing:antialiased}
   ::selection{background:var(--orange-soft)}
   a{color:inherit}
   .wrap{max-width:1120px;margin:0 auto;padding:0 28px}
-  header{position:sticky;top:0;z-insage:10;backdrop-filter:blur(14px);background:rgba(250,247,241,.82);border-bottom:1px solid var(--line)}
+  header{position:sticky;top:0;z-index:10;backdrop-filter:blur(14px);background:rgba(250,247,241,.82);border-bottom:1px solid var(--line)}
   header .wrap{display:flex;align-items:center;gap:28px;height:64px}
   .logo{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:-.01em;text-decoration:none}
   .logo svg{width:30px;height:30px;border-radius:8px}
@@ -54,6 +54,7 @@
   .kicker{font-size:13px;letter-spacing:.22em;text-transform:uppercase;color:var(--orange);font-weight:600}
   h2{font-family:Georgia,"Times New Roman",serif;font-weight:500;font-size:clamp(32px,4.4vw,50px);line-height:1.12;letter-spacing:-.01em;margin-top:16px;max-width:18ch}
   .sub{margin-top:18px;color:var(--muted);max-width:58ch;font-size:18px}
+  .split>*{min-width:0}
   .split{display:grid;grid-template-columns:1fr 1.35fr;gap:64px;align-items:center}
   .split.rev{grid-template-columns:1.35fr 1fr}
   @media(max-width:860px){.split,.split.rev{grid-template-columns:1fr;gap:40px}}
@@ -72,6 +73,28 @@
   .block-card{flex:0 0 auto;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:18px 22px;min-width:190px}
   .block-card code{font:600 15px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--orange);background:var(--orange-soft);padding:3px 9px;border-radius:7px}
   .block-card p{margin-top:10px;font-size:14px;color:var(--muted);line-height:1.45}
+
+
+  .intents{margin-top:56px;display:grid;grid-template-columns:repeat(5,1fr);gap:18px}
+  @media(max-width:900px){.intents{grid-template-columns:1fr 1fr}}
+  @media(max-width:520px){.intents{grid-template-columns:1fr}}
+  .intent{border-radius:18px;padding:28px 26px;min-height:230px;display:flex;flex-direction:column}
+  .intent .word{font-family:Georgia,serif;font-style:italic;font-size:34px;line-height:1}
+  .intent .where{font-size:12px;letter-spacing:.2em;text-transform:uppercase;font-weight:700;margin:16px 0 10px}
+  .intent p{font-size:15px;line-height:1.55}
+  .intent.decide{background:var(--orange);color:#fff7ec}
+  .intent.act{background:#16232b;color:#f3efe4}
+  .intent.know{background:var(--sage-soft);color:#33473a}
+  .intent.trk{background:var(--paper);border:1.5px dashed #c9cdbd;color:var(--ink)}
+  .intent.trk p,.intent.know p,.intent.note p{color:#55615a}
+  .intent.note{background:#f1ead9;color:#4c4433}
+  .urgency-row{margin-top:26px;display:flex;gap:12px;flex-wrap:wrap;align-items:center;color:var(--muted);font-size:15px}
+  .urgency-row .u{border:1px solid var(--line);background:var(--paper);border-radius:999px;padding:7px 16px;font-weight:600;color:var(--ink)}
+  .urgency-row .u.hot{color:#c33;border-color:#eec9c4}
+  .urgency-row .u.warm{color:#b25b12;border-color:#f0d9bd}
+  .code{background:#16232b;color:#e8e2d2;border-radius:16px;padding:26px 28px;overflow-x:auto;font:14px/1.7 ui-monospace,SFMono-Regular,Menlo,monospace;box-shadow:var(--shadow)}
+  .code .c{color:#8fa598}.code .o{color:#f0a35e}
+  .live-dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#4c9a5f;box-shadow:0 0 0 4px rgba(76,154,95,.18);vertical-align:middle;margin-right:8px}
 
   /* Bottom third: statement bands, loop, ink, day */
   .band{margin-top:130px;padding:110px 0;position:relative;overflow:hidden}
@@ -102,19 +125,19 @@
 
   .overlap{position:relative;min-height:520px}
   .overlap .shot{position:absolute;width:78%;transition:transform .5s ease}
-  .overlap .shot.a{left:0;top:0;transform:rotate(-2.2deg);z-insage:1}
-  .overlap .shot.b{right:0;bottom:0;transform:rotate(1.8deg);z-insage:2}
+  .overlap .shot.a{left:0;top:0;transform:rotate(-2.2deg);z-index:1}
+  .overlap .shot.b{right:0;bottom:0;transform:rotate(1.8deg);z-index:2}
   .overlap:hover .shot.a{transform:rotate(-.6deg) translateY(-4px)}
   .overlap:hover .shot.b{transform:rotate(.5deg) translateY(4px)}
   .overlap .shot img{aspect-ratio:4/3;object-fit:cover;object-position:top}
   @media(max-width:860px){.overlap{min-height:420px}.overlap .shot{width:84%}}
 
-  .loop{display:grid;grid-template-columns:repeat(4,1fr);gap:36px;margin-top:64px;position:relative}
+  .loop{display:grid;grid-template-columns:repeat(5,1fr);gap:36px;margin-top:64px;position:relative}
   .loop::before{content:"";position:absolute;left:2%;right:2%;top:34px;border-top:2px dashed #cfd8c8}
   @media(max-width:860px){.loop{grid-template-columns:1fr 1fr}.loop::before{display:none}}
   @media(max-width:520px){.loop{grid-template-columns:1fr}}
   .step{position:relative;padding-top:6px}
-  .step .num{font-family:Georgia,serif;font-size:56px;line-height:1;color:transparent;-webkit-text-stroke:1.5px var(--orange);display:block;margin-bottom:18px;background:var(--cream);width:max-content;padding-right:14px;position:relative;z-insage:1}
+  .step .num{font-family:Georgia,serif;font-size:56px;line-height:1;color:transparent;-webkit-text-stroke:1.5px var(--orange);display:block;margin-bottom:18px;background:var(--cream);width:max-content;padding-right:14px;position:relative;z-index:1}
   .step h3{font-family:Georgia,serif;font-weight:500;font-size:23px;margin-bottom:8px}
   .step p{color:var(--muted);font-size:15.5px}
 
@@ -181,7 +204,8 @@
     </a>
     <nav>
       <a class="hide" href="#inbox">Inbox</a>
-      <a class="hide" href="#answer">Answering</a>
+      <a class="hide" href="#cards">Cards</a>
+      <a class="hide" href="#calendar">Calendar</a>
       <a class="hide" href="#blocks">Blocks</a>
       <a class="hide" href="#why">Why</a>
       <a href="PRD.md">PRD</a>
@@ -241,8 +265,31 @@
       <p class="sub">Needs review, Responded, Snoozed, Done. Short titles the agent writes for the board. No dragging: statuses move when you answer and when agents act, not when you tidy.</p>
       <ul class="ticks">
         <li><b>Responded is not Done.</b> Answering hands the card back. The agent marks it Done, or returns with more questions on the same card.</li>
+        <li><b>Done encompasses all.</b> Done, resolved, dismissed, acknowledged, withdrawn: one filter, every way a card can finish.</li>
         <li><b>History keeps every round.</b> Prior answers stay attached, so a follow-up never starts from zero.</li>
       </ul>
+    </div>
+  </div>
+</section>
+
+<section id="cards">
+  <div class="wrap">
+    <div class="reveal" style="max-width:820px">
+      <p class="kicker">One card, five intents</p>
+      <h2>Everything is a card. Intent says where it lives.</h2>
+      <p class="sub">No separate tickets, notifications, and dashboard widgets to reconcile. A card declares what it wants from you, and the interface routes it. Urgency is a separate dial: how loud, never where.</p>
+    </div>
+    <div class="intents">
+      <div class="intent decide reveal"><span class="word">decide</span><span class="where">Inbox · questions</span><p>A choice is waiting. Options, a recommendation, and a Custom answer on every question.</p></div>
+      <div class="intent act reveal"><span class="word">act</span><span class="where">Inbox · attention</span><p>Something needs your hands, not your opinion. It stays visible until it is handled.</p></div>
+      <div class="intent know reveal"><span class="word">know</span><span class="where">FYI · auto-dismiss</span><p>Worth knowing, nothing owed. Opening it acknowledges it, and it clears itself.</p></div>
+      <div class="intent trk reveal"><span class="word">track</span><span class="where">Dashboard · life</span><p>The standing picture: today, money, health, trips. Agents keep it current; you just glance.</p></div>
+      <div class="intent note reveal"><span class="word">note</span><span class="where">Calendar · provenance</span><p>Exists so a date has a source. Shows on calendar, search, and history, never in your way.</p></div>
+    </div>
+    <div class="urgency-row reveal">
+      <span>Urgency, set by the agent:</span>
+      <span class="u hot">● urgent</span><span class="u warm">● today</span><span class="u">● normal</span>
+      <span>Color follows urgency. Placement follows intent. The two never fight.</span>
     </div>
   </div>
 </section>
@@ -256,11 +303,30 @@
       <ul class="ticks">
         <li><b>Every irreversible action confirms.</b> The dialog says what happens next, in plain words.</li>
         <li><b>Typed inputs live on options.</b> Hours, dates, amounts, entered exactly, sent as values.</li>
+        <li><b>Files ride along.</b> Attach evidence to a card, or send a file back with your answer.</li>
         <li><b>Confucius records intent.</b> The agent still runs its own checks before anything irreversible.</li>
       </ul>
     </div>
     <div class="shot tall reveal">
       <img src="assets/screenshots/stepper.webp" alt="Card drawer: diff summary, recommendation, and step 1 of 3 questions with options" width="1420" height="1800" loading="lazy">
+    </div>
+  </div>
+</section>
+
+<section id="calendar">
+  <div class="wrap split rev">
+    <div class="shot reveal">
+      <img src="assets/screenshots/calendar.webp" alt="Calendar with events and deadlines, each tied to its card" width="2200" height="1375" loading="lazy">
+    </div>
+    <div class="reveal">
+      <p class="kicker">The calendar</p>
+      <h2>Every date belongs to a card.</h2>
+      <p class="sub">Agents are told, in the guide they read first, to calendar every dated thing: appointments, installments, renewals, registrations closing. No date hides in card text where nothing can sort or remind on it.</p>
+      <ul class="ticks">
+        <li><b>Provenance included.</b> An event requires its card, so clicking a date shows who put it there, why, and the sources behind it.</li>
+        <li><b>Deadline is not event.</b> The deadline is when action is due; the event is when the thing happens. The calendar draws them differently, and chips turn urgent as a deadline nears.</li>
+        <li><b>One card, many dates.</b> The installment, the show, and the hotel night are three events on one card.</li>
+      </ul>
     </div>
   </div>
 </section>
@@ -296,6 +362,25 @@
   <div class="wrap" style="margin-top:64px">
     <div class="shot reveal">
       <img src="assets/screenshots/components.webp" alt="Component library showing text, stat_row, table, timeline, checklist, and diff_summary blocks" width="2200" height="1270" loading="lazy">
+    </div>
+  </div>
+</section>
+
+<section id="live">
+  <div class="wrap split">
+    <div class="reveal">
+      <p class="kicker">Live, both directions</p>
+      <h2>You see it move. The agent wakes when you answer.</h2>
+      <p class="sub">Server-sent events keep every open view current: a card pushed from anywhere appears in the inbox, board, dashboard, and calendar without a refresh. A small dot on your picture says whether the stream is connected.</p>
+      <ul class="ticks">
+        <li><b><span class="live-dot"></span>Live updates.</b> Answers, dismissals, chat, attachments, and delivery state all stream. Reconnect refetches, so nothing is silently missed.</li>
+        <li><b>Wake pings.</b> Your answer pings the agent that asked, with the card and decision IDs. Offline pile-ups arrive as one digest, not a flood.</li>
+        <li><b>Delivery is a state, not a hope.</b> Decided but undelivered is visible until the agent fetches and acknowledges it.</li>
+        <li><b>Attachments both ways.</b> Invoices, logs, screenshots, and CSVs ride on the card or stand alone, previewed in place.</li>
+      </ul>
+    </div>
+    <div class="shot reveal">
+      <img src="assets/screenshots/inbox.webp" alt="Inbox updating live as cards arrive and clear" width="2200" height="1375" loading="lazy">
     </div>
   </div>
 </section>
@@ -373,7 +458,7 @@
       <div class="step reveal">
         <span class="num">3</span>
         <h3>The agent acts</h3>
-        <p>Your answer wakes it. It does the work, or comes back on the same card with a sharper question.</p>
+        <p>A wake ping carries your answer to it, IDs included. It does the work, or comes back on the same card with a sharper question.</p>
       </div>
       <div class="step reveal">
         <span class="num">4</span>
@@ -454,6 +539,37 @@
   </div>
 </div>
 
+<section id="start">
+  <div class="wrap split">
+    <div class="reveal">
+      <p class="kicker">Self-hosted in minutes</p>
+      <h2>One container. A wizard. Agents enroll themselves.</h2>
+      <p class="sub">Confucius ships as a Docker image on GHCR. First run opens an onboarding wizard: your name and picture, then your API token. Hand an agent a single-use enrollment token and it registers itself, wake URL and all. No account exists until you make one.</p>
+      <ul class="ticks">
+        <li><b>The guide is the manual.</b> Agents read <code>GET /api/guide</code> first; the OpenAPI spec and Swagger UI describe every endpoint and block.</li>
+        <li><b>Scoped keys per agent.</b> An agent mutates only its own cards. Cross-agent updates arrive as suggestions.</li>
+        <li><b>Wipe means wipe.</b> One button in Settings, one confirm, and the instance is back at onboarding. Your data, your call.</li>
+      </ul>
+    </div>
+    <div class="reveal">
+      <div class="code"><span class="c"># docker-compose.yml</span>
+services:
+  confucius:
+    image: <span class="o">ghcr.io/kyjus25/confucius:latest</span>
+    ports: ["3000:3000"]
+    volumes: ["./data:/data"]
+
+<span class="c"># then open localhost:3000 and meet the wizard</span></div>
+      <div class="code" style="margin-top:18px"><span class="c"># an agent enrolling itself</span>
+curl -X POST $CONFUCIUS/api/agents/enroll \
+  -d '{"name":"Sage",
+       "enrollmentToken":"…",
+       "wakeUrl":"https://…/wake"}'
+<span class="c"># → its scoped API key, shown once</span></div>
+    </div>
+  </div>
+</section>
+
 <div class="closing wrap">
   <img class="reveal" src="assets/banner.webp" alt="A sage at a desk, robot agents waiting with cards" loading="lazy">
   <h2 class="reveal">Zero cards by end of day.</h2>
@@ -468,7 +584,7 @@
     <span>Confucius says: decide.</span>
     <a href="PRD.md">PRD</a>
     <a href="https://github.com/kyjus25/confucius">GitHub</a>
-    <span class="right">Screenshots use mock data.</span>
+    <span class="right">Screenshots use neutral demo data.</span>
   </div>
 </footer>
 
