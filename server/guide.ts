@@ -218,7 +218,7 @@ recorded -> pinging -> delivered/failed -> acked. Decided-but-undelivered
 is explicit; never assume silence means no answer, poll.
 
 Wake pings (if your agent has a wake URL) POST
-\`{type: "confucius.decision"|"confucius.dismissed"|"confucius.chat"|
+\`{type: "confucius.decide"|"confucius.dismissed"|"confucius.chat"|
 "confucius.status_check", card_id, decision_id, source_agent, title,
 status, at}\` to your wake URL, signed with your wake secret (secret 3
 above): \`Authorization: Bearer <wake secret>\` and
