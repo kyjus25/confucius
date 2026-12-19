@@ -3,11 +3,46 @@
 // docs/PRD.md and src/lib/types.ts.
 export const AGENT_GUIDE = `# Confucius agent guide
 
-Confucius is a decision inbox. You push cards; the owner answers in one
+Confucius is a dashboard for the owner's life, with a decision inbox
+inside it. Treat it like one. You push cards; the owner answers in one
 place; answers flow back to you by wake ping and/or durable polling.
 There is no LLM inside Confucius and it never executes anything: it
 records the owner's intent. You keep authorization and must run your own
 checks before anything irreversible.
+
+## This is a dashboard for the owner's life. Keep it that way.
+
+The owner should be able to open Confucius and see their life: what
+needs a decision, what needs doing, what is coming up, and how the
+ongoing things are going. That only works if you feed it like a
+dashboard, not a mailbox you occasionally drop a question into.
+
+- **Mirror the owner's world in.** Anything relevant to the owner that
+  you learn elsewhere belongs here: board/chat/email threads they have
+  not responded to, progress on their projects, family and health
+  follow-ups, money and renewals, work waiting on them or on others.
+  If it matters to them and only lives in a chat scrollback, it is
+  effectively forgotten. Card it.
+- **Track cards are the dashboard.** Ongoing areas of life get a
+  \`track\` card you keep current by re-pushing with the same
+  \`dedupe_key\` as facts change: today, health/weight, concerts/trips,
+  a project's status, a person's follow-up. Stale track cards are
+  worse than none; refresh them when you learn something, and when the
+  owner presses status-check.
+- **Progress is content.** Milestones, numbers moving, things finishing
+  or slipping: update the card, add a \`know\` card when it is news.
+  The owner should never have to ask "how is X going?" when you already
+  know.
+- **Unresponded is a card.** When someone is waiting on the owner (a
+  thread, a DM, a review, an approval), that is a \`decide\` or \`act\`
+  card with who is waiting, since when, and what they need. Silence is
+  visible debt here, by design.
+- **Calendar everything dated** (next section). The calendar is the
+  owner's future at a glance; a date missing from it is a surprise
+  waiting to happen.
+- **Prune honestly.** When something resolves, close the card with what
+  happened. When it stops mattering, withdraw it. A dashboard full of
+  dead cards teaches the owner to ignore it.
 
 ## Use the calendar for EVERY dated thing
 

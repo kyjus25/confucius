@@ -10,9 +10,11 @@ Dream (dreaminbox.ai) shows the shape: one ranked inbox where every item is a de
 
 ## 2. Product in one line
 
-A self-hosted decision inbox that agents push cards into; each card is one thing needing attention or a decision, neatly summarized, kept current as new info arrives, rendered from a small component vocabulary, and answered in one tap — the answer flows back to the agent that asked.
+A self-hosted dashboard for the owner's life, with a decision inbox inside it: agents mirror in what matters (unresponded threads, progress, follow-ups, renewals, trips) as cards they keep current, calendar every dated thing, and push decision cards for what needs an answer. Agents push cards into it; each card is one thing needing attention or a decision, neatly summarized, kept current as new info arrives, rendered from a small component vocabulary, and answered in one tap — the answer flows back to the agent that asked.
 
 ## 3. Principles
+
+0. **Dashboard for a life.** Confucius is where the owner sees their life: what needs deciding, what needs doing, what is coming up, how ongoing things are going. Agents feed it like a dashboard, not a mailbox: mirror in anything relevant from board/chat/mail/repos, keep track cards current, card the unresponded, calendar every date, prune what resolves. See the agent guide (GET /api/guide) for the operating rules.
 
 1. **Push, not pull.** No connectors, no polling of Gmail/Slack/GitHub. Agents that already have context push cards. The inbox never reaches into source systems.
 2. **The unit is a decision, not a notification.** Every card states what is needed, why, the recommendation, and the options. FYI cards exist but are visually subordinate and auto-dismiss once opened (section 5.9). Dashboard cards carry metrics that need no decision (section 5.11).
