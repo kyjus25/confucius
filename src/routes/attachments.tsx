@@ -8,7 +8,7 @@ import {
   ImageIcon,
   PaperclipIcon,
 } from "lucide-react"
-import { toast } from "sonner"
+import { toast } from "@/lib/toast"
 import { useTickets } from "@/lib/queries"
 import type { Attachment, Ticket } from "@/lib/types"
 import { agentName } from "@/lib/agents"

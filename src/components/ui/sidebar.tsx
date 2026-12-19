@@ -8,13 +8,14 @@ import { useIsMobile } from "@/hooks/use-mobile"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
+const loadMobileSheet = () => import("@/components/ui/sidebar-mobile")
+const SidebarMobileSheet = React.lazy(() =>
+  loadMobileSheet().then((m) => ({ default: m.SidebarMobileSheet })),
+)
+
+function preloadMobileSheet() {
+  void loadMobileSheet()
+}
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   Tooltip,
@@ -162,6 +163,13 @@ function Sidebar({
   collapsible?: "offcanvas" | "icon" | "none"
 }) {
   const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
+  const [everOpenedMobile, setEverOpenedMobile] = React.useState(false)
+  if (openMobile && !everOpenedMobile) setEverOpenedMobile(true)
+  React.useEffect(() => {
+    if (!isMobile) return
+    const id = window.setTimeout(preloadMobileSheet, 1500)
+    return () => window.clearTimeout(id)
+  }, [isMobile])
 
   if (collapsible === "none") {
     return (
@@ -179,27 +187,21 @@ function Sidebar({
   }
 
   if (isMobile) {
+    // Sheet chunk loads on first open (trigger hover/idle preloads
+    // it); closed mobile sidebar renders nothing, as before.
+    if (!openMobile && !everOpenedMobile) return null
     return (
-      <Sheet open={openMobile} onOpenChange={setOpenMobile} {...props}>
-        <SheetContent
-          data-sidebar="sidebar"
-          data-slot="sidebar"
-          data-mobile="true"
-          className="w-(--sidebar-width) bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden"
-          style={
-            {
-              "--sidebar-width": SIDEBAR_WIDTH_MOBILE,
-            } as React.CSSProperties
-          }
+      <React.Suspense fallback={null}>
+        <SidebarMobileSheet
           side={side}
+          width={SIDEBAR_WIDTH_MOBILE}
+          open={openMobile}
+          onOpenChange={setOpenMobile}
+          {...props}
         >
-          <SheetHeader className="sr-only">
-            <SheetTitle>Sidebar</SheetTitle>
-            <SheetDescription>Displays the mobile sidebar.</SheetDescription>
-          </SheetHeader>
-          <div className="flex h-full w-full flex-col">{children}</div>
-        </SheetContent>
-      </Sheet>
+          {children}
+        </SidebarMobileSheet>
+      </React.Suspense>
     )
   }
 
@@ -265,6 +267,9 @@ function SidebarTrigger({
       variant="ghost"
       size="icon"
       className={cn("size-7", className)}
+      onMouseEnter={preloadMobileSheet}
+      onTouchStart={preloadMobileSheet}
+      onFocus={preloadMobileSheet}
       onClick={(event) => {
         onClick?.(event)
         toggleSidebar()

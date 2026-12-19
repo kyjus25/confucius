@@ -10,6 +10,7 @@ import type { Agent, Answer, Attachment, Ticket, ChatMessage, DeliveryStatus, Hi
 import { MOCK_TICKETS } from "./mock-data"
 import { AGENTS, agentName } from "./agents"
 import { getSessionMe, type Me } from "./session"
+import { answerSummary, buildResponseRound } from "./response"
 
 export type { Me }
 
@@ -94,26 +95,6 @@ function runDelivery(id: string) {
   setTimeout(() => setDelivery(id, "delivered"), 1600)
   setTimeout(() => setDelivery(id, "acked", "Agent fetched answers"), 3200)
 }
-
-export function buildResponseRound(answers: Answer[], round: number, at = nowIso(), id = `dec-${uid()}`): ResponseRound {
-  const summary = answers
-    .map((a) => (a.optionId === "custom" && a.value ? a.value : a.value ? `${a.optionLabel}: ${a.value}` : a.optionLabel))
-    .join(" · ")
-  return {
-    id,
-    round,
-    at,
-    answers,
-    optionId: answers[0].optionId,
-    optionLabel: answers[0].optionLabel,
-    note: answers.length === 1 ? answers[0].value : summary,
-    delivery: "recorded",
-    attempts: 1,
-  }
-}
-
-export const answerSummary = (answers: Answer[]) =>
-  answers.map((a) => (a.optionId === "custom" && a.value ? a.value : a.value ? `${a.optionLabel}: ${a.value}` : a.optionLabel)).join(" · ")
 
 // ---- Endpoints ----
 export const api = {

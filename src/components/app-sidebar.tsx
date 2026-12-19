@@ -1,4 +1,5 @@
-import { Link, useNavigate, useRouterState } from "@tanstack/react-router"
+import * as React from "react"
+import { Link, useRouterState } from "@tanstack/react-router"
 import {
   BlocksIcon,
   BotIcon,
@@ -7,18 +8,11 @@ import {
   HistoryIcon,
   HomeIcon,
   InboxIcon,
-  KeyboardIcon,
-  MonitorIcon,
-  MoonIcon,
   PaperclipIcon,
-  LogOutIcon,
-  RotateCcwIcon,
   SettingsIcon,
-  SunIcon,
 } from "lucide-react"
-import { useTheme } from "next-themes"
 import { groupInbox, needsAnswerCount } from "@/lib/selectors"
-import { useTickets, useLogout, useMe, useResetMock } from "@/lib/queries"
+import { useTickets, useMe } from "@/lib/queries"
 import { AGENTS } from "@/lib/agents"
 import {
   Sidebar,
@@ -37,31 +31,21 @@ import {
   SidebarMenuSubItem,
   SidebarRail,
 } from "@/components/ui/sidebar"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Skeleton } from "@/components/ui/skeleton"
 import { LogoMark } from "./logo"
 import { AgentAvatar } from "./ticket/meta"
 
+const loadUserMenu = () => import("./app-sidebar-user-menu")
+const AppSidebarUserMenu = React.lazy(() => loadUserMenu().then((m) => ({ default: m.AppSidebarUserMenu })))
+
 export function AppSidebar() {
+  const [userMenu, setUserMenu] = React.useState<{ mounted: boolean; open: boolean }>({ mounted: false, open: false })
   const { data: tickets = [], isPending: ticketsPending } = useTickets()
   const { data: me } = useMe()
-  const reset = useResetMock()
-  const logout = useLogout()
-  const navigate = useNavigate()
   const path = useRouterState({ select: (s) => s.location.pathname })
   const hash = useRouterState({ select: (s) => s.location.hash.replace(/^#/, "") })
   const g = groupInbox(tickets)
-  const { theme, setTheme } = useTheme()
 
   const attachmentCount = tickets.reduce(
     (sum, c) => sum + c.attachments.length + c.chat.reduce((s, m) => s + (m.attachments?.length ?? 0), 0),
@@ -223,49 +207,27 @@ export function AppSidebar() {
       <SidebarFooter>
         <SidebarMenu>
           <SidebarMenuItem>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent">
-                  <Avatar className="size-8 rounded-lg">
-                    <AvatarFallback className="rounded-lg bg-foreground text-xs font-semibold text-background">{(me?.name ?? "Alex Rivers").split(" ").map((w) => w[0]).slice(0, 2).join("")}</AvatarFallback>
-                  </Avatar>
-                  <div className="grid flex-1 text-left text-sm leading-tight">
-                    <span className="truncate font-medium">{me?.name ?? "Alex Rivers"}</span>
-                    <span className="truncate text-xs text-muted-foreground">confucius.example.com</span>
-                  </div>
-                  <ChevronsUpDownIcon className="ml-auto size-4" />
-                </SidebarMenuButton>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent side="top" align="start" className="w-(--radix-dropdown-menu-trigger-width) min-w-56">
-                <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Theme</DropdownMenuLabel>
-                <DropdownMenuRadioGroup value={theme} onValueChange={setTheme}>
-                  <DropdownMenuRadioItem value="light">
-                    <SunIcon /> Light
-                  </DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="dark">
-                    <MoonIcon /> Dark
-                  </DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="system">
-                    <MonitorIcon /> System
-                  </DropdownMenuRadioItem>
-                </DropdownMenuRadioGroup>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => window.dispatchEvent(new Event("confucius:shortcuts"))}>
-                  <KeyboardIcon /> Keyboard shortcuts
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => reset.mutate()}>
-                  <RotateCcwIcon /> Reset mock data
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={async () => {
-                    await logout()
-                    navigate({ to: "/login" })
-                  }}
-                >
-                  <LogOutIcon /> Log out
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            {userMenu.mounted ? (
+              <React.Suspense fallback={null}>
+                <AppSidebarUserMenu initialOpen={userMenu.open} />
+              </React.Suspense>
+            ) : (
+              <SidebarMenuButton
+                size="lg"
+                onMouseEnter={() => void loadUserMenu()}
+                onFocus={() => void loadUserMenu()}
+                onClick={() => setUserMenu({ mounted: true, open: true })}
+              >
+                <Avatar className="size-8 rounded-lg">
+                  <AvatarFallback className="rounded-lg bg-foreground text-xs font-semibold text-background">{(me?.name ?? "Alex Rivers").split(" ").map((w) => w[0]).slice(0, 2).join("")}</AvatarFallback>
+                </Avatar>
+                <div className="grid flex-1 text-left text-sm leading-tight">
+                  <span className="truncate font-medium">{me?.name ?? "Alex Rivers"}</span>
+                  <span className="truncate text-xs text-muted-foreground">confucius.example.com</span>
+                </div>
+                <ChevronsUpDownIcon className="ml-auto size-4" />
+              </SidebarMenuButton>
+            )}
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarFooter>

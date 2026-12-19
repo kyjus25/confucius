@@ -1,25 +1,14 @@
 import * as React from "react"
 import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, BellOffIcon, CalendarIcon, ChevronDownIcon, InfoIcon, PencilLineIcon, RefreshCwIcon, SparklesIcon, XIcon } from "lucide-react"
 import { addDays, addHours, format, nextMonday, set } from "date-fns"
-import type { AgentId, Answer, Ticket, Option, Question } from "@/lib/types"
-import { useCheckStatus, useDismiss, useMarkDone, useRespond, useRetryDelivery, useSimulateFollowUp, useSnooze } from "@/lib/queries"
+import type { Answer, Ticket, Option, Question } from "@/lib/types"
+import { useCheckStatus, useMarkDone, useRespond, useRetryDelivery, useSimulateFollowUp, useSnooze } from "@/lib/queries"
 import { agentName } from "@/lib/agents"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Kbd } from "@/components/ui/kbd"
 import { Textarea } from "@/components/ui/textarea"
 import { Input } from "@/components/ui/input"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -29,13 +18,13 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { Calendar } from "@/components/ui/calendar"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { DeliveryBadge } from "./meta"
+import { ConfirmAnswersDialog, ConfirmPickDialog, DismissDialog, SnoozeCalendarDialog, preloadDialogs, type PendingPick } from "./lazy-dialogs"
+
+export type { PendingPick }
 
 // ───────────── Options / question stepper ─────────────
 /** UI-owned free-form option, always appended per question: agents never
@@ -51,95 +40,6 @@ function isAgentFreeTextOption(o: Option) {
 
 export function optionsForQuestion(q: Question): Option[] {
   return [...q.options.filter((o) => !isAgentFreeTextOption(o)), CUSTOM_OPTION]
-}
-
-/** A picked option awaiting confirmation. `value` carries the note (note-style
- * options) or the typed value (options with `input`) when there is one. */
-export interface PendingPick {
-  option: Option
-  value?: string
-}
-
-/** Shared confirm dialog for every option pick: rendered by OptionButtons
- * for button picks and by the comparison block for in-block picks, so no
- * irreversible pick ever commits unconfirmed. */
-export function ConfirmPickDialog({
-  agent,
-  pending,
-  onCancel,
-  onConfirm,
-}: {
-  agent: AgentId
-  pending: PendingPick | null
-  onCancel: () => void
-  onConfirm: (p: PendingPick) => void
-}) {
-  return (
-    <AlertDialog open={!!pending} onOpenChange={(o) => !o && onCancel()}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{pending?.option.destructive ? `${pending?.option.label}?` : `Confirm: ${pending?.option.label}`}</AlertDialogTitle>
-          <AlertDialogDescription>
-            {pending?.option.detail ? `${pending.option.detail}. ` : ""}
-            {agentName(agent)} will act on this as soon as it wakes up.
-          </AlertDialogDescription>
-          <p className="text-sm text-muted-foreground">
-            Intent recorded here. Agent checks before anything irreversible.
-          </p>
-        </AlertDialogHeader>
-        {pending?.value && <p className="rounded-md bg-muted px-3 py-2 text-sm">“{pending.value}”</p>}
-        <AlertDialogFooter>
-          <AlertDialogCancel>Go back</AlertDialogCancel>
-          <AlertDialogAction
-            className={cn(pending?.option.destructive && "bg-destructive text-white hover:bg-destructive/90")}
-            onClick={() => pending && onConfirm(pending)}
-          >
-            {pending?.option.label}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  )
-}
-
-/** The ONE confirm at the end of a multi-question stepper: all answers
- * listed, two-paragraph body, submitted together. */
-function ConfirmAnswersDialog({
-  agent,
-  answers,
-  onCancel,
-  onConfirm,
-}: {
-  agent: AgentId
-  answers: Answer[] | null
-  onCancel: () => void
-  onConfirm: (answers: Answer[]) => void
-}) {
-  return (
-    <AlertDialog open={!!answers} onOpenChange={(o) => !o && onCancel()}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Send {answers?.length} answers?</AlertDialogTitle>
-          <AlertDialogDescription>{agentName(agent)} will act on these as soon as it wakes up.</AlertDialogDescription>
-          <p className="text-sm text-muted-foreground">
-            Intent recorded here. Agent checks before anything irreversible.
-          </p>
-        </AlertDialogHeader>
-        <ul className="space-y-2 rounded-md bg-muted px-3 py-2.5 text-sm">
-          {answers?.map((a) => (
-            <li key={a.questionId}>
-              <span className="block text-xs text-muted-foreground">{a.prompt}</span>
-              <span className="font-medium">{a.optionId === "custom" && a.value ? a.value : a.value ? `${a.optionLabel}: ${a.value}` : a.optionLabel}</span>
-            </li>
-          ))}
-        </ul>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Go back</AlertDialogCancel>
-          <AlertDialogAction onClick={() => answers && onConfirm(answers)}>Send answers</AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  )
 }
 
 /**
@@ -299,7 +199,7 @@ export function OptionButtons({
   const selectedId = question ? answers[question.id]?.optionId : undefined
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3" onMouseEnter={preloadDialogs} onFocus={preloadDialogs}>
       {multi && (
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs text-muted-foreground">
@@ -590,12 +490,11 @@ export function snoozePresets() {
 export function SnoozeMenu({ ticket, size = "sm", variant = "outline" }: { ticket: Ticket; size?: "sm" | "default"; variant?: "outline" | "ghost" }) {
   const snooze = useSnooze()
   const [calOpen, setCalOpen] = React.useState(false)
-  const [date, setDate] = React.useState<Date | undefined>()
   return (
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button size={size} variant={variant}>
+          <Button size={size} variant={variant} onMouseEnter={preloadDialogs} onFocus={preloadDialogs}>
             <BellOffIcon />
             Snooze
             <ChevronDownIcon className="opacity-60" />
@@ -616,103 +515,12 @@ export function SnoozeMenu({ ticket, size = "sm", variant = "outline" }: { ticke
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <Dialog open={calOpen} onOpenChange={setCalOpen}>
-        <DialogContent className="w-auto max-w-fit">
-          <DialogHeader>
-            <DialogTitle>Snooze until</DialogTitle>
-            <DialogDescription>Returns at 8 AM.</DialogDescription>
-          </DialogHeader>
-          <Calendar mode="single" selected={date} onSelect={setDate} disabled={{ before: new Date() }} className="mx-auto rounded-lg border" />
-          <DialogFooter>
-            <Button
-              disabled={!date}
-              onClick={() => {
-                if (!date) return
-                snooze.mutate({ id: ticket.id, until: set(date, { hours: 8 }).toISOString(), label: `until ${format(date, "EEE, MMM d")}` })
-                setCalOpen(false)
-              }}
-            >
-              Snooze{date ? ` until ${format(date, "MMM d")}` : ""}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <SnoozeCalendarDialog ticket={ticket} open={calOpen} onOpenChange={setCalOpen} />
     </>
   )
 }
 
 // ───────────── Dismiss (asks why) ─────────────
-const reasons = {
-  default: ["Not relevant to me", "Already handled it", "Wrong information", "Not this kind"],
-  dashboard: ["Don't need this metric anymore", "Update it less often", "Numbers look wrong", "Move it off my home page"],
-}
-
-export function DismissDialog({ ticket, open, onOpenChange, onDone }: { ticket: Ticket; open: boolean; onOpenChange: (o: boolean) => void; onDone?: () => void }) {
-  const dismiss = useDismiss()
-  const [reason, setReason] = React.useState<string>("")
-  const [detail, setDetail] = React.useState("")
-  const [confirming, setConfirming] = React.useState(false)
-  const list = ticket.kind === "dashboard" ? reasons.dashboard : reasons.default
-  const final = [reason, detail.trim()].filter(Boolean).join(": ")
-  const doDismiss = () => {
-    dismiss.mutate({ id: ticket.id, reason: final })
-    setConfirming(false)
-    onOpenChange(false)
-    setReason("")
-    setDetail("")
-    onDone?.()
-  }
-  return (
-    <>
-    <Dialog
-      open={open}
-      onOpenChange={(o) => {
-        if (!o) setConfirming(false)
-        onOpenChange(o)
-      }}
-    >
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Why dismiss this?</DialogTitle>
-          <DialogDescription>Reason goes to {agentName(ticket.source_agent)}.</DialogDescription>
-        </DialogHeader>
-        <ToggleGroup type="single" value={reason} onValueChange={setReason} className="grid w-full grid-cols-1 gap-1.5 sm:grid-cols-2" variant="outline">
-          {list.map((r) => (
-            <ToggleGroupItem key={r} value={r} className="h-auto justify-start rounded-md! border! px-3 py-2 text-left text-xs whitespace-normal data-[state=on]:border-primary/50! data-[state=on]:bg-primary/8 data-[state=on]:text-foreground">
-              {r}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-        <Textarea value={detail} onChange={(e) => setDetail(e.target.value)} placeholder="Anything else? (optional)" className="min-h-16 resize-none" />
-        <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>
-            Keep it
-          </Button>
-          <Button disabled={!final} onClick={() => setConfirming(true)}>
-            Dismiss
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-    <AlertDialog open={confirming} onOpenChange={setConfirming}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Dismiss this ticket?</AlertDialogTitle>
-          <AlertDialogDescription>Closes the ticket. Can't be undone.</AlertDialogDescription>
-        </AlertDialogHeader>
-        {final && <p className="rounded-md bg-muted px-3 py-2 text-sm">“{final}”</p>}
-        <AlertDialogFooter>
-          <AlertDialogCancel>Go back</AlertDialogCancel>
-          <AlertDialogAction className="bg-destructive text-white hover:bg-destructive/90" onClick={doDismiss}>
-            Dismiss
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-    </>
-  )
-}
-
 export function DismissButton({ ticket, size = "sm", variant = "ghost", onDone, iconOnly }: { ticket: Ticket; size?: "sm" | "default"; variant?: "ghost" | "outline"; onDone?: () => void; iconOnly?: boolean }) {
   const [open, setOpen] = React.useState(false)
   React.useEffect(() => {
@@ -725,14 +533,14 @@ export function DismissButton({ ticket, size = "sm", variant = "ghost", onDone, 
       {iconOnly ? (
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button size="icon-sm" variant={variant} onClick={() => setOpen(true)} aria-label="Dismiss">
+            <Button size="icon-sm" variant={variant} onClick={() => setOpen(true)} onMouseEnter={preloadDialogs} onFocus={preloadDialogs} aria-label="Dismiss">
               <XIcon />
             </Button>
           </TooltipTrigger>
           <TooltipContent>Dismiss</TooltipContent>
         </Tooltip>
       ) : (
-        <Button size={size} variant={variant} onClick={() => setOpen(true)}>
+        <Button size={size} variant={variant} onClick={() => setOpen(true)} onMouseEnter={preloadDialogs} onFocus={preloadDialogs}>
           <XIcon />
           Dismiss
         </Button>

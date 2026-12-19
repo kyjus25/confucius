@@ -10,13 +10,11 @@ import {
 } from "@tanstack/react-router"
 import * as React from "react"
 import type { QueryClient } from "@tanstack/react-query"
-import { ReactQueryDevtools } from "@tanstack/react-query-devtools"
 import { ThemeProvider } from "next-themes"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { Toaster } from "@/components/ui/sonner"
 import { AppSidebar } from "@/components/app-sidebar"
-import { CommandMenu, ShortcutsDialog } from "@/components/command-menu"
+import { LazyDevtools, LazyOverlays, LazyToaster } from "@/components/lazy-overlays"
 import { getSessionMe, type Me } from "@/lib/session"
 import { queryKeys, useMe, useMockChangeSync } from "@/lib/queries"
 import appCss from "../styles.css?url"
@@ -68,7 +66,7 @@ function RootDocument({ children }: Readonly<{ children: React.ReactNode }>) {
       <body>
         {children}
         <ClientOnly>
-          <ReactQueryDevtools initialIsOpen={false} buttonPosition="bottom-right" />
+          <LazyDevtools />
         </ClientOnly>
         <Scripts />
       </body>
@@ -86,7 +84,7 @@ function RootLayout() {
   })
   const navigate = useNavigate()
   const me = useMe()
-  useMockChangeSync()
+  useMockChangeSync(me.isSuccess)
 
   const unauthed = me.isError
 
@@ -118,13 +116,8 @@ function RootLayout() {
             </SidebarInset>
           </SidebarProvider>
         )}
-        {!onLogin && me.isSuccess && (
-          <>
-            <CommandMenu />
-            <ShortcutsDialog />
-          </>
-        )}
-        <Toaster position="top-right" />
+        {!onLogin && me.isSuccess && <LazyOverlays />}
+        {!onLogin && <LazyToaster />}
       </TooltipProvider>
     </ThemeProvider>
   )

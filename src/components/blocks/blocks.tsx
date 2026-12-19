@@ -1,5 +1,4 @@
 import * as React from "react"
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, XAxis, YAxis } from "recharts"
 import {
   AlarmClockIcon,
   ArrowDownIcon,
@@ -23,16 +22,18 @@ import {
   TriangleAlertIcon,
   XIcon,
 } from "lucide-react"
-import { toast } from "sonner"
+import { toast } from "@/lib/toast"
 import type { AgentId, Attachment, Block, Link, Option, Tone } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { clock, relative } from "@/lib/format"
 import { agentName } from "@/lib/agents"
-import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart"
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Button } from "@/components/ui/button"
 import { LinkIcon } from "@/components/ticket/link-icon"
-import { ConfirmPickDialog, type PendingPick } from "@/components/ticket/actions"
+import { ConfirmPickDialog, preloadDialogs, type PendingPick } from "@/components/ticket/lazy-dialogs"
+import { MarkdownLite } from "./markdown-lite"
+
+export { MarkdownLite }
 
 /** Ticket-scoped context threaded through Blocks so interactive blocks
  * (comparison, file) can act on the ticket they belong to. */
@@ -62,26 +63,6 @@ const toneBg: Record<Tone, string> = {
   bad: "bg-destructive",
   neutral: "bg-muted-foreground/40",
 }
-
-// ---------- text: markdown-lite (**bold**, *em*, `code`, [link](href)) ----------
-function MarkdownLite({ body }: { body: string }) {
-  const parts = body.split(/(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/g)
-  return (
-    <>
-      {parts.map((p, i) => {
-        if (p.startsWith("**")) return <strong key={i} className="font-semibold text-foreground">{p.slice(2, -2)}</strong>
-        if (p.startsWith("`")) return <code key={i} className="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]">{p.slice(1, -1)}</code>
-        if (p.startsWith("[")) {
-          const m = p.match(/\[([^\]]+)\]\(([^)]+)\)/)!
-          return <a key={i} href={m[2]} className="font-medium text-primary underline-offset-4 hover:underline">{m[1]}</a>
-        }
-        if (p.startsWith("*") && p.endsWith("*") && p.length > 2) return <em key={i}>{p.slice(1, -1)}</em>
-        return <React.Fragment key={i}>{p}</React.Fragment>
-      })}
-    </>
-  )
-}
-export { MarkdownLite }
 
 function TextBlock({ body }: { body: string }) {
   return (
@@ -404,7 +385,7 @@ function ComparisonBlock({ columns, rows, context }: Extract<Block, { type: "com
     context?.onPickOption?.(p.option.id, p.value)
   }
   return (
-    <div className="min-w-0">
+    <div className="min-w-0" onMouseEnter={preloadDialogs} onFocus={preloadDialogs}>
       <div className="overflow-hidden rounded-lg border">
         <Table className="table-fixed sm:table-auto">
           <TableHeader className="bg-muted/50">
@@ -681,72 +662,39 @@ function FileBlock({ attachment_id, context }: Extract<Block, { type: "file" }> 
 }
 
 // ---------- chart ----------
-function ChartBlock({ variant, series, data, x, goal, unit }: Extract<Block, { type: "chart" }>) {
-  const config = Object.fromEntries(series.map((s, i) => [s.key, { label: s.label, color: `var(--chart-${i + 1})` }])) as ChartConfig
-  const values = data.flatMap((d) => series.map((s) => Number(d[s.key])))
-  const lo = Math.min(...values, goal ?? Infinity)
-  const hi = Math.max(...values, goal ?? -Infinity)
-  const pad = (hi - lo) * 0.15 || 1
-  const domain: [number, number] = variant === "bar" ? [0, Math.ceil(hi * 1.16)] : [Math.floor(lo - pad), Math.ceil(hi + pad)]
-  const common = { data, margin: { left: 2, right: 10, top: 14, bottom: 0 } }
-  const axes = (
-    <>
-      <CartesianGrid vertical={false} strokeDasharray="3 3" />
-      <XAxis dataKey={x} tickLine={false} axisLine={false} tickMargin={8} fontSize={11} interval="preserveStartEnd" minTickGap={16} />
-      <YAxis tickLine={false} axisLine={false} width={44} fontSize={11} domain={domain} />
-      <ChartTooltip cursor={variant === "bar" ? { fill: "var(--muted)" } : true} content={<ChartTooltipContent indicator={variant === "bar" ? "dot" : "line"} />} />
-      {goal !== undefined && (
-        <ReferenceLine
-          y={goal}
-          stroke="var(--muted-foreground)"
-          strokeOpacity={0.35}
-          strokeDasharray="4 4"
-          label={{
-            value: `Goal ${goal}${unit ? ` ${unit}` : ""}`,
-            position: "insideTopLeft",
-            dy: -16,
-            fontSize: 10,
-            fill: "var(--muted-foreground)",
-            fillOpacity: 0.7,
-          }}
-        />
-      )}
-      {series.length > 1 && <ChartLegend content={<ChartLegendContent />} />}
-    </>
-  )
+const ChartBlockLazy = React.lazy(() => import("./chart-block").then((m) => ({ default: m.ChartBlock })))
+
+/** Chart blocks load recharts only when near the viewport. The grey
+ * skeleton reserves the chart's exact box (h-full, min-h-48, flex-1),
+ * so there is no layout shift when the real chart swaps in. SSR
+ * renders the skeleton; the chart chunk is never preloaded. */
+function LazyChartBlock(props: Extract<Block, { type: "chart" }>) {
+  const ref = React.useRef<HTMLDivElement>(null)
+  const [near, setNear] = React.useState(false)
+  React.useEffect(() => {
+    const el = ref.current
+    if (!el || near) return
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setNear(true)
+          io.disconnect()
+        }
+      },
+      { rootMargin: "240px" },
+    )
+    io.observe(el)
+    return () => io.disconnect()
+  }, [near])
+  if (!near) {
+    return <div ref={ref} aria-hidden className="h-full min-h-48 w-full min-w-0 max-w-full flex-1 animate-pulse rounded-lg bg-muted-foreground/15" />
+  }
   return (
-    <ChartContainer config={config} className="aspect-auto h-full min-h-48 w-full min-w-0 max-w-full flex-1 overflow-hidden">
-      {variant === "bar" ? (
-        <BarChart {...common}>
-          {axes}
-          {series.map((s) => (
-            <Bar key={s.key} dataKey={s.key} fill={`var(--color-${s.key})`} radius={[5, 5, 2, 2]} maxBarSize={36} />
-          ))}
-        </BarChart>
-      ) : variant === "area" ? (
-        <AreaChart {...common}>
-          <defs>
-            {series.map((s) => (
-              <linearGradient key={s.key} id={`fill-${s.key}`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor={`var(--color-${s.key})`} stopOpacity={0.35} />
-                <stop offset="95%" stopColor={`var(--color-${s.key})`} stopOpacity={0.02} />
-              </linearGradient>
-            ))}
-          </defs>
-          {axes}
-          {series.map((s) => (
-            <Area key={s.key} dataKey={s.key} type="monotone" stroke={`var(--color-${s.key})`} strokeWidth={2} fill={`url(#fill-${s.key})`} />
-          ))}
-        </AreaChart>
-      ) : (
-        <LineChart {...common}>
-          {axes}
-          {series.map((s, i) => (
-            <Line key={s.key} dataKey={s.key} type="monotone" stroke={`var(--color-${s.key})`} strokeWidth={i === 0 ? 2.25 : 1.5} strokeDasharray={i === 0 ? undefined : "5 4"} dot={i === 0 ? { r: 3, fill: "var(--background)", strokeWidth: 2 } : false} />
-          ))}
-        </LineChart>
-      )}
-    </ChartContainer>
+    <React.Suspense
+      fallback={<div aria-hidden className="h-full min-h-48 w-full min-w-0 max-w-full flex-1 animate-pulse rounded-lg bg-muted-foreground/15" />}
+    >
+      <ChartBlockLazy {...props} />
+    </React.Suspense>
   )
 }
 
@@ -788,7 +736,7 @@ export function BlockView({ block, context }: { block: Block; context?: BlockCon
     case "file":
       return <FileBlock {...block} context={context} />
     case "chart":
-      return <ChartBlock {...block} />
+      return <LazyChartBlock {...block} />
   }
 }
 

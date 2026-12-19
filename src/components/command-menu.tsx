@@ -10,40 +10,17 @@ import { UrgencyDot } from "./ticket/meta"
 
 // Navigation-only palette. Per PRD §5.12 the UI does not search ticket content -
 // it jumps between pages and open tickets by title.
-export function CommandMenu() {
-  const [open, setOpen] = React.useState(false)
+export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean }) {
+  const [open, setOpen] = React.useState(initialOpen)
   const navigate = useNavigate()
   const { data: tickets = [] } = useTickets()
   const { setTheme, resolvedTheme } = useTheme()
 
   React.useEffect(() => {
-    let gAt = 0
     const h = (e: KeyboardEvent) => {
       if (e.key === "k" && (e.metaKey || e.ctrlKey)) {
         e.preventDefault()
         setOpen((o) => !o)
-        return
-      }
-      const t = e.target as HTMLElement
-      if (t.closest("input, textarea, select, [contenteditable], [role='dialog']")) return
-      if (e.metaKey || e.ctrlKey || e.altKey) return
-      const now = Date.now()
-      if (e.key === "g") {
-        gAt = now
-        return
-      }
-      if (now - gAt < 700) {
-        if (e.key === "h") {
-          e.preventDefault()
-          navigate({ to: "/" })
-        } else if (e.key === "i") {
-          e.preventDefault()
-          navigate({ to: "/inbox" })
-        } else if (e.key === "y") {
-          e.preventDefault()
-          navigate({ to: "/history" })
-        }
-        gAt = 0
       }
     }
     const o = () => setOpen(true)
@@ -53,7 +30,7 @@ export function CommandMenu() {
       window.removeEventListener("keydown", h)
       window.removeEventListener("confucius:command", o)
     }
-  }, [navigate])
+  }, [])
 
   const go = (to: string, params?: Record<string, string>) => {
     setOpen(false)
@@ -109,8 +86,8 @@ const shortcuts: [string, string[]][] = [
   ["Show shortcuts", ["?"]],
 ]
 
-export function ShortcutsDialog() {
-  const [open, setOpen] = React.useState(false)
+export function ShortcutsDialog({ initialOpen = false }: { initialOpen?: boolean }) {
+  const [open, setOpen] = React.useState(initialOpen)
   React.useEffect(() => {
     const h = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement

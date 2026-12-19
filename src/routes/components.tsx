@@ -1,7 +1,7 @@
 import * as React from "react"
 import { createFileRoute } from "@tanstack/react-router"
 import { ArrowRightIcon, CheckIcon, Code2Icon, CopyIcon, EyeIcon, HourglassIcon, SparklesIcon } from "lucide-react"
-import { toast } from "sonner"
+import { toast } from "@/lib/toast"
 import type { Attachment, Block, Ticket, DeliveryStatus, Option, Resolution } from "@/lib/types"
 import { SCHEMA_VERSION } from "@/lib/types"
 import { mockShot } from "@/lib/mock-data"

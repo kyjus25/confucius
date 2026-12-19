@@ -1,6 +1,6 @@
 import * as React from "react"
 import { Link } from "@tanstack/react-router"
-import { ClockIcon, HourglassIcon, MaximizeIcon, MoreHorizontalIcon, RefreshCwIcon, XIcon } from "lucide-react"
+import { ClockIcon, HourglassIcon, MoreHorizontalIcon } from "lucide-react"
 import type { Ticket } from "@/lib/types"
 import { relative, isStale } from "@/lib/format"
 import { useCheckStatus, useRespond } from "@/lib/queries"
@@ -9,19 +9,26 @@ import { Blocks } from "@/components/blocks/blocks"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
-import { DismissDialog } from "./actions"
+import { DismissDialog, preloadDialogs } from "./lazy-dialogs"
+import { preloadTicketDrawer } from "./ticket-drawer"
 import { AgentAvatar } from "./meta"
-import { agentName } from "@/lib/agents"
+
+const loadCardMenu = () => import("./dashboard-card-menu")
+const DashboardCardMenu = React.lazy(() => loadCardMenu().then((m) => ({ default: m.DashboardCardMenu })))
 
 export function DashboardCard({ ticket, className, onOpen }: { ticket: Ticket; className?: string; onOpen?: () => void }) {
   const statusCheck = useCheckStatus()
   const respond = useRespond()
   const [dismissing, setDismissing] = React.useState(false)
+  const [menu, setMenu] = React.useState<{ mounted: boolean; open: boolean }>({ mounted: false, open: false })
   const stale = isStale(ticket.updated_at)
 
   return (
     <Card
+      onMouseEnter={() => {
+        preloadTicketDrawer()
+        preloadDialogs()
+      }}
       className={cn("h-full min-w-0 gap-4 py-5 shadow-none", onOpen && "cursor-pointer", className)}
       onClick={
         onOpen
@@ -64,37 +71,29 @@ export function DashboardCard({ ticket, className, onOpen }: { ticket: Ticket; c
         <CardAction>
           <div className="flex items-center gap-1">
             <AgentAvatar id={ticket.source_agent} className="size-5 text-[9px]" />
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button size="icon-sm" variant="ghost" className="-mr-2 text-muted-foreground" aria-label="Ticket actions">
-                  <MoreHorizontalIcon />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {onOpen ? (
-                  <DropdownMenuItem onClick={onOpen}>
-                    <MaximizeIcon />
-                    Open ticket
-                  </DropdownMenuItem>
-                ) : (
-                  <DropdownMenuItem asChild>
-                    <Link to="/tickets/$ticketId" params={{ ticketId: ticket.id }}>
-                      <MaximizeIcon />
-                      Open ticket
-                    </Link>
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuItem onClick={() => statusCheck.mutate({ id: ticket.id, isDash: true })}>
-                  <RefreshCwIcon />
-                  Ask {agentName(ticket.source_agent)} to recalculate
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem variant="destructive" onClick={() => setDismissing(true)}>
-                  <XIcon />
-                  Dismiss…
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            {menu.mounted ? (
+              <React.Suspense fallback={null}>
+                <DashboardCardMenu
+                  ticket={ticket}
+                  onOpen={onOpen}
+                  onRecalculate={() => statusCheck.mutate({ id: ticket.id, isDash: true })}
+                  onDismiss={() => setDismissing(true)}
+                  initialOpen={menu.open}
+                />
+              </React.Suspense>
+            ) : (
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                className="-mr-2 text-muted-foreground"
+                aria-label="Ticket actions"
+                onMouseEnter={() => void loadCardMenu()}
+                onFocus={() => void loadCardMenu()}
+                onClick={() => setMenu({ mounted: true, open: true })}
+              >
+                <MoreHorizontalIcon />
+              </Button>
+            )}
           </div>
         </CardAction>
       </CardHeader>

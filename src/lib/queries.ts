@@ -3,8 +3,15 @@
 
 import * as React from "react"
 import { QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { toast } from "sonner"
-import { api, buildResponseRound, onMockChange, type Me } from "./api"
+import { toast } from "@/lib/toast"
+import { buildResponseRound } from "./response"
+import { getSessionMe, type Me } from "./session"
+
+// The mock API (and its seed data) is a lazy chunk: the shell paints
+// from SSR + skeletons, then this loads alongside the first query.
+// Auth stays light: session checks and login/logout are plain fetches
+// against /api/session, no mock DB needed, so /login stays tiny.
+const loadApi = () => import("./api").then((m) => m.api)
 import type { Answer, Attachment, Ticket, Question } from "./types"
 
 export const queryKeys = {
@@ -30,19 +37,36 @@ export function createQueryClient() {
 /** Mock timers mutate the DB outside requests (delivery, chat replies).
  * Invalidate on change, the job SSE or polling does on the real backend.
  * Also a slow poll so agent pushes appear without a manual refresh. */
-export function useMockChangeSync() {
+export function useMockChangeSync(enabled = true) {
   const qc = useQueryClient()
-  React.useEffect(
-    () =>
-      onMockChange(() => {
+  React.useEffect(() => {
+    if (!enabled) return
+    let unsub: (() => void) | undefined
+    let live = true
+    void import("./api").then((m) => {
+      if (!live) return
+      unsub = m.onMockChange(() => {
         qc.invalidateQueries({ queryKey: queryKeys.tickets })
-      }),
-    [qc],
-  )
+      })
+    })
+    return () => {
+      live = false
+      unsub?.()
+    }
+  }, [qc, enabled])
 }
 
 export function useMe() {
-  return useQuery({ queryKey: queryKeys.me, queryFn: api.me, retry: false, staleTime: 60_000 })
+  return useQuery({
+    queryKey: queryKeys.me,
+    queryFn: async (): Promise<Me> => {
+      const me = await getSessionMe()
+      if (!me) throw new Error("Missing API key")
+      return me
+    },
+    retry: false,
+    staleTime: 60_000,
+  })
 }
 
 export function useLogin() {
@@ -52,9 +76,19 @@ export function useLogin() {
     // round-trips. isPending covers the POST and the /me check, so
     // the button spinner spans the whole wait and navigation only
     // happens with a confirmed session.
-    mutationFn: async (key: string) => {
-      await api.login(key)
-      return api.me()
+    mutationFn: async (key: string): Promise<Me> => {
+      const trimmed = key.trim()
+      if (!trimmed) throw new Error("Enter a key")
+      const res = await fetch("/api/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key: trimmed }),
+      })
+      if (!res.ok) throw new Error("That key did not work.")
+      await res.json().catch(() => undefined)
+      const me = await getSessionMe()
+      if (!me) throw new Error("Missing API key")
+      return me
     },
     onSuccess: (me: Me) => {
       qc.setQueryData(queryKeys.me, me)
@@ -67,7 +101,7 @@ export function useLogin() {
 export function useLogout() {
   const qc = useQueryClient()
   return async () => {
-    await api.logout()
+    await fetch("/api/session", { method: "DELETE" }).catch(() => undefined)
     qc.clear()
   }
 }
@@ -75,7 +109,7 @@ export function useLogout() {
 export function useTickets() {
   return useQuery({
     queryKey: queryKeys.tickets,
-    queryFn: api.listTickets,
+    queryFn: async () => (await loadApi()).listTickets(),
     enabled: typeof window !== "undefined",
     refetchInterval: 30_000,
   })
@@ -85,7 +119,7 @@ export function useTicket(id: string) {
   const qc = useQueryClient()
   return useQuery({
     queryKey: queryKeys.ticket(id),
-    queryFn: () => api.getTicket(id),
+    queryFn: async () => (await loadApi()).getTicket(id),
     enabled: typeof window !== "undefined",
     initialData: () => qc.getQueryData<Ticket[]>(queryKeys.tickets)?.find((c) => c.id === id),
     initialDataUpdatedAt: () => qc.getQueryState(queryKeys.tickets)?.dataUpdatedAt,
@@ -93,7 +127,7 @@ export function useTicket(id: string) {
 }
 
 export function useAgents() {
-  return useQuery({ queryKey: queryKeys.agents, queryFn: api.listAgents, enabled: typeof window !== "undefined" })
+  return useQuery({ queryKey: queryKeys.agents, queryFn: async () => (await loadApi()).listAgents(), enabled: typeof window !== "undefined" })
 }
 
 // ---- Mutations ----
@@ -140,7 +174,7 @@ function useTicketMutation<V extends { id: string }>(fn: (vars: V) => Promise<Ti
 
 export function useRespond() {
   return useTicketMutation(
-    ({ id, answers }: { id: string; answers: Answer[] }) => api.respond(id, answers),
+    async ({ id, answers }: { id: string; answers: Answer[] }) => (await loadApi()).respond(id, answers),
     {
       optimistic: (c, { answers }) => {
         const round = buildResponseRound(answers, c.responses.length + 1)
@@ -152,7 +186,7 @@ export function useRespond() {
 }
 
 export function useMarkDone() {
-  return useTicketMutation(({ id, detail }: { id: string; detail?: string }) => api.markDone(id, detail), {
+  return useTicketMutation(async ({ id, detail }: { id: string; detail?: string }) => (await loadApi()).markDone(id, detail), {
     optimistic: (c) => ({ ...c, status: "done" }),
     onSuccess: () => toast.success("Marked Done"),
   })
@@ -160,19 +194,19 @@ export function useMarkDone() {
 
 export function useAddQuestionRound() {
   return useTicketMutation(
-    ({ id, questions, note }: { id: string; questions: Question[]; note?: string }) => api.addQuestionRound(id, questions, note),
+    async ({ id, questions, note }: { id: string; questions: Question[]; note?: string }) => (await loadApi()).addQuestionRound(id, questions, note),
     { onSuccess: (c) => toast.info(c.change_note ?? "Follow-up questions", { description: c.title }) },
   )
 }
 
 export function useSimulateFollowUp() {
-  return useTicketMutation(({ id }: { id: string }) => api.simulateFollowUp(id), {
+  return useTicketMutation(async ({ id }: { id: string }) => (await loadApi()).simulateFollowUp(id), {
     onSuccess: (c) => toast.info(c.change_note ?? "Follow-up questions", { description: c.title }),
   })
 }
 
 export function useDismiss() {
-  return useTicketMutation(({ id, reason }: { id: string; reason: string }) => api.dismiss(id, reason), {
+  return useTicketMutation(async ({ id, reason }: { id: string; reason: string }) => (await loadApi()).dismiss(id, reason), {
     optimistic: (c, { reason }) => ({
       ...c,
       status: "dismissed",
@@ -183,26 +217,26 @@ export function useDismiss() {
 }
 
 export function useSnooze() {
-  return useTicketMutation(({ id, until, label }: { id: string; until: string; label: string }) => api.snooze(id, until, label), {
+  return useTicketMutation(async ({ id, until, label }: { id: string; until: string; label: string }) => (await loadApi()).snooze(id, until, label), {
     optimistic: (c, { until }) => ({ ...c, status: "snoozed", snoozed_until: until }),
     onSuccess: (_c, { label }) => toast(`Snoozed ${label}`),
   })
 }
 
 export function useUnsnooze() {
-  return useTicketMutation(({ id }: { id: string }) => api.unsnooze(id), {
+  return useTicketMutation(async ({ id }: { id: string }) => (await loadApi()).unsnooze(id), {
     optimistic: (c) => ({ ...c, status: "open", snoozed_until: undefined }),
   })
 }
 
 export function useAcknowledge() {
-  return useTicketMutation(({ id }: { id: string }) => api.acknowledge(id), {
+  return useTicketMutation(async ({ id }: { id: string }) => (await loadApi()).acknowledge(id), {
     optimistic: (c) => (c.kind === "fyi" && c.status === "open" ? { ...c, status: "acknowledged" } : c),
   })
 }
 
 export function useCheckStatus() {
-  return useTicketMutation(({ id }: { id: string; isDash?: boolean }) => api.checkStatus(id), {
+  return useTicketMutation(async ({ id }: { id: string; isDash?: boolean }) => (await loadApi()).checkStatus(id), {
     onMutate: ({ id, isDash }) => toast.loading(isDash ? "Recalculating…" : "Checking…", { id: `sc-${id}` }),
     onSuccess: (c) => toast.success(c.change_note ?? "Checked", { id: `sc-${c.id}` }),
   })
@@ -210,7 +244,7 @@ export function useCheckStatus() {
 
 export function useSendChat() {
   return useTicketMutation(
-    ({ id, body, attachments }: { id: string; body: string; attachments?: Attachment[] }) => api.sendChat(id, body, attachments),
+    async ({ id, body, attachments }: { id: string; body: string; attachments?: Attachment[] }) => (await loadApi()).sendChat(id, body, attachments),
     {
       optimistic: (c, { body, attachments }) => ({
         ...c,
@@ -221,7 +255,7 @@ export function useSendChat() {
 }
 
 export function useRetryDelivery() {
-  return useTicketMutation(({ id }: { id: string }) => api.retryDelivery(id), {
+  return useTicketMutation(async ({ id }: { id: string }) => (await loadApi()).retryDelivery(id), {
     onSuccess: () => toast("Retrying"),
   })
 }
@@ -229,7 +263,7 @@ export function useRetryDelivery() {
 export function useSimulatePush() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (ticket: Ticket) => api.simulatePush(ticket),
+    mutationFn: async (ticket: Ticket) => (await loadApi()).simulatePush(ticket),
     onSuccess: (ticket) => {
       qc.invalidateQueries({ queryKey: queryKeys.tickets })
       toast.success("New ticket", { description: ticket.title })
@@ -240,8 +274,8 @@ export function useSimulatePush() {
 export function useSimulateUpdateInPlace() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ dedupeKey, changeNote, patch }: { dedupeKey: string; changeNote: string; patch?: Partial<Ticket> }) =>
-      api.simulateUpdateInPlace(dedupeKey, changeNote, patch),
+    mutationFn: async ({ dedupeKey, changeNote, patch }: { dedupeKey: string; changeNote: string; patch?: Partial<Ticket> }) =>
+      (await loadApi()).simulateUpdateInPlace(dedupeKey, changeNote, patch),
     onSuccess: (_c, { changeNote }) => {
       qc.invalidateQueries({ queryKey: queryKeys.tickets })
       toast.info("Updated", { description: changeNote })
@@ -253,7 +287,7 @@ export function useSimulateUpdateInPlace() {
 export function useResetMock() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: api.reset,
+    mutationFn: async () => (await loadApi()).reset(),
     onSuccess: (tickets) => {
       qc.setQueryData(queryKeys.tickets, tickets)
       qc.invalidateQueries({ queryKey: queryKeys.tickets })

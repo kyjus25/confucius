@@ -14,13 +14,14 @@ import {
   ShieldCheckIcon,
   SparklesIcon,
 } from "lucide-react"
-import { toast } from "sonner"
+import { toast } from "@/lib/toast"
 import { useAcknowledge, useRetryDelivery, useUnsnooze } from "@/lib/queries"
 import type { Ticket } from "@/lib/types"
 import { agentName } from "@/lib/agents"
 import { dateTime, isStale, relative } from "@/lib/format"
-import { Blocks, MarkdownLite } from "@/components/blocks/blocks"
-import { ChangeNote } from "@/components/ticket/ticket-row"
+import { Blocks } from "@/components/blocks/blocks"
+import { MarkdownLite } from "@/components/blocks/markdown-lite"
+import { ChangeNote } from "@/components/ticket/change-note"
 import { AgentAvatar, AgentChip, DeliveryBadge, KindBadge, ResolutionBadge, Tag } from "@/components/ticket/meta"
 import { DismissButton, EarlierRounds, OptionButtons, RespondedPanel, SnoozeMenu, StatusCheckButton } from "@/components/ticket/actions"
 import { AttachmentChip, TicketChat } from "@/components/ticket/ticket-chat"
