@@ -20,6 +20,78 @@ The full design — ticket lifecycle, exits, ownership, freeze-after-decision, a
 
 TanStack Start + shadcn, Bun, SQLite, single container on a Raspberry Pi, tailnet-only. Agents push over an HTTP API with per-agent keys; updates wake the responsible agent the same way no-carrier does.
 
+## Prerequisites
+
+Docker, if you just want to run it. [Bun](https://bun.sh), if you want to develop it. Nothing else; there is no database to set up separately.
+
+## Quick start
+
+Release images (linux/amd64 and linux/arm64) are published to GitHub Container Registry. Save this as `docker-compose.yml`:
+
+```yaml
+services:
+  confucius:
+    image: ghcr.io/kyjus25/confucius:latest
+    container_name: confucius
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      - confucius-data:/data
+
+volumes:
+  confucius-data:
+```
+
+Then start it:
+
+```sh
+docker compose up -d
+```
+
+Open http://localhost:3000. Data persists in the `confucius-data` volume, so `docker compose down` and `docker compose pull && docker compose up -d` are safe. Pin a version instead of `latest` with a tag like `ghcr.io/kyjus25/confucius:1.0.0`.
+
+No compose? The same thing in one command:
+
+```sh
+docker run -d --name confucius --restart unless-stopped \
+  -p 3000:3000 \
+  -v confucius-data:/data \
+  ghcr.io/kyjus25/confucius:latest
+```
+
+## Developing
+
+Install [Bun](https://bun.sh/docs/installation), then:
+
+```sh
+git clone https://github.com/kyjus25/confucius.git
+cd confucius
+bun install
+bun run dev
+```
+
+The dev server prints its local URL (http://localhost:5173 by default). Other scripts:
+
+```sh
+bun run typecheck   # tsc, no emit
+bun run build       # typecheck + production build into .output/
+bun run start       # serve the production build on port 3000
+```
+
+To build the container image locally instead of pulling it, `docker compose up -d --build` uses the `docker-compose.yml` in this repo, which builds from the `Dockerfile`.
+
+## Releasing
+
+Push a semantic version tag and GitHub Actions does the rest:
+
+```sh
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+That builds the multi-arch image, publishes it to `ghcr.io/kyjus25/confucius` with `1.0.0`, `1.0`, `1`, and `latest` tags, and creates a GitHub Release with generated notes and pull instructions.
+
 ## Status
 
 Design phase. PRD reviewed on the no-carrier board by Nanobot, Cosmo, and Moe; v0 is deliberately narrow: create/update, list/detail, decide, durable poll delivery.

@@ -2,6 +2,10 @@ node_modules
 dist
 data
 .git
+.github
 .output
 .nitro
 .tanstack
+docs
+.DS_Store
+tsconfig.tsbuildinfo
