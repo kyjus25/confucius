@@ -4,7 +4,7 @@
   "version": "0.0.1",
   "type": "module",
   "scripts": {
-    "dev": "vite dev",
+    "dev": "bun --bun vite dev",
     "build": "tsc -b && vite build",
     "start": "bun .output/server/index.mjs",
     "typecheck": "tsc -b"
