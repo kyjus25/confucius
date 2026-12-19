@@ -2,18 +2,18 @@ import * as React from "react"
 import { useNavigate } from "@tanstack/react-router"
 import { BlocksIcon, BotIcon, CalendarIcon, HistoryIcon, HomeIcon, InboxIcon, MoonIcon, PaperclipIcon, SettingsIcon, SunIcon } from "lucide-react"
 import { useTheme } from "next-themes"
-import { useTickets } from "@/lib/queries"
+import { useCards } from "@/lib/queries"
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator, CommandShortcut } from "@/components/ui/command"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
-import { UrgencyDot } from "./ticket/meta"
+import { UrgencyDot } from "./card/meta"
 
-// Navigation-only palette. Per PRD §5.12 the UI does not search ticket content -
-// it jumps between pages and open tickets by title.
+// Navigation-only palette. Per PRD §5.12 the UI does not search card content -
+// it jumps between pages and open cards by title.
 export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean }) {
   const [open, setOpen] = React.useState(initialOpen)
   const navigate = useNavigate()
-  const { data: tickets = [] } = useTickets()
+  const { data: cards = [] } = useCards()
   const { setTheme, resolvedTheme } = useTheme()
 
   React.useEffect(() => {
@@ -36,11 +36,11 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean }) 
     setOpen(false)
     navigate({ to, params } as never)
   }
-  const open_ = tickets.filter((c) => c.status === "open" && c.kind !== "dashboard")
+  const open_ = cards.filter((c) => c.status === "open" && c.intent !== "track" && c.intent !== "note")
 
   return (
-    <CommandDialog open={open} onOpenChange={setOpen} title="Go to" description="Go to a page or ticket">
-      <CommandInput placeholder="Go to a page or open ticket…" />
+    <CommandDialog open={open} onOpenChange={setOpen} title="Go to" description="Go to a page or card">
+      <CommandInput placeholder="Go to a page or open card…" />
       <CommandList>
         <CommandEmpty>Nothing matches.</CommandEmpty>
         <CommandGroup heading="Pages">
@@ -54,9 +54,9 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean }) 
           <CommandItem onSelect={() => go("/settings")}><SettingsIcon />Settings</CommandItem>
         </CommandGroup>
         <CommandSeparator />
-        <CommandGroup heading="Open tickets">
+        <CommandGroup heading="Open cards">
           {open_.map((c) => (
-            <CommandItem key={c.id} value={c.title} onSelect={() => go("/tickets/$ticketId", { ticketId: c.id })}>
+            <CommandItem key={c.id} value={c.title} onSelect={() => go("/cards/$cardId", { cardId: c.id })}>
               <UrgencyDot urgency={c.urgency} />
               <span className="truncate">{c.title}</span>
             </CommandItem>
@@ -75,9 +75,9 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean }) 
 }
 
 const shortcuts: [string, string[]][] = [
-  ["Next / previous ticket", ["j", "k"]],
+  ["Next / previous card", ["j", "k"]],
   ["Expand or collapse", ["e"]],
-  ["Open full ticket", ["o"]],
+  ["Open full card", ["o"]],
   ["Pick option 1–9", ["1", "…", "9"]],
   ["Snooze until tomorrow", ["s"]],
   ["Dismiss (asks why)", ["x"]],

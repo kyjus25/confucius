@@ -1,32 +1,32 @@
 import * as React from "react"
 import { Link } from "@tanstack/react-router"
 import { ClockIcon, HourglassIcon, MoreHorizontalIcon } from "lucide-react"
-import type { Ticket } from "@/lib/types"
+import type { Card } from "@/lib/types"
 import { relative, isStale } from "@/lib/format"
 import { useCheckStatus, useRespond } from "@/lib/queries"
 import { cn } from "@/lib/utils"
 import { Blocks } from "@/components/blocks/blocks"
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card as UiCard, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DismissDialog, preloadDialogs } from "./lazy-dialogs"
-import { preloadTicketDrawer } from "./ticket-drawer"
+import { preloadCardDrawer } from "./card-drawer"
 import { AgentAvatar, DeadlineChip, EventChip } from "./meta"
 
 const loadCardMenu = () => import("./dashboard-card-menu")
 const DashboardCardMenu = React.lazy(() => loadCardMenu().then((m) => ({ default: m.DashboardCardMenu })))
 
-export function DashboardCard({ ticket, className, onOpen }: { ticket: Ticket; className?: string; onOpen?: () => void }) {
+export function DashboardCard({ card, className, onOpen }: { card: Card; className?: string; onOpen?: () => void }) {
   const statusCheck = useCheckStatus()
   const respond = useRespond()
   const [dismissing, setDismissing] = React.useState(false)
   const [menu, setMenu] = React.useState<{ mounted: boolean; open: boolean }>({ mounted: false, open: false })
-  const stale = isStale(ticket.updated_at)
+  const stale = isStale(card.updated_at)
 
   return (
-    <Card
+    <UiCard
       onMouseEnter={() => {
-        preloadTicketDrawer()
+        preloadCardDrawer()
         preloadDialogs()
       }}
       className={cn("h-full min-w-0 gap-4 py-5 shadow-none", onOpen && "cursor-pointer", className)}
@@ -44,45 +44,45 @@ export function DashboardCard({ ticket, className, onOpen }: { ticket: Ticket; c
           <CardTitle className="text-[0.95rem]">
             {onOpen ? (
               <button onClick={onOpen} className="text-left hover:underline underline-offset-4">
-                {ticket.title}
+                {card.title}
               </button>
             ) : (
-              <Link to="/tickets/$ticketId" params={{ ticketId: ticket.id }} className="hover:underline underline-offset-4">
-                {ticket.title}
+              <Link to="/cards/$cardId" params={{ cardId: card.id }} className="hover:underline underline-offset-4">
+                {card.title}
               </Link>
             )}
           </CardTitle>
           {stale ? (
             <button
-              onClick={() => statusCheck.mutate({ id: ticket.id, isDash: true })}
+              onClick={() => statusCheck.mutate({ id: card.id, isDash: true })}
               className="inline-flex items-center gap-1 rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 text-[11px] font-medium text-warning hover:bg-warning/15"
             >
               <HourglassIcon className="size-3" />
-              Stale · {relative(ticket.updated_at).replace(" ago", "")}
+              Stale · {relative(card.updated_at).replace(" ago", "")}
             </button>
           ) : (
             <Badge variant="secondary" className="gap-1 px-2 py-0.5 text-[11px] font-normal text-muted-foreground">
               <ClockIcon className="size-3" />
-              Updated {relative(ticket.updated_at)}
+              Updated {relative(card.updated_at)}
             </Badge>
           )}
         </div>
-        {((ticket.events?.length ?? 0) > 0 || ticket.deadline) && (
+        {((card.events?.length ?? 0) > 0 || card.deadline) && (
           <div className="flex flex-wrap items-center gap-1.5">
-            <EventChip ticket={ticket} />
-            <DeadlineChip ticket={ticket} />
+            <EventChip card={card} />
+            <DeadlineChip card={card} />
           </div>
         )}
-        <CardDescription className="text-[13px]">{ticket.summary}</CardDescription>
+        <CardDescription className="text-[13px]">{card.summary}</CardDescription>
         <CardAction>
           <div className="flex items-center gap-1">
-            <AgentAvatar id={ticket.source_agent} className="size-5 text-[9px]" />
+            <AgentAvatar id={card.source_agent} className="size-5 text-[9px]" />
             {menu.mounted ? (
               <React.Suspense fallback={null}>
                 <DashboardCardMenu
-                  ticket={ticket}
+                  card={card}
                   onOpen={onOpen}
-                  onRecalculate={() => statusCheck.mutate({ id: ticket.id, isDash: true })}
+                  onRecalculate={() => statusCheck.mutate({ id: card.id, isDash: true })}
                   onDismiss={() => setDismissing(true)}
                   initialOpen={menu.open}
                 />
@@ -92,7 +92,7 @@ export function DashboardCard({ ticket, className, onOpen }: { ticket: Ticket; c
                 size="icon-sm"
                 variant="ghost"
                 className="-mr-2 text-muted-foreground"
-                aria-label="Ticket actions"
+                aria-label="Card actions"
                 onMouseEnter={() => void loadCardMenu()}
                 onFocus={() => void loadCardMenu()}
                 onClick={() => setMenu({ mounted: true, open: true })}
@@ -105,31 +105,31 @@ export function DashboardCard({ ticket, className, onOpen }: { ticket: Ticket; c
       </CardHeader>
       <CardContent className="flex min-h-0 min-w-0 flex-1 flex-col px-4">
         <Blocks
-          blocks={ticket.components}
+          blocks={card.components}
           className="min-h-0 flex-1"
           context={{
-            ticketId: ticket.id,
-            sourceAgent: ticket.source_agent,
-            attachments: ticket.attachments,
-            options: ticket.questions.flatMap((q) => q.options),
-            disabled: ticket.status !== "open",
+            cardId: card.id,
+            sourceAgent: card.source_agent,
+            attachments: card.attachments,
+            options: card.questions.flatMap((q) => q.options),
+            disabled: card.status !== "open",
             onPickOption: (optionId, value) => {
-              const q = ticket.questions.find((qq) => qq.options.some((o) => o.id === optionId))
+              const q = card.questions.find((qq) => qq.options.some((o) => o.id === optionId))
               const o = q?.options.find((oo) => oo.id === optionId)
               // Dashboard cards carry at most one question; multi-question
-              // tickets answer in the inbox/detail stepper.
-              if (q && o && ticket.questions.length === 1)
-                respond.mutate({ id: ticket.id, answers: [{ questionId: q.id, prompt: q.prompt, optionId: o.id, optionLabel: o.label, value }] })
+              // cards answer in the inbox/detail stepper.
+              if (q && o && card.questions.length === 1)
+                respond.mutate({ id: card.id, answers: [{ questionId: q.id, prompt: q.prompt, optionId: o.id, optionLabel: o.label, value }] })
             },
           }}
         />
       </CardContent>
-      {ticket.change_note && !stale && (
+      {card.change_note && !stale && (
         <div className="px-4 text-xs text-muted-foreground">
-          <span className="font-medium text-foreground/80">Latest:</span> {ticket.change_note}
+          <span className="font-medium text-foreground/80">Latest:</span> {card.change_note}
         </div>
       )}
-      <DismissDialog ticket={ticket} open={dismissing} onOpenChange={setDismissing} />
-    </Card>
+      <DismissDialog card={card} open={dismissing} onOpenChange={setDismissing} />
+    </UiCard>
   )
 }

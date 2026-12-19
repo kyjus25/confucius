@@ -9,13 +9,13 @@ import {
   PaperclipIcon,
 } from "lucide-react"
 import { toast } from "@/lib/toast"
-import { useAttachments, useTickets } from "@/lib/queries"
-import type { Attachment, Ticket } from "@/lib/types"
+import { useAttachments, useCards } from "@/lib/queries"
+import type { Attachment, Card } from "@/lib/types"
 import { agentName } from "@/lib/agents"
 import { relative } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { Page, PageTitle } from "@/components/page"
-import { AgentAvatar } from "@/components/ticket/meta"
+import { AgentAvatar } from "@/components/card/meta"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
@@ -29,21 +29,21 @@ export const Route = createFileRoute("/attachments")({
 
 interface AttachmentRow {
   attachment: Attachment
-  ticket?: Ticket
-  source: "ticket" | "thread" | "standalone"
+  card?: Card
+  source: "card" | "thread" | "standalone"
   at: string
 }
 
-export function extractAttachments(tickets: Ticket[]): AttachmentRow[] {
+export function extractAttachments(cards: Card[]): AttachmentRow[] {
   const rows: AttachmentRow[] = []
-  for (const c of tickets) {
+  for (const c of cards) {
     for (const a of c.attachments) {
-      rows.push({ attachment: a, ticket: c, source: "ticket", at: c.updated_at })
+      rows.push({ attachment: a, card: c, source: "card", at: c.updated_at })
     }
     for (const m of c.chat) {
       if (m.attachments) {
         for (const a of m.attachments) {
-          rows.push({ attachment: a, ticket: c, source: "thread", at: m.at })
+          rows.push({ attachment: a, card: c, source: "thread", at: m.at })
         }
       }
     }
@@ -59,21 +59,21 @@ function fileIcon(mime: Attachment["mime"]) {
 }
 
 function AttachmentsPage() {
-  const { data: tickets = [], isPending: ticketsPending } = useTickets()
+  const { data: cards = [], isPending: cardsPending } = useCards()
   const { data: standalone = [], isPending: attachmentsPending } = useAttachments()
-  const isPending = ticketsPending || attachmentsPending
+  const isPending = cardsPending || attachmentsPending
   const [kind, setKind] = React.useState<string>("all")
 
   const all = React.useMemo(() => {
-    const rows = extractAttachments(tickets)
+    const rows = extractAttachments(cards)
     const seen = new Set(rows.map((r) => r.attachment.id))
     for (const a of standalone) {
       if (seen.has(a.id)) continue
-      const ticket = a.ticket_id ? tickets.find((t) => t.id === a.ticket_id) : undefined
-      rows.push({ attachment: a, ticket, source: ticket ? "ticket" : "standalone", at: a.created_at ?? "" })
+      const card = a.card_id ? cards.find((t) => t.id === a.card_id) : undefined
+      rows.push({ attachment: a, card, source: card ? "card" : "standalone", at: a.created_at ?? "" })
     }
     return rows.sort((x, y) => +new Date(y.at) - +new Date(x.at))
-  }, [tickets, standalone])
+  }, [cards, standalone])
   const filtered = React.useMemo(() => {
     if (kind === "all") return all
     if (kind === "csv") return all.filter((r) => r.attachment.mime === "text/csv")
@@ -109,7 +109,7 @@ function AttachmentsPage() {
             <TableHeader className="bg-muted/50">
               <TableRow>
                 <TableHead className="h-9 text-xs">File</TableHead>
-                <TableHead className="hidden h-9 text-xs sm:table-cell">Ticket</TableHead>
+                <TableHead className="hidden h-9 text-xs sm:table-cell">Card</TableHead>
                 <TableHead className="hidden h-9 text-xs sm:table-cell">From</TableHead>
                 <TableHead className="hidden h-9 text-xs md:table-cell">Added</TableHead>
                 <TableHead className="h-9 text-right text-xs">Actions</TableHead>
@@ -155,18 +155,18 @@ function AttachmentsPage() {
                             {f.label} · {r.attachment.size}
                             {r.source === "thread" ? " · in thread" : r.source === "standalone" ? " · standalone" : ""}
                           </p>
-                          <p className="max-w-[10.5rem] truncate text-xs text-muted-foreground sm:hidden">{r.ticket?.title ?? "Standalone"}</p>
+                          <p className="max-w-[10.5rem] truncate text-xs text-muted-foreground sm:hidden">{r.card?.title ?? "Standalone"}</p>
                         </div>
                       </div>
                     </TableCell>
                     <TableCell className="hidden max-w-xs sm:table-cell">
-                      {r.ticket ? (
+                      {r.card ? (
                         <Link
-                          to="/tickets/$ticketId"
-                          params={{ ticketId: r.ticket.id }}
+                          to="/cards/$cardId"
+                          params={{ cardId: r.card.id }}
                           className="inline-flex max-w-full items-center gap-1 truncate text-sm font-medium hover:text-primary hover:underline underline-offset-4"
                         >
-                          <span className="truncate">{r.ticket.title}</span>
+                          <span className="truncate">{r.card.title}</span>
                           <ArrowUpRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
                         </Link>
                       ) : (

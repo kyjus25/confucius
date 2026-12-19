@@ -1,7 +1,7 @@
 import * as React from "react"
 import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, BellOffIcon, CalendarIcon, ChevronDownIcon, InfoIcon, PencilLineIcon, RefreshCwIcon, RotateCwIcon, SparklesIcon, XIcon } from "lucide-react"
 import { addDays, addHours, format, nextMonday, set } from "date-fns"
-import type { Answer, Ticket, Option, Question } from "@/lib/types"
+import type { Answer, Card, Option, Question } from "@/lib/types"
 import { useCheckStatus, useRespond, useRetryDelivery, useSnooze } from "@/lib/queries"
 import { agentName } from "@/lib/agents"
 import { cn } from "@/lib/utils"
@@ -43,26 +43,26 @@ export function optionsForQuestion(q: Question): Option[] {
 }
 
 /**
- * Answers a ticket's questions. One question renders as a single decision
+ * Answers a card's questions. One question renders as a single decision
  * (confirm on pick, as before). Multiple render as a stepper: answer
  * advances, back/edit earlier answers, final review, ONE confirm at the
- * end delivering all answers together. Submitting moves the ticket to
+ * end delivering all answers together. Submitting moves the card to
  * Responded: it does not close (the agent marks Done, or asks more).
  */
 export function OptionButtons({
-  ticket,
+  card,
   layout = "list",
   onResponded,
   onSubmit,
 }: {
-  ticket: Ticket
+  card: Card
   layout?: "list" | "inline"
   onResponded?: () => void
   /** Demo override (component showcase): receive answers instead of store. */
   onSubmit?: (answers: Answer[]) => void
 }) {
   const respond = useRespond()
-  const questions = ticket.questions
+  const questions = card.questions
   const multi = questions.length > 1
   const [step, setStep] = React.useState(0)
   const [answers, setAnswers] = React.useState<Record<string, Answer>>({})
@@ -72,8 +72,8 @@ export function OptionButtons({
   const [note, setNote] = React.useState("")
   const [inputValues, setInputValues] = React.useState<Record<string, string>>({})
 
-  // New ticket / new question round resets the stepper.
-  const roundKey = `${ticket.id}:${questions.map((q) => q.id).join(",")}`
+  // New card / new question round resets the stepper.
+  const roundKey = `${card.id}:${questions.map((q) => q.id).join(",")}`
   const [seenRound, setSeenRound] = React.useState(roundKey)
   if (seenRound !== roundKey) {
     setSeenRound(roundKey)
@@ -87,13 +87,13 @@ export function OptionButtons({
   const question: Question | undefined = review ? undefined : questions[Math.min(step, questions.length - 1)]
   const allOptions = React.useMemo(() => (question ? optionsForQuestion(question) : []), [question])
 
-  const inputIdFor = (o: Option) => `option-input-${ticket.id}-${question?.id}-${o.id}`
+  const inputIdFor = (o: Option) => `option-input-${card.id}-${question?.id}-${o.id}`
   const inputKeyFor = (o: Option) => `${question?.id}:${o.id}`
   const inputValueFor = (o: Option) => inputValues[inputKeyFor(o)] ?? (o.input?.default != null ? String(o.input.default) : "")
 
   const commit = (final: Answer[]) => {
     if (onSubmit) onSubmit(final)
-    else respond.mutate({ id: ticket.id, answers: final })
+    else respond.mutate({ id: card.id, answers: final })
     setPending(null)
     setPendingAnswers(null)
     setNoteFor(null)
@@ -174,7 +174,7 @@ export function OptionButtons({
   React.useEffect(() => {
     const h = (e: Event) => {
       const idx = (e as CustomEvent<{ id: string; index: number }>).detail
-      if (idx.id !== ticket.id || review) return
+      if (idx.id !== card.id || review) return
       const o = allOptions[idx.index]
       if (o) pick(o)
     }
@@ -186,7 +186,7 @@ export function OptionButtons({
   React.useEffect(() => {
     const h = (e: Event) => {
       const d = (e as CustomEvent<{ id: string; optionId: string; value?: string; confirmed?: boolean }>).detail
-      if (d.id !== ticket.id) return
+      if (d.id !== card.id) return
       const q = questions.find((qq) => qq.options.some((o) => o.id === d.optionId))
       const o = q?.options.find((oo) => oo.id === d.optionId)
       if (q && o) recordAnswer(q, o, d.value, d.confirmed)
@@ -426,11 +426,11 @@ export function OptionButtons({
 
           {noteFor && (
             <div className="space-y-2 rounded-lg border bg-background p-3">
-              <Label htmlFor={`note-${ticket.id}-${question.id}`} className="text-xs text-muted-foreground">
+              <Label htmlFor={`note-${card.id}-${question.id}`} className="text-xs text-muted-foreground">
                 {noteFor.id === "custom" ? "Custom answer" : `Details for “${noteFor.label}”`}
               </Label>
               <Textarea
-                id={`note-${ticket.id}-${question.id}`}
+                id={`note-${card.id}-${question.id}`}
                 autoFocus
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
@@ -464,12 +464,12 @@ export function OptionButtons({
       ) : null}
 
       <ConfirmPickDialog
-        agent={ticket.source_agent}
+        agent={card.source_agent}
         pending={pending}
         onCancel={() => setPending(null)}
         onConfirm={(p) => question && commit([{ questionId: question.id, prompt: question.prompt, optionId: p.option.id, optionLabel: p.option.label, value: p.value }])}
       />
-      <ConfirmAnswersDialog agent={ticket.source_agent} answers={pendingAnswers} onCancel={() => setPendingAnswers(null)} onConfirm={commit} />
+      <ConfirmAnswersDialog agent={card.source_agent} answers={pendingAnswers} onCancel={() => setPendingAnswers(null)} onConfirm={commit} />
     </div>
   )
 }
@@ -487,7 +487,7 @@ export function snoozePresets() {
   ]
 }
 
-export function SnoozeMenu({ ticket, size = "sm", variant = "outline" }: { ticket: Ticket; size?: "sm" | "default"; variant?: "outline" | "ghost" }) {
+export function SnoozeMenu({ card, size = "sm", variant = "outline" }: { card: Card; size?: "sm" | "default"; variant?: "outline" | "ghost" }) {
   const snooze = useSnooze()
   const [calOpen, setCalOpen] = React.useState(false)
   return (
@@ -503,7 +503,7 @@ export function SnoozeMenu({ ticket, size = "sm", variant = "outline" }: { ticke
         <DropdownMenuContent align="end" className="w-60">
           <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Bring it back…</DropdownMenuLabel>
           {snoozePresets().map((p) => (
-            <DropdownMenuItem key={p.label} onClick={() => snooze.mutate({ id: ticket.id, until: p.until.toISOString(), label: p.label })}>
+            <DropdownMenuItem key={p.label} onClick={() => snooze.mutate({ id: card.id, until: p.until.toISOString(), label: p.label })}>
               <span className="first-letter:uppercase">{p.label.replace(/^(for|until) /, "")}</span>
               <DropdownMenuShortcut>{format(p.until, "EEE h:mma").toLowerCase()}</DropdownMenuShortcut>
             </DropdownMenuItem>
@@ -515,19 +515,19 @@ export function SnoozeMenu({ ticket, size = "sm", variant = "outline" }: { ticke
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <SnoozeCalendarDialog ticket={ticket} open={calOpen} onOpenChange={setCalOpen} />
+      <SnoozeCalendarDialog card={card} open={calOpen} onOpenChange={setCalOpen} />
     </>
   )
 }
 
 // ───────────── Dismiss (asks why) ─────────────
-export function DismissButton({ ticket, size = "sm", variant = "ghost", onDone, iconOnly }: { ticket: Ticket; size?: "sm" | "default"; variant?: "ghost" | "outline"; onDone?: () => void; iconOnly?: boolean }) {
+export function DismissButton({ card, size = "sm", variant = "ghost", onDone, iconOnly }: { card: Card; size?: "sm" | "default"; variant?: "ghost" | "outline"; onDone?: () => void; iconOnly?: boolean }) {
   const [open, setOpen] = React.useState(false)
   React.useEffect(() => {
-    const h = (e: Event) => (e as CustomEvent<string>).detail === ticket.id && setOpen(true)
+    const h = (e: Event) => (e as CustomEvent<string>).detail === card.id && setOpen(true)
     window.addEventListener("confucius:dismiss", h)
     return () => window.removeEventListener("confucius:dismiss", h)
-  }, [ticket.id])
+  }, [card.id])
   return (
     <>
       {iconOnly ? (
@@ -545,26 +545,26 @@ export function DismissButton({ ticket, size = "sm", variant = "ghost", onDone, 
           Dismiss
         </Button>
       )}
-      <DismissDialog ticket={ticket} open={open} onOpenChange={setOpen} onDone={onDone} />
+      <DismissDialog card={card} open={open} onOpenChange={setOpen} onDone={onDone} />
     </>
   )
 }
 
 
 // ───────────── Responded ─────────────
-export function RespondedPanel({ ticket }: { ticket: Ticket }) {
+export function RespondedPanel({ card }: { card: Card }) {
   const retryDelivery = useRetryDelivery()
-  if (ticket.status !== "responded" && !(ticket.status === "done" && ticket.responses.length > 0)) return null
+  if (card.status !== "responded" && !(card.status === "done" && card.responses.length > 0)) return null
   return (
     <div className="space-y-3 rounded-xl border border-success/25 bg-success/[0.04] p-4">
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant="outline" className="gap-1 border-success/30 bg-success/10 text-success">
           <CheckIcon className="size-3" />
-          {ticket.status === "done" ? "Done" : "Responded"}
+          {card.status === "done" ? "Done" : "Responded"}
         </Badge>
-        {ticket.decision && <DeliveryBadge status={ticket.decision.delivery} attempts={ticket.decision.attempts} className="ml-auto" />}
+        {card.decision && <DeliveryBadge status={card.decision.delivery} attempts={card.decision.attempts} className="ml-auto" />}
       </div>
-      {ticket.responses.map((r) => (
+      {card.responses.map((r) => (
         <div key={r.id} className="space-y-1">
           <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Round {r.round}</p>
           <ul className="space-y-1 text-sm">
@@ -577,9 +577,9 @@ export function RespondedPanel({ ticket }: { ticket: Ticket }) {
           </ul>
         </div>
       ))}
-      {ticket.status === "responded" && ticket.decision && ["retrying", "failed"].includes(ticket.decision.delivery) && (
+      {card.status === "responded" && card.decision && ["retrying", "failed"].includes(card.decision.delivery) && (
         <div className="flex flex-wrap items-center gap-2 border-t border-success/15 pt-3">
-          <Button size="xs" variant="outline" onClick={() => retryDelivery.mutate({ id: ticket.id })}>
+          <Button size="xs" variant="outline" onClick={() => retryDelivery.mutate({ id: card.id })}>
             <RotateCwIcon />
             Retry delivery
           </Button>
@@ -589,13 +589,13 @@ export function RespondedPanel({ ticket }: { ticket: Ticket }) {
   )
 }
 
-// Prior answer rounds, shown when a responded ticket re-opens with new questions.
-export function EarlierRounds({ ticket }: { ticket: Ticket }) {
-  if (ticket.status !== "open" || ticket.responses.length === 0) return null
+// Prior answer rounds, shown when a responded card re-opens with new questions.
+export function EarlierRounds({ card }: { card: Card }) {
+  if (card.status !== "open" || card.responses.length === 0) return null
   return (
     <div className="space-y-2 rounded-xl border bg-muted/30 p-4">
       <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Earlier</p>
-      {ticket.responses.map((r) => (
+      {card.responses.map((r) => (
         <div key={r.id} className="space-y-1">
           <p className="text-[11px] font-medium text-muted-foreground">Round {r.round}</p>
           <ul className="space-y-1 text-sm">
@@ -612,19 +612,19 @@ export function EarlierRounds({ ticket }: { ticket: Ticket }) {
   )
 }
 
-export function StatusCheckButton({ ticket, size = "sm", variant = "ghost", label }: { ticket: Ticket; size?: "sm" | "default"; variant?: "ghost" | "outline"; label?: string }) {
+export function StatusCheckButton({ card, size = "sm", variant = "ghost", label }: { card: Card; size?: "sm" | "default"; variant?: "ghost" | "outline"; label?: string }) {
   const statusCheck = useCheckStatus()
-  const isDash = ticket.kind === "dashboard"
+  const isDash = card.intent === "track"
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button size={size} variant={variant} onClick={() => statusCheck.mutate({ id: ticket.id, isDash })}>
+        <Button size={size} variant={variant} onClick={() => statusCheck.mutate({ id: card.id, isDash })}>
           <RefreshCwIcon />
           {label ?? (isDash ? "Recalculate" : "Check status")}
         </Button>
       </TooltipTrigger>
       <TooltipContent className="max-w-56">
-        {isDash ? "Refresh now." : `Ask ${agentName(ticket.source_agent)} to recheck.`}
+        {isDash ? "Refresh now." : `Ask ${agentName(card.source_agent)} to recheck.`}
       </TooltipContent>
     </Tooltip>
   )

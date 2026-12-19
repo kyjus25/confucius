@@ -1,7 +1,7 @@
 // Business operations behind the Nitro handlers. Authorization boundary
 // (PRD 5.8/5.13): the human decides/snoozes/dismisses; the owning agent
 // pushes updates, follow-up questions, Done/Resolved/Withdrawn; cross-agent
-// input lands in chat as a suggestion and can never mutate the ticket.
+// input lands in chat as a suggestion and can never mutate the card.
 // Done/Resolved (and other terminal states) are frozen.
 
 import { mkdirSync, writeFileSync } from "node:fs"
@@ -10,18 +10,18 @@ import { badRequest, conflict, forbidden, notFound } from "./errors"
 import { listAgents, type Principal } from "./db"
 import {
   deleteCalendarEvent,
-  findTicketsByDedupe,
+  findCardsByDedupe,
   getCalendarEvent,
   getResponse,
-  getTicket,
-  getTicketByDedupe,
+  getCard,
+  getCardByDedupe,
   insertCalendarEvent,
   insertStandaloneAttachment,
   listAttachments,
   legacyEventId,
   listCalendarEvents,
-  listTickets,
-  persistTicket,
+  listCards,
+  persistCard,
   pollResponses,
   setAttachmentStorage,
   syncLegacyEvent,
@@ -29,35 +29,36 @@ import {
   type CalendarEventFilters,
   type StoredCalendarEvent,
   type StoredResponse,
-  type TicketFilters,
+  type CardFilters,
 } from "./store"
 import { scheduleWake } from "./wake"
 import {
   assertEventRange,
   validateAnswers,
   validateAttachments,
+  validatePush,
   validateQuestions,
   type CalendarEventPatch,
   type CalendarEventPayload,
   type PushPayload,
 } from "./validate"
 import { buildResponseRound, answerSummary } from "../src/lib/response"
-import { SCHEMA_VERSION, type Attachment, type CalendarEvent, type ChatMessage, type HistoryEntry, type Question, type Ticket } from "../src/lib/types"
+import { SCHEMA_VERSION, type Attachment, type CalendarEvent, type ChatMessage, type HistoryEntry, type Question, type Card } from "../src/lib/types"
 
-const TERMINAL: Ticket["status"][] = ["done", "dismissed", "resolved", "withdrawn", "acknowledged"]
+const TERMINAL: Card["status"][] = ["done", "dismissed", "resolved", "withdrawn", "acknowledged"]
 const nowIso = () => new Date().toISOString()
 const uid = () => crypto.randomUUID()
 
 const agentDisplayName = (id: string) => listAgents().find((a) => a.id === id)?.name ?? id
 
-/** Date model: deadline = must act by (stays on the ticket); calendar
- * events = when things happen (own resource, many per ticket/card);
+/** Date model: deadline = must act by (stays on the card); calendar
+ * events = when things happen (own resource, many per card);
  * expires_at = decision lapses. The old single event_at/event_end
  * push fields remain as a deprecated alias syncing one linked event,
  * so agents written against them keep working; new code uses
  * /api/calendar-events. */
 function resolveLegacyAlias(
-  ticketId: string | null,
+  cardId: string | null,
   provided: Set<string>,
   eventAt: string | null | undefined,
   eventEnd: string | null | undefined,
@@ -67,7 +68,7 @@ function resolveLegacyAlias(
     if (eventEnd) throw badRequest("event_end requires event_at")
     return { delete: true }
   }
-  const existing = ticketId ? getCalendarEvent(legacyEventId(ticketId)) : null
+  const existing = cardId ? getCalendarEvent(legacyEventId(cardId)) : null
   const start = provided.has("event_at") ? eventAt! : existing?.start_at
   if (!start) throw badRequest("event_end requires event_at")
   const end = provided.has("event_end") ? eventEnd : existing?.end_at
@@ -76,54 +77,54 @@ function resolveLegacyAlias(
 }
 
 function syncLegacyAlias(
-  ticket: Ticket,
+  card: Card,
   provided: Set<string>,
   eventAt: string | null | undefined,
   eventEnd: string | null | undefined,
-): Ticket {
-  const resolved = resolveLegacyAlias(ticket.id, provided, eventAt, eventEnd)
-  if (!resolved) return ticket
-  if ("delete" in resolved) syncLegacyEvent(ticket, null, null)
-  else syncLegacyEvent(ticket, resolved.start, resolved.end)
-  return getTicket(ticket.id) ?? ticket
+): Card {
+  const resolved = resolveLegacyAlias(card.id, provided, eventAt, eventEnd)
+  if (!resolved) return card
+  if ("delete" in resolved) syncLegacyEvent(card, null, null)
+  else syncLegacyEvent(card, resolved.start, resolved.end)
+  return getCard(card.id) ?? card
 }
 
-function load(id: string): Ticket {
-  const t = getTicket(id)
-  if (!t) throw notFound("Ticket not found")
+function load(id: string): Card {
+  const t = getCard(id)
+  if (!t) throw notFound("Card not found")
   return t
 }
 
-function assertVisible(t: Ticket, p: Principal) {
-  if (p.role === "agent" && t.source_agent !== p.agentId) throw notFound("Ticket not found")
+function assertVisible(t: Card, p: Principal) {
+  if (p.role === "agent" && t.source_agent !== p.agentId) throw notFound("Card not found")
 }
 
-function assertNotFrozen(t: Ticket) {
+function assertNotFrozen(t: Card) {
   if (TERMINAL.includes(t.status))
-    throw conflict(`Ticket is ${t.status} and frozen. Push a new ticket with a new dedupe_key and link it via relates_to.`)
+    throw conflict(`Card is ${t.status} and frozen. Push a new card with a new dedupe_key and link it via relates_to.`)
 }
 
 function assertOwner(p: Principal, action: string) {
   if (p.role !== "owner") throw forbidden(`Only the owner can ${action}`)
 }
 
-function assertOwningAgentOrOwner(t: Ticket, p: Principal, action: string) {
+function assertOwningAgentOrOwner(t: Card, p: Principal, action: string) {
   if (p.role === "agent" && t.source_agent !== p.agentId)
     throw forbidden(`Only the owning agent (${agentDisplayName(t.source_agent)}) can ${action}; cross-agent changes are suggestions via chat`)
 }
 
-const log = (t: Ticket, who: HistoryEntry["who"], kind: HistoryEntry["kind"], note: string): Ticket => ({
+const log = (t: Card, who: HistoryEntry["who"], kind: HistoryEntry["kind"], note: string): Card => ({
   ...t,
   history: [...t.history, { at: nowIso(), who, kind, note }],
 })
 
 // --- Reads -------------------------------------------------------------------
 
-export function listTicketsFor(p: Principal, filters: TicketFilters): Ticket[] {
-  return listTickets(p.role === "agent" ? { ...filters, sourceAgent: p.agentId } : filters)
+export function listCardsFor(p: Principal, filters: CardFilters): Card[] {
+  return listCards(p.role === "agent" ? { ...filters, sourceAgent: p.agentId } : filters)
 }
 
-export function getTicketFor(p: Principal, id: string): Ticket {
+export function getCardFor(p: Principal, id: string): Card {
   const t = load(id)
   assertVisible(t, p)
   return t
@@ -132,22 +133,22 @@ export function getTicketFor(p: Principal, id: string): Ticket {
 // --- Push (create-or-update by dedupe_key) -------------------------------------
 
 const PATCHABLE = [
-  "kind", "title", "short_title", "summary", "recommendation", "waiting_on", "urgency", "tags",
+  "intent", "title", "short_title", "summary", "recommendation", "waiting_on", "urgency", "tags",
   "expires_at", "deadline", "links", "relates_to", "components", "questions", "provenance", "attachments",
 ] as const
 
-export function pushTicket(p: Principal, payload: PushPayload): Ticket {
+export function pushCard(p: Principal, payload: PushPayload): Card {
   let source: string | undefined = payload.source_agent
   if (p.role === "agent") {
-    if (source && source !== p.agentId) throw forbidden("Agents can only push tickets as themselves")
+    if (source && source !== p.agentId) throw forbidden("Agents can only push cards as themselves")
     source = p.agentId
   }
 
-  let existing: Ticket | null = null
+  let existing: Card | null = null
   if (source) {
-    existing = getTicketByDedupe(source, payload.dedupe_key)
+    existing = getCardByDedupe(source, payload.dedupe_key)
   } else {
-    const matches = findTicketsByDedupe(payload.dedupe_key)
+    const matches = findCardsByDedupe(payload.dedupe_key)
     if (matches.length === 1) {
       existing = matches[0]
       source = existing.source_agent
@@ -155,20 +156,20 @@ export function pushTicket(p: Principal, payload: PushPayload): Ticket {
       throw badRequest(`dedupe_key "${payload.dedupe_key}" exists for multiple agents; pass source_agent`)
     }
   }
-  if (!source) throw badRequest("source_agent is required to create a ticket")
+  if (!source) throw badRequest("source_agent is required to create a card")
 
   const at = nowIso()
   if (existing) {
     assertNotFrozen(existing)
-    assertOwningAgentOrOwner(existing, p, "update this ticket")
+    assertOwningAgentOrOwner(existing, p, "update this card")
     const provided = new Set(payload.provided)
-    const next: Ticket = { ...existing, updated_at: at }
+    const next: Card = { ...existing, updated_at: at }
     for (const f of PATCHABLE) {
-      if (!provided.has(f)) continue
+      if (!provided.has(f) && !(f === "intent" && provided.has("kind"))) continue
       if (f === "attachments") next.attachments = payload.attachments
       else (next as unknown as Record<string, unknown>)[f] = (payload as unknown as Record<string, unknown>)[f]
     }
-    const rank = { now: 0, today: 1, whenever: 2 } as const
+    const rank = { urgent: 0, today: 1, normal: 2 } as const
     if (existing.status === "snoozed" && rank[next.urgency] < rank[existing.urgency]) {
       next.status = "open"
       next.snoozed_until = undefined
@@ -177,13 +178,13 @@ export function pushTicket(p: Principal, payload: PushPayload): Ticket {
     const note = payload.change_note ?? "Updated in place"
     next.change_note = note
     next.history_summary = [...existing.history_summary, note]
-    const saved = persistTicket(log(next, source as Ticket["source_agent"], "updated", note))
+    const saved = persistCard(log(next, source as Card["source_agent"], "updated", note))
     return syncLegacyAlias(saved, provided, payload.event_at, payload.event_end)
   }
 
   const provided = new Set(payload.provided)
   resolveLegacyAlias(null, provided, payload.event_at, payload.event_end)
-  const created: Ticket = {
+  const created: Card = {
     id: uid(),
     schema_version: payload.schema_version,
     created_at: at,
@@ -191,8 +192,8 @@ export function pushTicket(p: Principal, payload: PushPayload): Ticket {
     expires_at: payload.expires_at,
     deadline: payload.deadline ?? undefined,
     events: [],
-    source_agent: source as Ticket["source_agent"],
-    kind: payload.kind,
+    source_agent: source as Card["source_agent"],
+    intent: payload.intent,
     title: payload.title,
     short_title: payload.short_title,
     summary: payload.summary,
@@ -209,22 +210,22 @@ export function pushTicket(p: Principal, payload: PushPayload): Ticket {
     questions: payload.questions,
     responses: [],
     provenance: payload.provenance ?? { basis: "Pushed by agent", infoAge: at, confidence: "high" },
-    history: [{ at, who: source as Ticket["source_agent"], kind: "created", note: payload.change_note ?? "Ticket created" }],
+    history: [{ at, who: source as Card["source_agent"], kind: "created", note: payload.change_note ?? "Card created" }],
     history_summary: payload.change_note ? [payload.change_note] : [],
     chat: [],
     attachments: payload.attachments,
   }
-  return syncLegacyAlias(persistTicket(created), provided, payload.event_at, payload.event_end)
+  return syncLegacyAlias(persistCard(created), provided, payload.event_at, payload.event_end)
 }
 
 // --- Patch ---------------------------------------------------------------------
 
-export function patchTicket(p: Principal, id: string, patch: Partial<PushPayload> & { change_note?: string }): Ticket {
+export function patchCard(p: Principal, id: string, patch: Partial<PushPayload> & { change_note?: string }): Card {
   const t = load(id)
   assertVisible(t, p)
   assertNotFrozen(t)
-  assertOwningAgentOrOwner(t, p, "patch this ticket")
-  const next: Ticket = { ...t, updated_at: nowIso() }
+  assertOwningAgentOrOwner(t, p, "patch this card")
+  const next: Card = { ...t, updated_at: nowIso() }
   for (const f of PATCHABLE) {
     if (!(f in patch)) continue
     if (f === "attachments") continue // attachments change via push/upload only
@@ -236,22 +237,22 @@ export function patchTicket(p: Principal, id: string, patch: Partial<PushPayload
   const note = patch.change_note ?? "Updated"
   next.change_note = note
   next.history_summary = [...t.history_summary, note]
-  const saved = persistTicket(log(next, t.source_agent, "updated", note))
+  const saved = persistCard(log(next, t.source_agent, "updated", note))
   return syncLegacyAlias(saved, provided, patch.event_at, patch.event_end)
 }
 
 // --- Calendar events -----------------------------------------------------------
-// Own resource linked to a ticket/dashboard card by reference_id.
-// Visibility follows the referenced ticket: owner sees everything, an
-// agent only events on its own tickets/cards (others are 404, as with
-// tickets). Events are not ticket mutations, so a frozen ticket can
-// still gain a historical event; the calendar hides terminal tickets'
+// Own resource linked to a card/dashboard card by card_id.
+// Visibility follows the referenced card: owner sees everything, an
+// agent only events on its own cards (others are 404, as with
+// cards). Events are not card mutations, so a frozen card can
+// still gain a historical event; the calendar hides terminal cards'
 // events either way.
 
-function loadReference(p: Principal, referenceId: string): Ticket {
-  const t = getTicket(referenceId)
+function loadCardForEvent(p: Principal, cardId: string): Card {
+  const t = getCard(cardId)
   if (!t || (p.role === "agent" && t.source_agent !== p.agentId))
-    throw notFound(`Reference not found: ${referenceId} (reference_id must be an existing ticket or dashboard card id)`)
+    throw notFound(`Card not found: ${cardId} (card_id must be an existing card id)`)
   return t
 }
 
@@ -262,7 +263,7 @@ function loadCalendarEvent(p: Principal, id: string): StoredCalendarEvent {
 }
 
 export function listCalendarEventsFor(p: Principal, filters: CalendarEventFilters): StoredCalendarEvent[] {
-  if (filters.referenceId) loadReference(p, filters.referenceId)
+  if (filters.cardId) loadCardForEvent(p, filters.cardId)
   return listCalendarEvents(p.role === "agent" ? { ...filters, sourceAgent: p.agentId } : filters)
 }
 
@@ -271,11 +272,28 @@ export function getCalendarEventFor(p: Principal, id: string): StoredCalendarEve
 }
 
 export function createCalendarEvent(p: Principal, payload: CalendarEventPayload): StoredCalendarEvent {
-  if (payload.reference_id) loadReference(p, payload.reference_id)
+  let cardId = payload.card_id
+  if (!cardId && payload.card) {
+    // Inline shorthand: one call calendars the happening AND creates
+    // its provenance card (note intent unless overridden: calendar/
+    // search/history only, never dashboard or inbox).
+    const inline = payload.card
+    const card = pushCard(p, validatePush({
+      intent: "note",
+      urgency: "normal",
+      ...inline,
+      title: inline.title ?? payload.title,
+      summary: inline.summary ?? payload.title,
+      dedupe_key: inline.dedupe_key ?? `calendar:${payload.title}:${payload.start_at}`,
+    }))
+    cardId = card.id
+  }
+  if (!cardId) throw badRequest("Calendar events require a card: pass card_id or inline card")
+  loadCardForEvent(p, cardId)
   const at = nowIso()
   const ev: CalendarEvent = {
     id: uid(),
-    reference_id: payload.reference_id,
+    card_id: cardId,
     title: payload.title,
     start_at: payload.start_at,
     end_at: payload.end_at,
@@ -287,10 +305,10 @@ export function createCalendarEvent(p: Principal, payload: CalendarEventPayload)
 
 export function patchCalendarEvent(p: Principal, id: string, patch: CalendarEventPatch): StoredCalendarEvent {
   const existing = loadCalendarEvent(p, id)
-  if (patch.reference_id && patch.reference_id !== existing.reference_id) loadReference(p, patch.reference_id)
+  if (patch.card_id && patch.card_id !== existing.card_id) loadCardForEvent(p, patch.card_id)
   const next: CalendarEvent = {
     id: existing.id,
-    reference_id: patch.reference_id === undefined ? existing.reference_id : patch.reference_id,
+    card_id: patch.card_id === undefined ? existing.card_id : patch.card_id!,
     title: patch.title ?? existing.title,
     start_at: patch.start_at ?? existing.start_at,
     end_at: patch.end_at === undefined ? existing.end_at : (patch.end_at ?? undefined),
@@ -308,29 +326,29 @@ export function deleteCalendarEventFor(p: Principal, id: string): void {
 
 // --- Human actions ---------------------------------------------------------------
 
-export function respond(p: Principal, id: string, answersRaw: unknown): Ticket {
-  assertOwner(p, "respond to tickets")
+export function respond(p: Principal, id: string, answersRaw: unknown): Card {
+  assertOwner(p, "respond to cards")
   const t = load(id)
   assertNotFrozen(t)
-  if (t.questions.length === 0) throw conflict("Ticket has no questions to answer")
+  if (t.questions.length === 0) throw conflict("Card has no questions to answer")
   const answers = validateAnswers(t, answersRaw)
   const at = nowIso()
   const round = t.responses.length + 1
   const submission = buildResponseRound(answers, round, at, `dec-${uid()}`)
-  const next: Ticket = {
+  const next: Card = {
     ...t,
     status: "responded",
     updated_at: at,
     change_note: `Round ${round} answered`,
     responses: [...t.responses, submission],
   }
-  const saved = persistTicket(log(next, "owner", "responded", `Round ${round}: ${answerSummary(answers)}`))
-  scheduleWake(saved, "decision")
+  const saved = persistCard(log(next, "owner", "responded", `Round ${round}: ${answerSummary(answers)}`))
+  scheduleWake(saved, "decide")
   return saved
 }
 
-export function dismiss(p: Principal, id: string, reason: string): Ticket {
-  assertOwner(p, "dismiss tickets")
+export function dismiss(p: Principal, id: string, reason: string): Card {
+  assertOwner(p, "dismiss cards")
   const t = load(id)
   assertNotFrozen(t)
   if (!reason?.trim()) throw badRequest("Dismissal requires a reason")
@@ -338,7 +356,7 @@ export function dismiss(p: Principal, id: string, reason: string): Ticket {
   const round = t.responses.length + 1
   // A dismissal is a decision round with a note instead of answers (the
   // agents page renders it as "Dismissed"); buildResponseRound assumes >=1.
-  const dismissal: Ticket["responses"][number] = {
+  const dismissal: Card["responses"][number] = {
     id: `dec-${uid()}`,
     round,
     at,
@@ -347,102 +365,102 @@ export function dismiss(p: Principal, id: string, reason: string): Ticket {
     delivery: "recorded",
     attempts: 1,
   }
-  const next: Ticket = {
+  const next: Card = {
     ...t,
     status: "dismissed",
     updated_at: at,
     resolution: { kind: "Dismissed", at, detail: `“${reason.trim()}”` },
     responses: [...t.responses, dismissal],
   }
-  const saved = persistTicket(log(next, "owner", "dismissed", reason.trim()))
+  const saved = persistCard(log(next, "owner", "dismissed", reason.trim()))
   scheduleWake(saved, "dismissed")
   return saved
 }
 
-export function snooze(p: Principal, id: string, until: string, label?: string): Ticket {
-  assertOwner(p, "snooze tickets")
+export function snooze(p: Principal, id: string, until: string, label?: string): Card {
+  assertOwner(p, "snooze cards")
   const t = load(id)
   assertNotFrozen(t)
   if (!until || Number.isNaN(new Date(until).getTime())) throw badRequest("snooze requires a valid `until` ISO timestamp")
-  const next: Ticket = { ...t, status: "snoozed", snoozed_until: until, updated_at: nowIso() }
-  return persistTicket(log(next, "owner", "snoozed", `Snoozed ${label ?? until}`))
+  const next: Card = { ...t, status: "snoozed", snoozed_until: until, updated_at: nowIso() }
+  return persistCard(log(next, "owner", "snoozed", `Snoozed ${label ?? until}`))
 }
 
-export function unsnooze(p: Principal, id: string): Ticket {
-  assertOwner(p, "unsnooze tickets")
+export function unsnooze(p: Principal, id: string): Card {
+  assertOwner(p, "unsnooze cards")
   const t = load(id)
   assertNotFrozen(t)
-  const next: Ticket = { ...t, status: "open", snoozed_until: undefined, updated_at: nowIso() }
-  return persistTicket(log(next, "owner", "snoozed", "Unsnoozed"))
+  const next: Card = { ...t, status: "open", snoozed_until: undefined, updated_at: nowIso() }
+  return persistCard(log(next, "owner", "snoozed", "Unsnoozed"))
 }
 
-export function acknowledge(p: Principal, id: string): Ticket {
-  assertOwner(p, "acknowledge tickets")
+export function acknowledge(p: Principal, id: string): Card {
+  assertOwner(p, "acknowledge cards")
   const t = load(id)
-  if (t.kind !== "fyi" || t.status !== "open") return t
+  if (t.intent !== "know" || t.status !== "open") return t
   const at = nowIso()
-  const next: Ticket = { ...t, status: "acknowledged", updated_at: at, resolution: { kind: "Acknowledged", at, detail: "Opened." } }
-  return persistTicket(log(next, "owner", "acknowledged", "FYI opened"))
+  const next: Card = { ...t, status: "acknowledged", updated_at: at, resolution: { kind: "Acknowledged", at, detail: "Opened." } }
+  return persistCard(log(next, "owner", "acknowledged", "FYI opened"))
 }
 
-export function statusCheck(p: Principal, id: string): Ticket {
+export function statusCheck(p: Principal, id: string): Card {
   assertOwner(p, "request a status check")
   const t = load(id)
   assertNotFrozen(t)
   // Recorded for the owning agent to poll; Confucius itself never simulates
-  // the agent. The agent re-verifies and patches/withdraws the ticket.
-  const note = t.kind === "dashboard" ? "Asked agent to recalculate" : "Asked agent to check status"
-  const saved = persistTicket(log(t, "owner", "status_check", note))
+  // the agent. The agent re-verifies and patches/withdraws the card.
+  const note = t.intent === "track" ? "Asked agent to recalculate" : "Asked agent to check status"
+  const saved = persistCard(log(t, "owner", "status_check", note))
   scheduleWake(saved, "status_check")
   return saved
 }
 
 // --- Agent actions ---------------------------------------------------------------
 
-function closeOut(t: Ticket, status: Ticket["status"], kind: HistoryEntry["kind"], resolutionKind: NonNullable<Ticket["resolution"]>["kind"], detail: string, who: HistoryEntry["who"]): Ticket {
+function closeOut(t: Card, status: Card["status"], kind: HistoryEntry["kind"], resolutionKind: NonNullable<Card["resolution"]>["kind"], detail: string, who: HistoryEntry["who"]): Card {
   const at = nowIso()
-  const next: Ticket = { ...t, status, updated_at: at, change_note: undefined, resolution: { kind: resolutionKind, at, detail } }
-  return persistTicket(log(next, who, kind, detail))
+  const next: Card = { ...t, status, updated_at: at, change_note: undefined, resolution: { kind: resolutionKind, at, detail } }
+  return persistCard(log(next, who, kind, detail))
 }
 
-export function markDone(p: Principal, id: string, detail?: string): Ticket {
+export function markDone(p: Principal, id: string, detail?: string): Card {
   const t = load(id)
-  assertOwningAgentOrOwner(t, p, "mark this ticket Done")
-  if (t.status !== "responded") throw conflict("Only a responded ticket can be marked Done")
+  assertOwningAgentOrOwner(t, p, "mark this card Done")
+  if (t.status !== "responded") throw conflict("Only a responded card can be marked Done")
   const text = detail?.trim() || `${agentDisplayName(t.source_agent)} marked it Done.`
   return closeOut(t, "done", "done", "Done", text, t.source_agent)
 }
 
-export function resolveTicket(p: Principal, id: string, detail?: string): Ticket {
+export function resolveCard(p: Principal, id: string, detail?: string): Card {
   const t = load(id)
-  assertOwningAgentOrOwner(t, p, "resolve this ticket")
+  assertOwningAgentOrOwner(t, p, "resolve this card")
   assertNotFrozen(t)
   const text = detail?.trim() || `${agentDisplayName(t.source_agent)} resolved it.`
   return closeOut(t, "resolved", "resolved", "Resolved", text, t.source_agent)
 }
 
-export function withdrawTicket(p: Principal, id: string, detail?: string): Ticket {
+export function withdrawCard(p: Principal, id: string, detail?: string): Card {
   const t = load(id)
-  assertOwningAgentOrOwner(t, p, "withdraw this ticket")
+  assertOwningAgentOrOwner(t, p, "withdraw this card")
   assertNotFrozen(t)
   const text = detail?.trim() || "Withdrawn by agent (resolved elsewhere)."
   return closeOut(t, "withdrawn", "withdrawn", "Withdrawn", text, t.source_agent)
 }
 
-export function addQuestions(p: Principal, id: string, questionsRaw: unknown, note?: string): Ticket {
+export function addQuestions(p: Principal, id: string, questionsRaw: unknown, note?: string): Card {
   const t = load(id)
   assertOwningAgentOrOwner(t, p, "add follow-up questions")
-  if (t.status !== "responded") throw conflict("Follow-up questions require a responded ticket")
+  if (t.status !== "responded") throw conflict("Follow-up questions require a responded card")
   const questions: Question[] = validateQuestions(questionsRaw)
   if (questions.length === 0) throw badRequest("questions must be a non-empty array")
   const text = note?.trim() || `${agentDisplayName(t.source_agent)}: ${questions.length} follow-up question${questions.length === 1 ? "" : "s"}`
-  const next: Ticket = { ...t, status: "open", questions, updated_at: nowIso(), change_note: text }
-  return persistTicket(log(next, t.source_agent, "questions", text))
+  const next: Card = { ...t, status: "open", questions, updated_at: nowIso(), change_note: text }
+  return persistCard(log(next, t.source_agent, "questions", text))
 }
 
 // --- Chat ------------------------------------------------------------------------
 
-export function postChat(p: Principal, id: string, body: string, attachmentsRaw?: unknown): Ticket {
+export function postChat(p: Principal, id: string, body: string, attachmentsRaw?: unknown): Card {
   const t = load(id)
   assertNotFrozen(t)
   if (!body?.trim() && !attachmentsRaw) throw badRequest("Chat message requires a body or attachments")
@@ -458,43 +476,43 @@ export function postChat(p: Principal, id: string, body: string, attachmentsRaw?
         suggestion: { by: p.agentId as NonNullable<ChatMessage["suggestion"]>["by"], summary: body ?? "" },
       }
     : { id: uid(), at: nowIso(), from: p.agentId as ChatMessage["from"], body: body ?? "", attachments }
-  const next: Ticket = { ...t, chat: [...t.chat, msg] }
-  // Suggestions don't bump the ticket or its updated_at; owner/owning-agent
+  const next: Card = { ...t, chat: [...t.chat, msg] }
+  // Suggestions don't bump the card or its updated_at; owner/owning-agent
   // messages are ordinary chat. (No simulated agent replies: the owning
   // agent answers by POSTing chat with its own key.)
-  const saved = persistTicket(next)
+  const saved = persistCard(next)
   if (p.role === "owner") scheduleWake(saved, "chat")
   return saved
 }
 
 // --- Delivery (durable poll) -----------------------------------------------------
 
-export function retryDelivery(p: Principal, id: string): Ticket {
+export function retryDelivery(p: Principal, id: string): Card {
   const t = load(id)
-  assertOwningAgentOrOwner(t, p, "retry delivery for this ticket")
-  if (t.responses.length === 0) throw conflict("Ticket has no recorded decision to retry")
+  assertOwningAgentOrOwner(t, p, "retry delivery for this card")
+  if (t.responses.length === 0) throw conflict("Card has no recorded decision to retry")
   const latest = t.responses[t.responses.length - 1]
   const at = nowIso()
-  const next: Ticket = {
+  const next: Card = {
     ...t,
     responses: t.responses.map((r) => (r.id === latest.id ? { ...r, delivery: "recorded" as const, attempts: r.attempts + 1, lastAttemptAt: at } : r)),
   }
-  const saved = persistTicket(next)
-  scheduleWake(saved, "decision")
+  const saved = persistCard(next)
+  scheduleWake(saved, "decide")
   return saved
 }
 
 export function ackDecision(p: Principal, decisionId: string): StoredResponse {
   const stored = getResponse(decisionId)
   if (!stored) throw notFound("Decision not found")
-  const t = load(stored.ticket_id)
+  const t = load(stored.card_id)
   assertOwningAgentOrOwner(t, p, "ack this decision")
   const at = nowIso()
-  const next: Ticket = {
+  const next: Card = {
     ...t,
     responses: t.responses.map((r) => (r.id === decisionId ? { ...r, delivery: "acked" as const, lastAttemptAt: at } : r)),
   }
-  persistTicket(log(next, "system", "delivered", "Agent fetched the decision"))
+  persistCard(log(next, "system", "delivered", "Agent fetched the decision"))
   const updated = getResponse(decisionId)
   if (!updated) throw notFound("Decision not found")
   return updated
@@ -512,12 +530,12 @@ export function attachmentsDir(): string {
 }
 
 export function uploadAttachment(p: Principal, id: string | null, file: { name: string; mime: string; data: Uint8Array }): Attachment {
-  // Ticket association is optional: no id means a standalone upload,
+  // Card association is optional: no id means a standalone upload,
   // listable in the Attachments view like any other file.
   const t = id ? load(id) : null
   if (t) {
     assertNotFrozen(t)
-    assertOwningAgentOrOwner(t, p, "attach files to this ticket")
+    assertOwningAgentOrOwner(t, p, "attach files to this card")
   }
   const attId = `att-${uid()}`
   const safeName = file.name.replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 120) || "file"
@@ -526,9 +544,9 @@ export function uploadAttachment(p: Principal, id: string | null, file: { name: 
   const storagePath = join(dir, `${attId}-${safeName}`)
   writeFileSync(storagePath, file.data)
   const size = file.data.length < 1024 ? `${file.data.length} B` : file.data.length < 1024 * 1024 ? `${Math.round(file.data.length / 1024)} KB` : `${(file.data.length / (1024 * 1024)).toFixed(1)} MB`
-  const meta: Attachment = { id: attId, name: file.name, size, mime: file.mime as Attachment["mime"], from: p.agentId as Attachment["from"], ticket_id: t?.id ?? null, created_at: nowIso() }
+  const meta: Attachment = { id: attId, name: file.name, size, mime: file.mime as Attachment["mime"], from: p.agentId as Attachment["from"], card_id: t?.id ?? null, created_at: nowIso() }
   if (t) {
-    persistTicket({ ...t, attachments: [...t.attachments, meta], updated_at: nowIso() })
+    persistCard({ ...t, attachments: [...t.attachments, meta], updated_at: nowIso() })
     setAttachmentStorage(attId, storagePath, file.data.length)
     return meta
   }

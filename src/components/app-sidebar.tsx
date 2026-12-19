@@ -10,7 +10,7 @@ import {
   PaperclipIcon,
 } from "lucide-react"
 import { groupInbox, needsAnswerCount } from "@/lib/selectors"
-import { useAgents, useTickets, useMe } from "@/lib/queries"
+import { useAgents, useCards, useMe } from "@/lib/queries"
 import {
   Sidebar,
   SidebarContent,
@@ -31,7 +31,7 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Skeleton } from "@/components/ui/skeleton"
 import { LogoMark } from "./logo"
-import { AgentAvatar, LiveStatusDot } from "./ticket/meta"
+import { AgentAvatar, LiveStatusDot } from "./card/meta"
 
 const loadUserMenu = () => import("./app-sidebar-user-menu")
 const AppSidebarUserMenu = React.lazy(() => loadUserMenu().then((m) => ({ default: m.AppSidebarUserMenu })))
@@ -79,15 +79,15 @@ function UserMenuPlaceholder({
 
 export function AppSidebar() {
   const [userMenu, setUserMenu] = React.useState<{ mounted: boolean; open: boolean }>({ mounted: false, open: false })
-  const { data: tickets = [], isPending: ticketsPending } = useTickets()
+  const { data: cards = [], isPending: cardsPending } = useCards()
   const { data: me } = useMe()
   const { data: agents = [] } = useAgents()
   const path = useRouterState({ select: (s) => s.location.pathname })
   const hash = useRouterState({ select: (s) => s.location.hash.replace(/^#/, "") })
   const doneFilter = useRouterState({ select: (s) => s.location.searchStr.includes("status=done") })
-  const g = groupInbox(tickets)
+  const g = groupInbox(cards)
 
-  const attachmentCount = tickets.reduce(
+  const attachmentCount = cards.reduce(
     (sum, c) => sum + c.attachments.length + c.chat.reduce((s, m) => s + (m.attachments?.length ?? 0), 0),
     0,
   )
@@ -102,7 +102,7 @@ export function AppSidebar() {
 
   const isActive = (to: string) => (to === "/" ? path === "/" : path.startsWith(to))
   const perAgent = agents
-    .map((a) => ({ a, n: tickets.filter((c) => c.source_agent === a.id && c.status === "open" && c.kind !== "dashboard").length }))
+    .map((a) => ({ a, n: cards.filter((c) => c.source_agent === a.id && c.status === "open" && c.intent !== "track" && c.intent !== "note").length }))
     .filter((x) => x.n > 0)
 
   return (
@@ -135,7 +135,7 @@ export function AppSidebar() {
                     </Link>
                   </SidebarMenuButton>
                   {"badge" in n &&
-                    (ticketsPending ? (
+                    (cardsPending ? (
                       <SidebarMenuBadge aria-hidden="true">
                         <Skeleton className="h-3.5 w-4 rounded-full" />
                       </SidebarMenuBadge>
@@ -145,7 +145,7 @@ export function AppSidebar() {
                       )
                     ))}
                   {"mutedBadge" in n &&
-                    (ticketsPending ? (
+                    (cardsPending ? (
                       <SidebarMenuBadge aria-hidden="true">
                         <Skeleton className="h-3 w-4 rounded-full" />
                       </SidebarMenuBadge>
@@ -158,7 +158,7 @@ export function AppSidebar() {
                         { label: "Today", n: g.today.length, hash: "today", search: undefined },
                         { label: "Needs review", n: g.review.length, hash: "review", search: undefined },
                         { label: "Stale", n: g.stale.length, hash: "stale", search: undefined },
-                        { label: "FYI", n: g.fyi.length, hash: "fyi", search: undefined },
+                        { label: "Know", n: g.fyi.length, hash: "know", search: undefined },
                         // Done encompasses every terminal status
                         // (done/resolved/dismissed/acknowledged/withdrawn);
                         // Responded is awaiting the agent, not done.
@@ -172,7 +172,7 @@ export function AppSidebar() {
                           >
                             <Link to="/inbox" hash={s.hash} search={s.search}>
                               <span className="flex-1">{s.label}</span>
-                              {ticketsPending ? (
+                              {cardsPending ? (
                                 <span className="flex w-4 justify-end" aria-hidden="true">
                                   <Skeleton className="h-3 w-3 rounded-full" />
                                 </span>
@@ -192,10 +192,10 @@ export function AppSidebar() {
         </SidebarGroup>
 
         <SidebarGroup className="group-data-[collapsible=icon]:hidden">
-          <SidebarGroupLabel>Open tickets by agent</SidebarGroupLabel>
+          <SidebarGroupLabel>Open cards by agent</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu className="min-h-7">
-              {ticketsPending ? (
+              {cardsPending ? (
                 <SidebarMenuItem aria-hidden="true">
                   <div className="flex h-7 items-center gap-2 px-2">
                     <Skeleton className="size-5 shrink-0 rounded-full" />

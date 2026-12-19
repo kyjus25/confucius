@@ -1,7 +1,7 @@
 import * as React from "react"
 import { Link } from "@tanstack/react-router"
 import { ArrowUpRightIcon, ChevronRightIcon, CalendarIcon, HourglassIcon, MessageCircleIcon } from "lucide-react"
-import type { Ticket } from "@/lib/types"
+import type { Card } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { relative, isStale } from "@/lib/format"
 import { agentName } from "@/lib/agents"
@@ -11,36 +11,36 @@ import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible"
 import { Badge } from "@/components/ui/badge"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { AgentAvatar, DeadlineChip, EventChip, kindMeta, StatusBadge } from "./meta"
-import { preloadTicketDrawer } from "./ticket-drawer"
+import { AgentAvatar, DeadlineChip, EventChip, intentMeta, StatusBadge } from "./meta"
+import { preloadCardDrawer } from "./card-drawer"
 
 export { ChangeNote } from "./change-note"
 
-const loadExpanded = () => import("./ticket-row-expanded")
-const TicketRowExpandedLazy = React.lazy(() => loadExpanded().then((m) => ({ default: m.TicketRowExpanded })))
+const loadExpanded = () => import("./card-row-expanded")
+const CardRowExpandedLazy = React.lazy(() => loadExpanded().then((m) => ({ default: m.CardRowExpanded })))
 
 /** Fetch the drawer chunk ahead of need (row click opens it). */
-export function preloadTicketRow() {
-  preloadTicketDrawer()
+export function preloadCardRow() {
+  preloadCardDrawer()
 }
 
-export function TicketRow({
-  ticket,
+export function CardRow({
+  card,
   active,
   expanded,
   onToggle,
   onFocus,
 }: {
-  ticket: Ticket
+  card: Card
   active?: boolean
   expanded?: boolean
   onToggle?: () => void
   onFocus?: () => void
 }) {
   const acknowledge = useAcknowledge()
-  const isFyi = ticket.kind === "fyi"
-  const stale = isStale(ticket.created_at)
-  const K = kindMeta[ticket.kind]
+  const isFyi = card.intent === "know"
+  const stale = isStale(card.created_at)
+  const K = intentMeta[card.intent]
   const ref = React.useRef<HTMLDivElement>(null)
 
   React.useEffect(() => {
@@ -51,30 +51,30 @@ export function TicketRow({
   if (expanded && !everExpanded) setEverExpanded(true)
 
   const toggle = () => {
-    if (isFyi && !expanded) acknowledge.mutate({ id: ticket.id })
+    if (isFyi && !expanded) acknowledge.mutate({ id: card.id })
     onToggle?.()
   }
 
-  const severity = isFyi
+  const intent = isFyi
     ? {
-        ticket: "bg-muted/30 border-dashed data-[active]:border-muted-foreground/40 data-[active]:ring-muted-foreground/10",
+        card: "bg-muted/30 border-dashed data-[active]:border-muted-foreground/40 data-[active]:ring-muted-foreground/10",
         hover: "hover:bg-muted/50",
         icon: "text-muted-foreground",
       }
-    : ticket.urgency === "now"
+    : card.urgency === "urgent"
       ? {
-          ticket: "border-destructive/45 shadow-[0_0_0_3px_color-mix(in_oklch,var(--destructive)_8%,transparent)] data-[active]:border-destructive/65 data-[active]:ring-destructive/15",
+          card: "border-destructive/45 shadow-[0_0_0_3px_color-mix(in_oklch,var(--destructive)_8%,transparent)] data-[active]:border-destructive/65 data-[active]:ring-destructive/15",
           hover: "hover:bg-destructive/[0.035]",
           icon: "text-destructive",
         }
-      : ticket.urgency === "today"
+      : card.urgency === "today"
         ? {
-            ticket: "border-primary/35 data-[active]:border-primary/55 data-[active]:ring-primary/15",
+            card: "border-primary/35 data-[active]:border-primary/55 data-[active]:ring-primary/15",
             hover: "hover:bg-primary/[0.03]",
             icon: "text-primary",
           }
         : {
-            ticket: "border-info/30 data-[active]:border-info/55 data-[active]:ring-info/15",
+            card: "border-info/30 data-[active]:border-info/55 data-[active]:ring-info/15",
             hover: "hover:bg-info/[0.03]",
             icon: "text-info",
           }
@@ -88,17 +88,17 @@ export function TicketRow({
         className={cn(
           "group/row relative rounded-xl border bg-card transition-[box-shadow,border-color]",
           "data-[active]:ring-[3px]",
-          severity.ticket,
-          expanded && ticket.urgency !== "now" && "shadow-sm",
-          ticket.status !== "open" && ticket.status !== "snoozed" && ticket.status !== "responded" && "opacity-70",
+          intent.card,
+          expanded && card.urgency !== "urgent" && "shadow-sm",
+          card.status !== "open" && card.status !== "snoozed" && card.status !== "responded" && "opacity-70",
         )}
       >
         <div
           role="button"
           tabIndex={0}
           aria-expanded={expanded}
-          onMouseEnter={preloadTicketRow}
-          onFocus={preloadTicketRow}
+          onMouseEnter={preloadCardRow}
+          onFocus={preloadCardRow}
           onClick={toggle}
           onKeyDown={(e) => {
             if (e.key === "Enter" || e.key === " ") {
@@ -108,11 +108,11 @@ export function TicketRow({
           }}
           className={cn(
             "flex items-start gap-3 px-4 py-3.5 transition-colors",
-            severity.hover,
+            intent.hover,
             expanded ? "rounded-t-xl" : "rounded-xl",
           )}
         >
-          <span className="flex h-[22px] shrink-0 items-center"><K.icon className={cn("size-4", severity.icon)} /></span>
+          <span className="flex h-[22px] shrink-0 items-center"><K.icon className={cn("size-4", intent.icon)} /></span>
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex items-center gap-1.5">
               <h3
@@ -121,7 +121,7 @@ export function TicketRow({
                   isFyi && "text-sm font-normal text-muted-foreground",
                 )}
               >
-                {ticket.title}
+                {card.title}
               </h3>
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -132,27 +132,27 @@ export function TicketRow({
                     className="shrink-0 text-muted-foreground hover:text-foreground"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <Link to="/tickets/$ticketId" params={{ ticketId: ticket.id }} aria-label="Open ticket">
+                    <Link to="/cards/$cardId" params={{ cardId: card.id }} aria-label="Open card">
                       <ArrowUpRightIcon />
                     </Link>
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>Open ticket</TooltipContent>
+                <TooltipContent>Open card</TooltipContent>
               </Tooltip>
             </div>
             {!isFyi && (
               <p className={cn("text-sm text-muted-foreground", !expanded && "line-clamp-1")}>
-                <MarkdownLite body={ticket.summary} />
+                <MarkdownLite body={card.summary} />
               </p>
             )}
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pt-0.5">
               <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                <AgentAvatar id={ticket.source_agent} className="size-5 text-[9px]" />
-                {agentName(ticket.source_agent)}
+                <AgentAvatar id={card.source_agent} className="size-5 text-[9px]" />
+                {agentName(card.source_agent)}
               </span>
               <span className="inline-flex items-center gap-1 text-xs text-muted-foreground tabular">
                 <CalendarIcon className="size-3" />
-                {relative(ticket.created_at)}
+                {relative(card.created_at)}
               </span>
               {stale && (
                 <Badge variant="outline" className="h-5 gap-1 border-warning/40 text-[11px] font-normal text-warning">
@@ -160,13 +160,13 @@ export function TicketRow({
                   Stale
                 </Badge>
               )}
-              <EventChip ticket={ticket} className="h-5 text-[11px]" />
-              <DeadlineChip ticket={ticket} className="h-5 text-[11px]" />
-              <StatusBadge ticket={ticket} />
-              {ticket.chat.length > 0 && (
+              <EventChip card={card} className="h-5 text-[11px]" />
+              <DeadlineChip card={card} className="h-5 text-[11px]" />
+              <StatusBadge card={card} />
+              {card.chat.length > 0 && (
                 <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                   <MessageCircleIcon className="size-3" />
-                  {ticket.chat.length}
+                  {card.chat.length}
                 </span>
               )}
             </div>
@@ -191,7 +191,7 @@ export function TicketRow({
                 </div>
               }
             >
-              <TicketRowExpandedLazy ticket={ticket} />
+              <CardRowExpandedLazy card={card} />
             </React.Suspense>
           )}
         </CollapsibleContent>

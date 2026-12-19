@@ -5,21 +5,21 @@
 // carry ids/status so the client invalidates its query caches and
 // re-reads through the normal REST endpoints.
 //
-// Scoping matches ticket visibility: the owner sees everything, an
-// agent only sees events for its own tickets and itself.
+// Scoping matches card visibility: the owner sees everything, an
+// agent only sees events for its own cards and itself.
 
 import type { Principal } from "./db"
 
 export type LiveEventType =
-  | "ticket.created"
-  | "ticket.updated"
-  | "ticket.responded"
-  | "ticket.done"
-  | "ticket.dismissed"
-  | "ticket.snoozed"
-  | "ticket.resolved"
-  | "ticket.withdrawn"
-  | "ticket.acknowledged"
+  | "card.created"
+  | "card.updated"
+  | "card.responded"
+  | "card.done"
+  | "card.dismissed"
+  | "card.snoozed"
+  | "card.resolved"
+  | "card.withdrawn"
+  | "card.acknowledged"
   | "dashboard.updated"
   | "calendar_event.created"
   | "calendar_event.updated"
@@ -35,17 +35,18 @@ export type LiveEventType =
 export interface LiveEvent {
   type: LiveEventType
   at: string
-  ticket_id?: string
+  card_id?: string
   source_agent?: string
-  kind?: string
+  intent?: string
   status?: string
   title?: string
   agent_id?: string
   delivery?: string
   decision_id?: string
-  /** Calendar-event frames: the event and its linked ticket/card. */
+  /** Calendar-event frames: the event and its linked card. */
   event_id?: string
-  reference_id?: string
+  /** Legacy alias of card_id for older receivers/clients. */
+  ticket_id?: string
 }
 
 interface Subscriber {
@@ -71,7 +72,7 @@ function visibleTo(event: LiveEvent, p: Principal): boolean {
 
 export function publishLive(event: Omit<LiveEvent, "at">): void {
   if (subscribers.size === 0) return
-  const full: LiveEvent = { ...event, at: new Date().toISOString() }
+  const full: LiveEvent = { ...event, ticket_id: event.ticket_id ?? event.card_id, at: new Date().toISOString() }
   const id = (g.__confuciusEventSeq = (g.__confuciusEventSeq ?? 0) + 1)
   const frame = `id: ${id}\nevent: ${full.type}\ndata: ${JSON.stringify(full)}\n\n`
   for (const sub of subscribers) {

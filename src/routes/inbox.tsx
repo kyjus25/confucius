@@ -15,15 +15,15 @@ import {
   XIcon,
 } from "lucide-react"
 import { groupInbox } from "@/lib/selectors"
-import { useAgents, useTickets, useCheckStatus, useSnooze, useUnsnooze } from "@/lib/queries"
-import type { AgentId, Ticket, TicketKind, Urgency } from "@/lib/types"
+import { useAgents, useCards, useCheckStatus, useSnooze, useUnsnooze } from "@/lib/queries"
+import type { AgentId, Card, CardIntent, Urgency } from "@/lib/types"
 import { agentName } from "@/lib/agents"
 import { relative } from "@/lib/format"
 import { Page, PageTitle, SectionHeading } from "@/components/page"
-import { TicketRow } from "@/components/ticket/ticket-row"
-import { TicketDrawer } from "@/components/ticket/ticket-drawer"
-import { BoardCardSkeleton, TicketRowsSkeleton } from "@/components/skeletons"
-import { AgentAvatar, kindMeta, StatusBadge, Tag, UrgencyDot } from "@/components/ticket/meta"
+import { CardRow } from "@/components/card/card-row"
+import { CardDrawer } from "@/components/card/card-drawer"
+import { BoardCardSkeleton, CardRowsSkeleton } from "@/components/skeletons"
+import { AgentAvatar, intentMeta, StatusBadge, Tag, UrgencyDot } from "@/components/card/meta"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
@@ -33,7 +33,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 type InboxSearch = {
   agent?: AgentId
   tag?: string
-  kind?: TicketKind
+  intent?: CardIntent
   // Status filter; "done" is every terminal status (board Done column).
   status?: "done"
 }
@@ -42,14 +42,14 @@ export const Route = createFileRoute("/inbox")({
   validateSearch: (search: Record<string, unknown>): InboxSearch => ({
     agent: typeof search.agent === "string" ? (search.agent as AgentId) : undefined,
     tag: typeof search.tag === "string" ? search.tag : undefined,
-    kind: typeof search.kind === "string" ? (search.kind as TicketKind) : undefined,
+    intent: typeof search.intent === "string" ? (search.intent as CardIntent) : undefined,
     status: search.status === "done" ? "done" : undefined,
   }),
   component: InboxPage,
 })
 
 function InboxPage() {
-  const { data: tickets = [], isPending } = useTickets()
+  const { data: cards = [], isPending } = useCards()
   const { data: agents = [] } = useAgents()
   const snooze = useSnooze()
   const unsnooze = useUnsnooze()
@@ -94,7 +94,7 @@ function InboxPage() {
         const next = { ...prev, ...patch }
         if (!next.agent) delete next.agent
         if (!next.tag) delete next.tag
-        if (!next.kind) delete next.kind
+        if (!next.intent) delete next.intent
         if (!next.status) delete next.status
         return next
       },
@@ -113,52 +113,52 @@ function InboxPage() {
 
   const allTags = React.useMemo(() => {
     const s = new Set<string>()
-    tickets.forEach((c) => {
-      if (c.kind !== "dashboard" && (c.status === "open" || c.status === "snoozed" || c.status === "responded")) {
+    cards.forEach((c) => {
+      if (c.intent !== "track" && c.intent !== "note" && (c.status === "open" || c.status === "snoozed" || c.status === "responded")) {
         c.tags.forEach((t) => s.add(t))
       }
     })
     return [...s].sort()
-  }, [tickets])
+  }, [cards])
 
   const filtered = React.useMemo(() => {
-    return tickets.filter((c) => {
+    return cards.filter((c) => {
       if (search.agent && c.source_agent !== search.agent) return false
       if (search.tag && !c.tags.includes(search.tag)) return false
-      if (search.kind && c.kind !== search.kind) return false
+      if (search.intent && c.intent !== search.intent) return false
       if (search.status === "done" && !["done", "resolved", "dismissed", "acknowledged", "withdrawn"].includes(c.status)) return false
       return true
     })
-  }, [tickets, search.agent, search.tag, search.kind, search.status])
+  }, [cards, search.agent, search.tag, search.intent, search.status])
 
   const g = groupInbox(filtered)
   const { today, review, stale, fyi, responded } = g
 
-  const sections: Record<string, { label: string; tickets: Ticket[] }> = {
-    today: { label: "Today", tickets: today },
-    review: { label: "Needs review", tickets: review },
-    stale: { label: "Stale", tickets: stale },
-    fyi: { label: "FYI", tickets: fyi },
-    responded: { label: "Responded", tickets: responded },
-    snoozed: { label: "Snoozed", tickets: g.snoozed },
-    done: { label: "Done", tickets: g.done },
+  const sections: Record<string, { label: string; cards: Card[] }> = {
+    today: { label: "Today", cards: today },
+    review: { label: "Needs review", cards: review },
+    stale: { label: "Stale", cards: stale },
+    know: { label: "Know", cards: fyi },
+    responded: { label: "Responded", cards: responded },
+    snoozed: { label: "Snoozed", cards: g.snoozed },
+    done: { label: "Done", cards: g.done },
   }
   const section = sections[hash]
-  const sectionIds = section ? new Set(section.tickets.map((c) => c.id)) : null
+  const sectionIds = section ? new Set(section.cards.map((c) => c.id)) : null
 
   const boardColumns = React.useMemo(() => {
-    const rank: Record<Urgency, number> = { now: 0, today: 1, whenever: 2 }
+    const rank: Record<Urgency, number> = { urgent: 0, today: 1, normal: 2 }
     const sorted = filtered
-      .filter((c) => c.kind !== "dashboard" && (!sectionIds || sectionIds.has(c.id)))
+      .filter((c) => c.intent !== "track" && c.intent !== "note" && (!sectionIds || sectionIds.has(c.id)))
       .sort((a, b) => rank[a.urgency] - rank[b.urgency] || +new Date(b.updated_at) - +new Date(a.updated_at))
     return [
-      { id: "needs-review", title: "Needs review", tickets: sorted.filter((c) => c.status === "open") },
-      { id: "responded", title: "Responded", tickets: sorted.filter((c) => c.status === "responded") },
-      { id: "snoozed", title: "Snoozed", tickets: sorted.filter((c) => c.status === "snoozed") },
+      { id: "needs-review", title: "Needs review", cards: sorted.filter((c) => c.status === "open") },
+      { id: "responded", title: "Responded", cards: sorted.filter((c) => c.status === "responded") },
+      { id: "snoozed", title: "Snoozed", cards: sorted.filter((c) => c.status === "snoozed") },
       {
         id: "done",
         title: "Done",
-        tickets: sorted.filter((c) => ["done", "resolved", "dismissed", "acknowledged", "withdrawn"].includes(c.status)),
+        cards: sorted.filter((c) => ["done", "resolved", "dismissed", "acknowledged", "withdrawn"].includes(c.status)),
       },
     ]
     // sectionIds is rebuilt each render; filtered + hash capture its inputs.
@@ -168,7 +168,7 @@ function InboxPage() {
   const flatIds = React.useMemo(
     () =>
       view === "board"
-        ? boardColumns.flatMap((col) => col.tickets.map((c) => c.id))
+        ? boardColumns.flatMap((col) => col.cards.map((c) => c.id))
         : [...today, ...review, ...stale, ...fyi, ...responded, ...g.snoozed, ...(search.status === "done" ? g.done : [])].map((c) => c.id),
     [view, boardColumns, today, review, stale, fyi, responded, g.snoozed, g.done, search.status],
   )
@@ -206,14 +206,14 @@ function InboxPage() {
         setDrawerId(activeId)
       } else if (e.key === "s" && activeId) {
         const c = filtered.find((x) => x.id === activeId)
-        if (c && c.status === "open" && c.kind !== "fyi") {
+        if (c && c.status === "open" && c.intent !== "know") {
           e.preventDefault()
           const until = set(addDays(new Date(), 1), { hours: 8, minutes: 0 })
           snooze.mutate({ id: c.id, until: until.toISOString(), label: "until tomorrow morning" })
         }
       } else if (e.key === "x" && activeId) {
         const c = filtered.find((x) => x.id === activeId)
-        if (c && c.status === "open" && c.kind !== "fyi") {
+        if (c && c.status === "open" && c.intent !== "know") {
           e.preventDefault()
           setDrawerId(c.id)
         }
@@ -226,15 +226,15 @@ function InboxPage() {
     return () => window.removeEventListener("keydown", onKey)
   }, [flatIds, activeId, filtered, snooze.mutate, statusCheck.mutate])
 
-  const hasFilters = !!(search.agent || search.tag || search.kind || search.status) || (view === "board" && !!section)
+  const hasFilters = !!(search.agent || search.tag || search.intent || search.status) || (view === "board" && !!section)
   const totalVisible = today.length + review.length + stale.length + fyi.length
 
-  const renderGroup = (list: Ticket[]) => (
+  const renderGroup = (list: Card[]) => (
     <div className="space-y-2">
       {list.map((c) => (
-        <TicketRow
+        <CardRow
           key={c.id}
-          ticket={c}
+          card={c}
           active={activeId === c.id}
           onFocus={() => setActiveId(c.id)}
           onToggle={() => {
@@ -246,10 +246,10 @@ function InboxPage() {
     </div>
   )
 
-  const boardTitle = (c: Ticket) => c.short_title ?? (c.title.length > 40 ? `${c.title.slice(0, 39).trimEnd()}…` : c.title)
+  const boardTitle = (c: Card) => c.short_title ?? (c.title.length > 40 ? `${c.title.slice(0, 39).trimEnd()}…` : c.title)
 
-  const renderBoardTicket = (c: Ticket) => {
-    const KindIcon = kindMeta[c.kind].icon
+  const renderBoardCard = (c: Card) => {
+    const KindIcon = intentMeta[c.intent].icon
     return (
       <button
         key={c.id}
@@ -281,8 +281,8 @@ function InboxPage() {
             {relative(c.created_at)}
           </span>
           <span className="ml-auto flex shrink-0 items-center gap-1.5">
-            {c.status !== "open" && c.status !== "responded" && c.status !== "snoozed" && <StatusBadge ticket={c} />}
-            <KindIcon className={"size-3.5 " + kindMeta[c.kind].cls} aria-label={kindMeta[c.kind].label} />
+            {c.status !== "open" && c.status !== "responded" && c.status !== "snoozed" && <StatusBadge card={c} />}
+            <KindIcon className={"size-3.5 " + intentMeta[c.intent].cls} aria-label={intentMeta[c.intent].label} />
           </span>
         </span>
         {c.status === "snoozed" && (
@@ -301,7 +301,7 @@ function InboxPage() {
           <h2 className="flex items-center gap-2 px-2 py-1 text-sm font-semibold">
             {col.title}
             <span className="min-w-5 rounded-full bg-muted px-1.5 py-px text-center text-xs font-medium text-muted-foreground tabular">
-              {isPending ? "\u00a0" : col.tickets.length}
+              {isPending ? "\u00a0" : col.cards.length}
             </span>
           </h2>
           <div className="space-y-2">
@@ -313,10 +313,10 @@ function InboxPage() {
                   <BoardCardSkeleton />
                 </>
               ) : null
-            ) : col.tickets.length === 0 ? (
+            ) : col.cards.length === 0 ? (
               <p className="rounded-lg border border-dashed py-6 text-center text-xs text-muted-foreground">Empty</p>
             ) : (
-              col.tickets.map(renderBoardTicket)
+              col.cards.map(renderBoardCard)
             )}
           </div>
         </section>
@@ -359,19 +359,19 @@ function InboxPage() {
 
           <ToggleGroup
             type="single"
-            value={search.status === "done" ? "done" : (search.kind ?? "all")}
+            value={search.status === "done" ? "done" : (search.intent ?? "all")}
             onValueChange={(v) =>
               v === "done"
-                ? setFilter({ status: "done", kind: undefined })
-                : setFilter({ status: undefined, kind: v === "all" || !v ? undefined : (v as TicketKind) })
+                ? setFilter({ status: "done", intent: undefined })
+                : setFilter({ status: undefined, intent: v === "all" || !v ? undefined : (v as CardIntent) })
             }
             variant="outline"
             size="sm"
           >
             <ToggleGroupItem value="all">All</ToggleGroupItem>
-            <ToggleGroupItem value="decision">Decisions</ToggleGroupItem>
-            <ToggleGroupItem value="attention">Attention</ToggleGroupItem>
-            <ToggleGroupItem value="fyi">FYI</ToggleGroupItem>
+            <ToggleGroupItem value="decide">Decide</ToggleGroupItem>
+            <ToggleGroupItem value="act">Act</ToggleGroupItem>
+            <ToggleGroupItem value="know">Know</ToggleGroupItem>
             <ToggleGroupItem value="done">Done</ToggleGroupItem>
           </ToggleGroup>
 
@@ -421,10 +421,10 @@ function InboxPage() {
               </button>
             </Badge>
           )}
-          {search.kind && (
+          {search.intent && (
             <Badge variant="secondary" className="gap-1">
-              {search.kind}
-              <button onClick={() => setFilter({ kind: undefined })} aria-label="Clear kind">
+              {search.intent}
+              <button onClick={() => setFilter({ intent: undefined })} aria-label="Clear intent">
                 <XIcon className="size-3" />
               </button>
             </Badge>
@@ -460,11 +460,11 @@ function InboxPage() {
       )}
 
       {isPending && view === "list" ? (
-        <TicketRowsSkeleton count={5} />
+        <CardRowsSkeleton count={5} />
       ) : isPending && view === "board" ? (
         renderBoard()
       ) : (view === "board"
-        ? boardColumns.every((col) => col.tickets.length === 0)
+        ? boardColumns.every((col) => col.cards.length === 0)
         : search.status === "done"
           ? g.done.length === 0
           : totalVisible === 0 && g.snoozed.length === 0 && responded.length === 0) ? (
@@ -474,7 +474,7 @@ function InboxPage() {
               {hasFilters ? <FilterIcon /> : <CheckCircle2Icon className="text-success" />}
             </EmptyMedia>
             <EmptyTitle>
-              {search.status === "done" && !search.agent && !search.tag ? "Nothing done yet" : hasFilters ? "No tickets match those filters" : "Inbox zero"}
+              {search.status === "done" && !search.agent && !search.tag ? "Nothing done yet" : hasFilters ? "No cards match those filters" : "Inbox zero"}
             </EmptyTitle>
             <EmptyDescription>
               {hasFilters ? "Clear a filter." : "Nothing waiting."}
@@ -526,8 +526,8 @@ function InboxPage() {
           {fyi.length > 0 && (
             <section>
               <SectionHeading
-                id="fyi"
-                title="FYI"
+                id="know"
+                title="Know"
                 count={fyi.length}
               />
               {renderGroup(fyi)}
@@ -585,8 +585,8 @@ function InboxPage() {
           )}
         </div>
       )}
-      <TicketDrawer
-        ticket={tickets.find((c) => c.id === drawerId) ?? null}
+      <CardDrawer
+        card={cards.find((c) => c.id === drawerId) ?? null}
         onClose={() => setDrawerId(null)}
       />
     </Page>

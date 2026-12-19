@@ -1,13 +1,22 @@
-// Confucius ticket schema: mirrors docs/PRD.md sections 5 and 6.
+// Confucius card schema: mirrors docs/PRD.md sections 5 and 6.
 // This is the contract the API returns and the UI is built against.
 
 export const SCHEMA_VERSION = 1
 
 export type AgentId = "sage" | "atlas" | "wren" | "pm-check" | "pr-watcher" | "e2e-watcher" | "orin" | (string & {})
 
-export type TicketKind = "decision" | "attention" | "fyi" | "dashboard"
-export type Urgency = "now" | "today" | "whenever"
-export type TicketStatus =
+/** Intent drives placement: decide/act land in the inbox (needs
+ * review), know is FYI (auto-dismisses on open), track is a dashboard
+ * life card, note is a keep-this provenance card (calendar/search/
+ * history only, never dashboard or inbox). Questions only make sense
+ * on decide cards. Urgency
+ * (urgent/today/normal, agent-set) drives color, not placement. */
+export type CardIntent = "decide" | "act" | "know" | "track" | "note"
+export const INBOX_INTENTS: CardIntent[] = ["decide", "act", "know"]
+export const DASHBOARD_INTENTS: CardIntent[] = ["track"]
+export const isInboxCard = (c: { intent: CardIntent }) => INBOX_INTENTS.includes(c.intent)
+export type Urgency = "urgent" | "today" | "normal"
+export type CardStatus =
   | "open"
   | "responded" // Owner answered; agent may ask more, agent marks Done
   | "done" // Agent marked Done: it has everything it needs
@@ -61,7 +70,7 @@ export interface Option {
   }
 }
 
-/** One question on a ticket. A ticket carries an array of these: one renders as
+/** One question on a card. A card carries an array of these: one renders as
  * a single decision, several render as a stepper (PRD Dec 18). The UI
  * always appends a Custom free-form option per question. */
 export interface Question {
@@ -173,8 +182,8 @@ export interface Attachment {
   size: string
   mime: "text/csv" | "image/png" | "application/pdf" | "text/plain"
   from: "owner" | AgentId
-  /** Ticket this file belongs to; null/absent for standalone uploads. */
-  ticket_id?: string | null
+  /** Card this file belongs to; null/absent for standalone uploads. */
+  card_id?: string | null
   created_at?: string
 }
 
@@ -208,8 +217,8 @@ export interface Decision {
 }
 
 /** One round of answers the owner submitted (all questions together), with its
- * own delivery state. Rounds accumulate in Ticket.responses; the latest also
- * sits in Ticket.decision for delivery badges/retry. */
+ * own delivery state. Rounds accumulate in Card.responses; the latest also
+ * sits in Card.decision for delivery badges/retry. */
 export interface ResponseRound extends Decision {
   round: number
   answers: Answer[]
@@ -228,15 +237,15 @@ export interface Provenance {
 }
 
 /** A calendar event: its own resource (CRUD at /api/calendar-events;
- * GET /api/events stays the SSE live stream), linked to one ticket or
- * dashboard card via reference_id, or standalone (reference_id null)
- * when the happening has no ticket/card. A reference can carry many events
+ * GET /api/events stays the SSE live stream), linked to one card or
+ * dashboard card via card_id, or standalone (card_id null)
+ * when the happening has no card. A reference can carry many events
  * (installment due, show night, ...). start_at/end_at are ISO dates
  * (that calendar day) or datetimes; end_at is optional and must not
  * precede start_at. */
 export interface CalendarEvent {
   id: string
-  reference_id: string | null
+  card_id: string
   source_agent?: string
   title: string
   start_at: string
@@ -245,7 +254,7 @@ export interface CalendarEvent {
   updated_at: string
 }
 
-export interface Ticket {
+export interface Card {
   id: string
   schema_version: number
   created_at: string
@@ -260,7 +269,7 @@ export interface Ticket {
   // pair; those push fields remain as a deprecated alias, see guide.)
   events: CalendarEvent[]
   source_agent: AgentId
-  kind: TicketKind
+  intent: CardIntent
   title: string
   // Agent-provided short title for board view (about 40 chars max).
   // Falls back to a truncated title when missing.
@@ -270,7 +279,7 @@ export interface Ticket {
   waiting_on?: string
   urgency: Urgency
   tags: string[]
-  status: TicketStatus
+  status: CardStatus
   snoozed_until?: string
   dedupe_key: string
   change_note?: string

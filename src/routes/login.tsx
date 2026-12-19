@@ -139,7 +139,7 @@ function SetupWizard() {
 
       {step === 1 && (
         <div className="space-y-4">
-          <p className="text-sm text-muted-foreground">Agents push tickets and get woken when you answer. Wake URL and secret are optional; agents can also poll for decisions. Leave the name blank to skip agents for now; you can add or edit agents later in Settings, or hand an agent an enrollment token to sign itself up.</p>
+          <p className="text-sm text-muted-foreground">Agents push cards and get woken when you answer. Wake URL and secret are optional; agents can also poll for decisions. Leave the name blank to skip agents for now; you can add or edit agents later in Settings, or hand an agent an enrollment token to sign itself up.</p>
           {agents.map((a, i) => (
             <fieldset key={i} className="space-y-3 rounded-xl border p-4">
               <div className="flex items-center justify-between">

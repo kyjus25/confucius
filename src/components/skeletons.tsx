@@ -3,11 +3,11 @@ import { cn } from "@/lib/utils"
 
 // Loading placeholders for data-dependent regions only. The app shell,
 // sidebar nav, page titles, and static controls render immediately;
-// these stand in for ticket rows, dashboard card contents, and the
-// ticket detail body, sized to match so content does not jump.
+// these stand in for card rows, dashboard card contents, and the
+// card detail body, sized to match so content does not jump.
 // All neutral grey via Skeleton.
 
-export function TicketRowSkeleton({ title = "w-2/3", summary = "w-5/6" }: { title?: string; summary?: string }) {
+export function CardRowSkeleton({ title = "w-2/3", summary = "w-5/6" }: { title?: string; summary?: string }) {
   return (
     <div className="flex items-start gap-3 rounded-xl border bg-card px-4 py-3.5" aria-hidden>
       <span className="flex h-[22px] shrink-0 items-center"><Skeleton className="size-4 rounded" /></span>
@@ -27,7 +27,7 @@ export function TicketRowSkeleton({ title = "w-2/3", summary = "w-5/6" }: { titl
   )
 }
 
-export function TicketRowsSkeleton({ count = 4 }: { count?: number }) {
+export function CardRowsSkeleton({ count = 4 }: { count?: number }) {
   const widths = [
     { title: "w-3/4", summary: "w-5/6" },
     { title: "w-1/2", summary: "w-2/3" },
@@ -37,7 +37,7 @@ export function TicketRowsSkeleton({ count = 4 }: { count?: number }) {
   return (
     <div className="space-y-2" aria-hidden>
       {Array.from({ length: count }).map((_, i) => (
-        <TicketRowSkeleton key={i} {...widths[i % widths.length]} />
+        <CardRowSkeleton key={i} {...widths[i % widths.length]} />
       ))}
     </div>
   )
@@ -93,9 +93,9 @@ export function DashboardCardSkeleton({ lines = 3 }: { lines?: number }) {
   )
 }
 
-export function TicketDetailSkeleton() {
-  // Everything here is ticket data. Header order matches
-  // TicketDetailContent: chips, title, buttons, summary. Rail labels
+export function CardDetailSkeleton() {
+  // Everything here is card data. Header order matches
+  // CardDetailContent: chips, title, buttons, summary. Rail labels
   // are static, so they render as real text.
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]" aria-hidden>

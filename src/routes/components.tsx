@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router"
 import { ArrowRightIcon, CheckIcon, Code2Icon, CopyIcon, EyeIcon, HourglassIcon, SparklesIcon } from "lucide-react"
 import { toast } from "@/lib/toast"
 import { copyText } from "@/lib/copy"
-import type { Attachment, Block, Ticket, DeliveryStatus, Option, Resolution } from "@/lib/types"
+import type { Attachment, Block, Card, DeliveryStatus, Option, Resolution } from "@/lib/types"
 import { SCHEMA_VERSION } from "@/lib/types"
 // Block examples below are documentation fixtures, not live data.
 // Small inline SVG "screenshots" so image blocks have something to show.
@@ -26,14 +26,14 @@ function exampleShot(label: string, hue = 48, variant: "ui" | "chart" | "list" =
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`
 }
 
-import { useTickets } from "@/lib/queries"
+import { useCards } from "@/lib/queries"
 import { ago, daysAgo, fromNow, hoursAgo } from "@/lib/format"
 import { Page, PageTitle, SectionHeading } from "@/components/page"
 import { BlockView, type BlockContext } from "@/components/blocks/blocks"
-import { DashboardCard } from "@/components/ticket/dashboard-card"
-import { DeliveryBadge, KindBadge, ResolutionBadge, deliveryMeta } from "@/components/ticket/meta"
-import { DismissButton, OptionButtons, SnoozeMenu, StatusCheckButton } from "@/components/ticket/actions"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { DashboardCard } from "@/components/card/dashboard-card"
+import { DeliveryBadge, IntentBadge, ResolutionBadge, deliveryMeta } from "@/components/card/meta"
+import { DismissButton, OptionButtons, SnoozeMenu, StatusCheckButton } from "@/components/card/actions"
+import { Card as UiCard, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -70,14 +70,14 @@ const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
       type: "table",
       caption: "Work log",
       columns: [
-        { key: "ticket", label: "Ticket" },
+        { key: "card", label: "Card" },
         { key: "what", label: "What it actually was" },
         { key: "hours", label: "Hours", align: "right" },
       ],
       rows: [
-        { ticket: "NW-1880", what: "Rebuilt invoice PDF renderer", hours: { value: 6, tone: "ok" } },
-        { ticket: "NW-1896", what: "Webhook backoff for Stripe 429s", hours: { value: "-", tone: "bad" } },
-        { ticket: "NW-1902", what: "Admin customer search index", hours: { value: 8.5, tone: "warn" } },
+        { card: "NW-1880", what: "Rebuilt invoice PDF renderer", hours: { value: 6, tone: "ok" } },
+        { card: "NW-1896", what: "Webhook backoff for Stripe 429s", hours: { value: "-", tone: "bad" } },
+        { card: "NW-1902", what: "Admin customer search index", hours: { value: 8.5, tone: "warn" } },
       ],
     },
   },
@@ -212,12 +212,12 @@ const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
     block: {
       type: "comparison",
       columns: [
-        { optionId: "a", label: "A · Stacked", image: { src: exampleShot("A · stacked tickets", 250), alt: "Example layout A", caption: "One question per screen" } },
+        { optionId: "a", label: "A · Stacked", image: { src: exampleShot("A · stacked cards", 250), alt: "Example layout A", caption: "One question per screen" } },
         { optionId: "b", label: "B · Question first", recommended: true, image: { src: exampleShot("B · question first", 48), alt: "Example layout B", caption: "Yesterday one tap away" } },
         { optionId: "c", label: "C · Checklist", image: { src: exampleShot("C · checklist", 155, "list"), alt: "Example layout C", caption: "Single checklist" } },
       ],
       rows: [
-        { criterion: "Effort", cells: { a: "Small: reorder existing tickets", b: "**Medium**: new drawer for yesterday", c: "Small: collapse to one list" } },
+        { criterion: "Effort", cells: { a: "Small: reorder existing cards", b: "**Medium**: new drawer for yesterday", c: "Small: collapse to one list" } },
         { criterion: "Ships to", cells: { a: "Behind `daybreak.layout=a`", b: ["Flag `daybreak.layout=b`", "You only, first week"], c: "-" } },
       ],
     },
@@ -295,7 +295,7 @@ const DEMO_OPTIONS: Option[] = [
 ]
 
 /** Context for interactive showcase blocks (comparison / file):
- * picks show as toasts instead of deciding a real ticket. */
+ * picks show as toasts instead of deciding a real card. */
 function demoContext(): BlockContext {
   return {
     sourceAgent: "sage",
@@ -308,14 +308,14 @@ function demoContext(): BlockContext {
   }
 }
 
-const SAMPLE_OPTION_TICKET: Ticket = {
+const SAMPLE_OPTION_CARD: Card = {
   id: "demo-options",
   schema_version: SCHEMA_VERSION,
   created_at: hoursAgo(2),
   updated_at: hoursAgo(2),
   source_agent: "sage",
-  kind: "decision",
-  title: "Demo ticket for testing option patterns",
+  intent: "decide",
+  title: "Demo card for testing option patterns",
   summary: "Demo options.",
   urgency: "today",
   tags: ["demo"],
@@ -345,7 +345,7 @@ const SAMPLE_OPTION_TICKET: Ticket = {
   events: [
     {
       id: "demo-event-1",
-      reference_id: "demo-options",
+      card_id: "demo-options",
       title: "Demo installment due",
       start_at: fromNow(3 * 24 * 60),
       created_at: hoursAgo(2),
@@ -353,7 +353,7 @@ const SAMPLE_OPTION_TICKET: Ticket = {
     },
     {
       id: "demo-event-2",
-      reference_id: "demo-options",
+      card_id: "demo-options",
       title: "Demo show night",
       start_at: fromNow(10 * 24 * 60),
       end_at: fromNow(10 * 24 * 60 + 120),
@@ -364,11 +364,11 @@ const SAMPLE_OPTION_TICKET: Ticket = {
 }
 
 
-const SAMPLE_STEPPER_TICKET: Ticket = {
-  ...SAMPLE_OPTION_TICKET,
+const SAMPLE_STEPPER_CARD: Card = {
+  ...SAMPLE_OPTION_CARD,
   id: "demo-stepper",
   dedupe_key: "demo-stepper",
-  title: "Demo ticket with three questions",
+  title: "Demo card with three questions",
   summary: "Three questions.",
   questions: [
     {
@@ -414,7 +414,7 @@ function BlockShowcase({ name, purpose, block }: { name: string; purpose: string
   }
 
   return (
-    <Card className="min-w-0 gap-4 py-5 shadow-none">
+    <UiCard className="min-w-0 gap-4 py-5 shadow-none">
       <CardHeader className="px-4">
         <div className="flex items-start justify-between gap-2">
           <div className="space-y-1">
@@ -441,13 +441,13 @@ function BlockShowcase({ name, purpose, block }: { name: string; purpose: string
           <BlockView block={block} context={demoContext()} />
         )}
       </CardContent>
-    </Card>
+    </UiCard>
   )
 }
 
 function ComponentsPage() {
-  const { data: tickets = [] } = useTickets()
-  const dashboards = tickets.filter((c) => c.kind === "dashboard")
+  const { data: cards = [] } = useCards()
+  const dashboards = cards.filter((c) => c.intent === "track")
   const deliveryOrder: DeliveryStatus[] = ["recorded", "pinging", "delivered", "acked", "retrying", "failed"]
   const resolutionKinds: { kind: Resolution["kind"]; who: string; note: string }[] = [
     { kind: "Done", who: "Agent", note: "Agent closed it." },
@@ -467,7 +467,7 @@ function ComponentsPage() {
       <Tabs defaultValue="blocks" className="space-y-6">
         <TabsList className="max-w-full justify-start overflow-x-auto">
           <TabsTrigger value="blocks">Block vocabulary ({BLOCK_SAMPLES.length})</TabsTrigger>
-          <TabsTrigger value="options">Ticket options & exits</TabsTrigger>
+          <TabsTrigger value="options">Card options & exits</TabsTrigger>
           <TabsTrigger value="stages">Completion & delivery</TabsTrigger>
           <TabsTrigger value="dashboards">Dashboard & graphs</TabsTrigger>
         </TabsList>
@@ -481,69 +481,69 @@ function ComponentsPage() {
           </div>
         </TabsContent>
 
-        {/* 2. Ticket options & exits */}
+        {/* 2. Card options & exits */}
         <TabsContent value="options" className="space-y-6">
           <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-2">
-            <Card className="py-5 shadow-none">
+            <UiCard className="py-5 shadow-none">
               <CardHeader className="px-4">
-                <CardTitle className="text-sm">List layout (ticket detail)</CardTitle>
+                <CardTitle className="text-sm">List layout (card detail)</CardTitle>
                 <CardDescription className="text-xs">Shortcuts 1-9. Custom always included.</CardDescription>
               </CardHeader>
               <CardContent className="px-4">
-                <OptionButtons ticket={SAMPLE_OPTION_TICKET} layout="list" onSubmit={(a) => toast.success(a.map((x) => x.value ?? x.optionLabel).join(" · "))} />
+                <OptionButtons card={SAMPLE_OPTION_CARD} layout="list" onSubmit={(a) => toast.success(a.map((x) => x.value ?? x.optionLabel).join(" · "))} />
               </CardContent>
-            </Card>
+            </UiCard>
 
             <div className="space-y-6">
-              <Card className="py-5 shadow-none">
+              <UiCard className="py-5 shadow-none">
                 <CardHeader className="px-4">
                   <CardTitle className="text-sm">Inline layout (expanded inbox row)</CardTitle>
                   <CardDescription className="text-xs">Detail in tooltip.</CardDescription>
                 </CardHeader>
                 <CardContent className="px-4">
-                  <OptionButtons ticket={SAMPLE_OPTION_TICKET} layout="inline" onSubmit={(a) => toast.success(a.map((x) => x.value ?? x.optionLabel).join(" · "))} />
+                  <OptionButtons card={SAMPLE_OPTION_CARD} layout="inline" onSubmit={(a) => toast.success(a.map((x) => x.value ?? x.optionLabel).join(" · "))} />
                 </CardContent>
-              </Card>
+              </UiCard>
 
-              <Card className="py-5 shadow-none">
+              <UiCard className="py-5 shadow-none">
                 <CardHeader className="px-4">
-                  <CardTitle className="text-sm">Ticket exits & controls</CardTitle>
+                  <CardTitle className="text-sm">Card exits & controls</CardTitle>
                   <CardDescription className="text-xs">Snooze, dismiss, status check.</CardDescription>
                 </CardHeader>
                 <CardContent className="flex flex-wrap items-center gap-2 px-4">
-                  <SnoozeMenu ticket={SAMPLE_OPTION_TICKET} />
-                  <DismissButton ticket={SAMPLE_OPTION_TICKET} variant="outline" />
-                  <StatusCheckButton ticket={SAMPLE_OPTION_TICKET} variant="outline" />
+                  <SnoozeMenu card={SAMPLE_OPTION_CARD} />
+                  <DismissButton card={SAMPLE_OPTION_CARD} variant="outline" />
+                  <StatusCheckButton card={SAMPLE_OPTION_CARD} variant="outline" />
                 </CardContent>
-              </Card>
+              </UiCard>
             </div>
           </div>
 
 
-          <Card className="py-5 shadow-none">
+          <UiCard className="py-5 shadow-none">
             <CardHeader className="px-4">
               <CardTitle className="text-sm">Multi-question stepper</CardTitle>
               <CardDescription className="text-xs"><code>questions: [...]</code>. One confirm at the end.</CardDescription>
             </CardHeader>
             <CardContent className="px-4">
               <OptionButtons
-                ticket={SAMPLE_STEPPER_TICKET}
+                card={SAMPLE_STEPPER_CARD}
                 layout="list"
                 onSubmit={(a) => toast.success(`Sent ${a.length} answers`, { description: a.map((x) => x.value ?? x.optionLabel).join(" · ") })}
               />
             </CardContent>
-          </Card>
+          </UiCard>
 
-          <Card className="py-5 shadow-none">
+          <UiCard className="py-5 shadow-none">
             <CardHeader className="px-4">
-              <CardTitle className="text-sm">Ticket kinds</CardTitle>
+              <CardTitle className="text-sm">Card intents</CardTitle>
               
             </CardHeader>
             <CardContent className="flex flex-wrap items-center gap-3 px-4">
-              <KindBadge kind="decision" />
-              <KindBadge kind="attention" />
-              <KindBadge kind="fyi" />
-              <KindBadge kind="dashboard" />
+              <IntentBadge intent="decide" />
+              <IntentBadge intent="act" />
+              <IntentBadge intent="know" />
+              <IntentBadge intent="track" />
               <span className="text-muted-foreground">·</span>
               <Badge variant="outline" className="gap-1 border-warning/40 text-warning">
                 <HourglassIcon className="size-3" />
@@ -554,7 +554,7 @@ function ComponentsPage() {
                 FYI
               </Badge>
             </CardContent>
-          </Card>
+          </UiCard>
         </TabsContent>
 
         {/* 3. Completion stages & delivery */}
@@ -563,7 +563,7 @@ function ComponentsPage() {
             <SectionHeading
               title="Decision delivery pipeline"
             />
-            <Card className="py-5 shadow-none">
+            <UiCard className="py-5 shadow-none">
               <CardContent className="space-y-5 px-4">
                 <div className="flex flex-wrap items-center gap-2">
                   {(["recorded", "pinging", "delivered", "acked"] as DeliveryStatus[]).map((s, i) => (
@@ -584,16 +584,16 @@ function ComponentsPage() {
                   ))}
                 </div>
               </CardContent>
-            </Card>
+            </UiCard>
           </section>
 
           <section>
             <SectionHeading
-              title="Ticket resolutions (closed & frozen)"
+              title="Card resolutions (closed & frozen)"
             />
             <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {resolutionKinds.map((r) => (
-                <Card key={r.kind} className="gap-2 py-4 shadow-none">
+                <UiCard key={r.kind} className="gap-2 py-4 shadow-none">
                   <CardHeader className="px-4 pb-0">
                     <div className="flex items-center justify-between">
                       <ResolutionBadge kind={r.kind} />
@@ -601,7 +601,7 @@ function ComponentsPage() {
                     </div>
                   </CardHeader>
                   <CardContent className="px-4 text-xs leading-relaxed text-muted-foreground">{r.note}</CardContent>
-                </Card>
+                </UiCard>
               ))}
             </div>
           </section>
@@ -609,7 +609,7 @@ function ComponentsPage() {
           <section>
             <SectionHeading title="Update-in-place & cross-agent rules" />
             <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2">
-              <Card className="gap-2 py-4 shadow-none">
+              <UiCard className="gap-2 py-4 shadow-none">
                 <CardHeader className="px-4 pb-0">
                   <CardTitle className="flex items-center gap-2 text-sm">
                     <SparklesIcon className="size-4 text-primary" />
@@ -617,17 +617,17 @@ function ComponentsPage() {
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="px-4 text-xs leading-relaxed text-muted-foreground">
-                  Same <code className="font-mono">dedupe_key</code> updates the ticket.
+                  Same <code className="font-mono">dedupe_key</code> updates the card.
                 </CardContent>
-              </Card>
-              <Card className="gap-2 py-4 shadow-none">
+              </UiCard>
+              <UiCard className="gap-2 py-4 shadow-none">
                 <CardHeader className="px-4 pb-0">
                   <CardTitle className="text-sm">Cross-agent suggestions</CardTitle>
                 </CardHeader>
                 <CardContent className="px-4 text-xs leading-relaxed text-muted-foreground">
                   Other agents suggest in thread. Owner mutates.
                 </CardContent>
-              </Card>
+              </UiCard>
             </div>
           </section>
         </TabsContent>
@@ -636,7 +636,7 @@ function ComponentsPage() {
         <TabsContent value="dashboards" className="space-y-4">
           <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2">
             {dashboards.map((c) => (
-              <DashboardCard key={c.id} ticket={c} />
+              <DashboardCard key={c.id} card={c} />
             ))}
           </div>
         </TabsContent>

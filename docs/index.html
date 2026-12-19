@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Confucius: the decision inbox for your agents</title>
-<meta name="description" content="Agents push tickets. Nothing clears until you answer, snooze, or dismiss it. A decision inbox and life dashboard.">
+<meta name="description" content="Agents push cards. Nothing clears until you answer, snooze, or dismiss it. A decision inbox and life dashboard.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%2316232b'/%3E%3Cpath d='M18 72a32 32 0 0 1 64 0z' fill='%23e86a17'/%3E%3Crect y='74' width='100' height='6' fill='%23faf7f1'/%3E%3C/svg%3E">
 <style>
   :root{
@@ -90,15 +90,15 @@
   .bubble.me{justify-self:end;background:#e9efe6;border-radius:16px 16px 5px 16px}
   .bubble.f1{opacity:.75}.bubble.f2{opacity:.5}.bubble.f3{opacity:.32}.bubble.f4{opacity:.18}
   .chatmock .later{font-size:13px;color:var(--muted);text-align:center;letter-spacing:.08em;text-transform:uppercase;margin-top:6px}
-  .ticketmock{background:var(--paper);border:1px solid var(--line);border-top:4px solid var(--orange);border-radius:18px;padding:28px;box-shadow:var(--shadow);display:grid;gap:14px;align-content:start}
-  .ticketmock .t-head{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted)}
-  .ticketmock .urgent{color:#c33;font-weight:700}
-  .ticketmock h3{font-family:Georgia,serif;font-weight:500;font-size:26px;line-height:1.2}
-  .ticketmock p{color:var(--muted);font-size:15px}
-  .ticketmock .opts{display:flex;gap:10px;flex-wrap:wrap;margin-top:4px}
-  .ticketmock .opt{border:1px solid var(--line);border-radius:999px;padding:8px 18px;font-size:14px;font-weight:600;background:var(--cream)}
-  .ticketmock .opt.rec{background:var(--ink);color:var(--cream);border-color:var(--ink)}
-  .ticketmock .src{font-size:13px;color:var(--sage);font-weight:600}
+  .cardmock{background:var(--paper);border:1px solid var(--line);border-top:4px solid var(--orange);border-radius:18px;padding:28px;box-shadow:var(--shadow);display:grid;gap:14px;align-content:start}
+  .cardmock .t-head{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted)}
+  .cardmock .urgent{color:#c33;font-weight:700}
+  .cardmock h3{font-family:Georgia,serif;font-weight:500;font-size:26px;line-height:1.2}
+  .cardmock p{color:var(--muted);font-size:15px}
+  .cardmock .opts{display:flex;gap:10px;flex-wrap:wrap;margin-top:4px}
+  .cardmock .opt{border:1px solid var(--line);border-radius:999px;padding:8px 18px;font-size:14px;font-weight:600;background:var(--cream)}
+  .cardmock .opt.rec{background:var(--ink);color:var(--cream);border-color:var(--ink)}
+  .cardmock .src{font-size:13px;color:var(--sage);font-weight:600}
 
   .overlap{position:relative;min-height:520px}
   .overlap .shot{position:absolute;width:78%;transition:transform .5s ease}
@@ -194,7 +194,7 @@
   <div class="wrap">
     <p class="eyebrow">A decision inbox for your agents</p>
     <h1>Confucius says: <em>decide.</em></h1>
-    <p class="lede">Your agents push tickets here instead of dinging you with text you ignore. Nothing clears until you answer it, snooze it, or dismiss it. Visible debt, calmly kept.</p>
+    <p class="lede">Your agents push cards here instead of dinging you with text you ignore. Nothing clears until you answer it, snooze it, or dismiss it. Visible debt, calmly kept.</p>
     <div class="cta">
       <a class="btn primary" href="https://github.com/kyjus25/confucius">View on GitHub</a>
       <a class="btn ghost" href="PRD.md">Read the PRD</a>
@@ -206,7 +206,7 @@
         <span class="dot" style="background:#a9c6a4"></span>
         <span class="url">confucius.example.com</span>
       </div>
-      <img src="assets/screenshots/dashboard.webp" alt="Confucius dashboard: greeting, urgent ticket banner, stat cards, needs your decision list, and your day" width="2200" height="1375">
+      <img src="assets/screenshots/dashboard.webp" alt="Confucius dashboard: greeting, urgent card banner, stat cards, needs your decision list, and your day" width="2200" height="1375">
     </div>
   </div>
 </div>
@@ -221,7 +221,7 @@
       <ul class="ticks">
         <li><b>Agents push, you decide.</b> No connectors to wire up. Your agents already know your life; they just need somewhere to put the question.</li>
         <li><b>Dismissal asks why.</b> The reason goes back to the agent, so it learns what not to bring you.</li>
-        <li><b>Stale is honest.</b> A week untouched and a ticket admits it, with a button to ask the agent to recheck.</li>
+        <li><b>Stale is honest.</b> A week untouched and a card admits it, with a button to ask the agent to recheck.</li>
       </ul>
     </div>
     <div class="shot reveal">
@@ -240,7 +240,7 @@
       <h2>Or see the whole debt at a glance.</h2>
       <p class="sub">Needs review, Responded, Snoozed, Done. Short titles the agent writes for the board. No dragging: statuses move when you answer and when agents act, not when you tidy.</p>
       <ul class="ticks">
-        <li><b>Responded is not Done.</b> Answering hands the ticket back. The agent marks it Done, or returns with more questions on the same ticket.</li>
+        <li><b>Responded is not Done.</b> Answering hands the card back. The agent marks it Done, or returns with more questions on the same card.</li>
         <li><b>History keeps every round.</b> Prior answers stay attached, so a follow-up never starts from zero.</li>
       </ul>
     </div>
@@ -252,7 +252,7 @@
     <div class="reveal">
       <p class="kicker">Answering</p>
       <h2>Questions, stepped through. One confirm at the end.</h2>
-      <p class="sub">A ticket carries an array of questions. One renders simply; several become a stepper with back and edit. The agent states its recommendation and why. You always get a Custom option to write your own answer.</p>
+      <p class="sub">A card carries an array of questions. One renders simply; several become a stepper with back and edit. The agent states its recommendation and why. You always get a Custom option to write your own answer.</p>
       <ul class="ticks">
         <li><b>Every irreversible action confirms.</b> The dialog says what happens next, in plain words.</li>
         <li><b>Typed inputs live on options.</b> Hours, dates, amounts, entered exactly, sent as values.</li>
@@ -260,7 +260,7 @@
       </ul>
     </div>
     <div class="shot tall reveal">
-      <img src="assets/screenshots/stepper.webp" alt="Ticket drawer: diff summary, recommendation, and step 1 of 3 questions with options" width="1420" height="1800" loading="lazy">
+      <img src="assets/screenshots/stepper.webp" alt="Card drawer: diff summary, recommendation, and step 1 of 3 questions with options" width="1420" height="1800" loading="lazy">
     </div>
   </div>
 </section>
@@ -269,8 +269,8 @@
   <div class="wrap">
     <div class="reveal" style="max-width:760px">
       <p class="kicker">Blocks</p>
-      <h2>Agents compose tickets from typed blocks.</h2>
-      <p class="sub">A block is a small, typed UI component: a comparison, an agenda, a diff, a chart. The agent sends JSON from a versioned schema, never raw HTML, so every ticket renders consistently and safely. Evidence in the body, questions at the end, sources cited.</p>
+      <h2>Agents compose cards from typed blocks.</h2>
+      <p class="sub">A block is a small, typed UI component: a comparison, an agenda, a diff, a chart. The agent sends JSON from a versioned schema, never raw HTML, so every card renders consistently and safely. Evidence in the body, questions at the end, sources cited.</p>
     </div>
   </div>
   <div class="marquee reveal" aria-label="Block vocabulary">
@@ -318,7 +318,7 @@
       </div>
       <div class="reveal">
         <p class="vs-label" style="color:var(--orange)">In Confucius</p>
-        <div class="ticketmock">
+        <div class="cardmock">
           <div class="t-head"><span class="urgent">● Urgent</span><span>Sage</span><span>opened 2h ago</span></div>
           <h3>Approve $240 backup server renewal before it lapses tonight</h3>
           <p>The yearly box that runs the receiver renews at midnight. The card on file expired in November, so auto-renew will fail. Sage recommends renewing: the replacement quote is higher and migration takes a weekend.</p>
@@ -339,11 +339,11 @@
     <div class="reveal">
       <p class="kicker">Visible debt</p>
       <h2>Silence is not a decision.</h2>
-      <p class="sub">A ticket goes on the list and does not clear until you answer it, snooze it, or dismiss it with a reason the agent hears. Nothing quietly expires. Aging is visible, and the count staring at you is the mechanism.</p>
+      <p class="sub">A card goes on the list and does not clear until you answer it, snooze it, or dismiss it with a reason the agent hears. Nothing quietly expires. Aging is visible, and the count staring at you is the mechanism.</p>
       <ul class="ticks">
         <li><b>Answer once, with context.</b> Evidence travels with the question, so deciding takes seconds, not a thread dig.</li>
         <li><b>Dismissal teaches.</b> "Not this kind" goes back to the agent, and it stops bringing you that kind.</li>
-        <li><b>Snooze is honest too.</b> Later means a date, and the ticket returns on it.</li>
+        <li><b>Snooze is honest too.</b> Later means a date, and the card returns on it.</li>
       </ul>
     </div>
     <div class="overlap reveal" aria-hidden="true">
@@ -363,7 +363,7 @@
       <div class="step reveal">
         <span class="num">1</span>
         <h3>The agent asks</h3>
-        <p>It pushes a ticket: what is needed, why, its recommendation, and the options. Blocks carry the evidence.</p>
+        <p>It pushes a card: what is needed, why, its recommendation, and the options. Blocks carry the evidence.</p>
       </div>
       <div class="step reveal">
         <span class="num">2</span>
@@ -373,12 +373,12 @@
       <div class="step reveal">
         <span class="num">3</span>
         <h3>The agent acts</h3>
-        <p>Your answer wakes it. It does the work, or comes back on the same ticket with a sharper question.</p>
+        <p>Your answer wakes it. It does the work, or comes back on the same card with a sharper question.</p>
       </div>
       <div class="step reveal">
         <span class="num">4</span>
         <h3>It marks Done</h3>
-        <p>Responded is not Done. The ticket closes when the work is finished, and history keeps every round.</p>
+        <p>Responded is not Done. The card closes when the work is finished, and history keeps every round.</p>
       </div>
     </div>
   </div>
@@ -398,7 +398,7 @@
       </div>
       <div class="rule reveal">
         <h3>Sources, <em>always</em></h3>
-        <p>Every ticket carries where its claims came from. A quote without a link does not ship.</p>
+        <p>Every card carries where its claims came from. A quote without a link does not ship.</p>
       </div>
       <div class="rule reveal">
         <h3>Your words <em>win</em></h3>
@@ -429,7 +429,7 @@
           <span class="when">Midday</span>
           <div>
             <h3>Decisions in seconds</h3>
-            <p>Tickets arrive with evidence and a recommendation. Answer between other things; the agent wakes and gets on with it.</p>
+            <p>Cards arrive with evidence and a recommendation. Answer between other things; the agent wakes and gets on with it.</p>
           </div>
         </div>
         <div class="moment">
@@ -455,8 +455,8 @@
 </div>
 
 <div class="closing wrap">
-  <img class="reveal" src="assets/banner.webp" alt="A sage at a desk, robot agents waiting with tickets" loading="lazy">
-  <h2 class="reveal">Zero tickets by end of day.</h2>
+  <img class="reveal" src="assets/banner.webp" alt="A sage at a desk, robot agents waiting with cards" loading="lazy">
+  <h2 class="reveal">Zero cards by end of day.</h2>
   <p class="lede reveal">That is the whole ambition.</p>
   <div class="cta reveal">
     <a class="btn primary" href="https://github.com/kyjus25/confucius">github.com/kyjus25/confucius</a>

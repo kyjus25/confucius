@@ -4,13 +4,13 @@
 // delivered/failed, acked when the agent polls/acks. No targets configured
 // means durable poll only, delivery stays "recorded".
 import { agentWake, listWakeTargets } from "./db"
-import { getTicket, persistTicket } from "./store"
-import type { Ticket } from "../src/lib/types"
+import { getCard, persistCard } from "./store"
+import type { Card } from "../src/lib/types"
 
-export type WakeEvent = "decision" | "dismissed" | "chat" | "status_check"
+export type WakeEvent = "decide" | "dismissed" | "chat" | "status_check"
 
 /** One-off wake ping for the Settings test push. */
-export async function sendTestWake(agentId: string, ticketId: string): Promise<"sent" | "failed" | "none"> {
+export async function sendTestWake(agentId: string, cardId: string): Promise<"sent" | "failed" | "none"> {
   const own = agentWake(agentId)
   if (!own) return "none"
   try {
@@ -20,7 +20,7 @@ export async function sendTestWake(agentId: string, ticketId: string): Promise<"
         "Content-Type": "application/json",
         ...(own.secret ? { Authorization: `Bearer ${own.secret}`, "X-Confucius-Secret": own.secret } : {}),
       },
-      body: JSON.stringify({ type: "confucius.test", ticket_id: ticketId, source_agent: agentId, at: new Date().toISOString() }),
+      body: JSON.stringify({ type: "confucius.test", card_id: cardId, ticket_id: cardId, source_agent: agentId, at: new Date().toISOString() }),
       signal: AbortSignal.timeout(5000),
     })
     return res.ok ? "sent" : "failed"
@@ -29,11 +29,11 @@ export async function sendTestWake(agentId: string, ticketId: string): Promise<"
   }
 }
 
-export function scheduleWake(ticket: Ticket, event: WakeEvent): void {
-  const own = agentWake(ticket.source_agent)
-  const targets = [...(own ? [{ id: "agent", label: ticket.source_agent, url: own.url, secret: own.secret, created_at: "" }] : []), ...listWakeTargets()]
+export function scheduleWake(card: Card, event: WakeEvent): void {
+  const own = agentWake(card.source_agent)
+  const targets = [...(own ? [{ id: "agent", label: card.source_agent, url: own.url, secret: own.secret, created_at: "" }] : []), ...listWakeTargets()]
   if (targets.length === 0) return
-  const decision = ticket.responses[ticket.responses.length - 1]
+  const decision = card.responses[card.responses.length - 1]
   void (async () => {
     let ok = false
     for (const target of targets) {
@@ -46,11 +46,14 @@ export function scheduleWake(ticket: Ticket, event: WakeEvent): void {
           },
           body: JSON.stringify({
             type: `confucius.${event}`,
-            ticket_id: ticket.id,
+            card_id: card.id,
+            ticket_id: card.id,
+            intent: card.intent,
+            urgency: card.urgency,
             decision_id: decision?.id,
-            source_agent: ticket.source_agent,
-            title: ticket.title,
-            status: ticket.status,
+            source_agent: card.source_agent,
+            title: card.title,
+            status: card.status,
             at: new Date().toISOString(),
           }),
           signal: AbortSignal.timeout(5000),
@@ -61,9 +64,9 @@ export function scheduleWake(ticket: Ticket, event: WakeEvent): void {
       }
     }
     if (!decision) return
-    const fresh = getTicket(ticket.id)
+    const fresh = getCard(card.id)
     if (!fresh || !fresh.responses.some((r) => r.id === decision.id)) return
-    persistTicket({
+    persistCard({
       ...fresh,
       responses: fresh.responses.map((r) =>
         r.id === decision.id && r.delivery !== "acked"

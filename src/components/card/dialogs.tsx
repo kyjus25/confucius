@@ -5,7 +5,7 @@
 
 import * as React from "react"
 import { format, set } from "date-fns"
-import type { AgentId, Answer, Ticket, Option } from "@/lib/types"
+import type { AgentId, Answer, Card, Option } from "@/lib/types"
 import { useDismiss, useSnooze } from "@/lib/queries"
 import { agentName } from "@/lib/agents"
 import { cn } from "@/lib/utils"
@@ -116,11 +116,11 @@ export function ConfirmAnswersDialog({
 
 /** Snooze-to-a-date: calendar picker dialog behind "Pick a date…". */
 export function SnoozeCalendarDialog({
-  ticket,
+  card,
   open,
   onOpenChange,
 }: {
-  ticket: Ticket
+  card: Card
   open: boolean
   onOpenChange: (o: boolean) => void
 }) {
@@ -139,7 +139,7 @@ export function SnoozeCalendarDialog({
             disabled={!date}
             onClick={() => {
               if (!date) return
-              snooze.mutate({ id: ticket.id, until: set(date, { hours: 8 }).toISOString(), label: `until ${format(date, "EEE, MMM d")}` })
+              snooze.mutate({ id: card.id, until: set(date, { hours: 8 }).toISOString(), label: `until ${format(date, "EEE, MMM d")}` })
               onOpenChange(false)
             }}
           >
@@ -157,15 +157,15 @@ const reasons = {
   dashboard: ["Don't need this metric anymore", "Update it less often", "Numbers look wrong", "Move it off my home page"],
 }
 
-export function DismissDialog({ ticket, open, onOpenChange, onDone }: { ticket: Ticket; open: boolean; onOpenChange: (o: boolean) => void; onDone?: () => void }) {
+export function DismissDialog({ card, open, onOpenChange, onDone }: { card: Card; open: boolean; onOpenChange: (o: boolean) => void; onDone?: () => void }) {
   const dismiss = useDismiss()
   const [reason, setReason] = React.useState<string>("")
   const [detail, setDetail] = React.useState("")
   const [confirming, setConfirming] = React.useState(false)
-  const list = ticket.kind === "dashboard" ? reasons.dashboard : reasons.default
+  const list = card.intent === "track" ? reasons.dashboard : reasons.default
   const final = [reason, detail.trim()].filter(Boolean).join(": ")
   const doDismiss = () => {
-    dismiss.mutate({ id: ticket.id, reason: final })
+    dismiss.mutate({ id: card.id, reason: final })
     setConfirming(false)
     onOpenChange(false)
     setReason("")
@@ -184,7 +184,7 @@ export function DismissDialog({ ticket, open, onOpenChange, onDone }: { ticket: 
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Why dismiss this?</DialogTitle>
-          <DialogDescription>Reason goes to {agentName(ticket.source_agent)}.</DialogDescription>
+          <DialogDescription>Reason goes to {agentName(card.source_agent)}.</DialogDescription>
         </DialogHeader>
         <ToggleGroup type="single" value={reason} onValueChange={setReason} className="grid w-full grid-cols-1 gap-1.5 sm:grid-cols-2" variant="outline">
           {list.map((r) => (
@@ -207,8 +207,8 @@ export function DismissDialog({ ticket, open, onOpenChange, onDone }: { ticket: 
     <AlertDialog open={confirming} onOpenChange={setConfirming}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Dismiss this ticket?</AlertDialogTitle>
-          <AlertDialogDescription>Closes the ticket. Can't be undone.</AlertDialogDescription>
+          <AlertDialogTitle>Dismiss this card?</AlertDialogTitle>
+          <AlertDialogDescription>Closes the card. Can't be undone.</AlertDialogDescription>
         </AlertDialogHeader>
         {final && <p className="rounded-md bg-muted px-3 py-2 text-sm">“{final}”</p>}
         <AlertDialogFooter>

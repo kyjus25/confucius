@@ -8,7 +8,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { publishLive } from "./events"
 
-export const DB_SCHEMA_VERSION = 3
+export const DB_SCHEMA_VERSION = 5
 
 const g = globalThis as typeof globalThis & {
   __confuciusDb?: Database
@@ -65,7 +65,7 @@ CREATE TABLE IF NOT EXISTS api_keys (
   last_used_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_api_keys_hash ON api_keys(key_hash);
-CREATE TABLE IF NOT EXISTS tickets (
+CREATE TABLE IF NOT EXISTS cards (
   id TEXT PRIMARY KEY,
   schema_version INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL,
@@ -73,7 +73,7 @@ CREATE TABLE IF NOT EXISTS tickets (
   expires_at TEXT,
   deadline TEXT,
   source_agent TEXT NOT NULL,
-  kind TEXT NOT NULL,
+  intent TEXT NOT NULL,
   title TEXT NOT NULL,
   short_title TEXT,
   summary TEXT NOT NULL,
@@ -94,18 +94,18 @@ CREATE TABLE IF NOT EXISTS tickets (
   resolution TEXT,
   UNIQUE (source_agent, dedupe_key)
 );
-CREATE INDEX IF NOT EXISTS idx_tickets_status ON tickets(status);
-CREATE INDEX IF NOT EXISTS idx_tickets_agent ON tickets(source_agent);
-CREATE INDEX IF NOT EXISTS idx_tickets_kind ON tickets(kind);
-CREATE INDEX IF NOT EXISTS idx_tickets_created ON tickets(created_at);
+CREATE INDEX IF NOT EXISTS idx_cards_status ON cards(status);
+CREATE INDEX IF NOT EXISTS idx_cards_agent ON cards(source_agent);
+CREATE INDEX IF NOT EXISTS idx_cards_intent ON cards(intent);
+CREATE INDEX IF NOT EXISTS idx_cards_created ON cards(created_at);
 -- Calendar events are their own resource: one row per happening,
--- linked to a ticket or dashboard card (both live in tickets, kind
--- distinguishes) via reference_id. Many events per reference.
+-- linked to its card via card_id (required: every event carries
+-- provenance through its card). Many events per card.
 -- (The SSE live stream keeps GET /api/events; CRUD is
 -- /api/calendar-events.)
 CREATE TABLE IF NOT EXISTS events (
   id TEXT PRIMARY KEY,
-  reference_id TEXT REFERENCES tickets(id) ON DELETE CASCADE,
+  card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
   source_agent TEXT,
   title TEXT NOT NULL,
   start_at TEXT NOT NULL,
@@ -113,20 +113,20 @@ CREATE TABLE IF NOT EXISTS events (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
-CREATE INDEX IF NOT EXISTS idx_events_reference ON events(reference_id, start_at);
+CREATE INDEX IF NOT EXISTS idx_events_card ON events(card_id, start_at);
 CREATE INDEX IF NOT EXISTS idx_events_start ON events(start_at);
-CREATE TABLE IF NOT EXISTS ticket_history (
+CREATE TABLE IF NOT EXISTS card_history (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  ticket_id TEXT NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+  card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
   at TEXT NOT NULL,
   who TEXT NOT NULL,
   kind TEXT NOT NULL,
   note TEXT NOT NULL
 );
-CREATE INDEX IF NOT EXISTS idx_history_ticket ON ticket_history(ticket_id, id);
-CREATE TABLE IF NOT EXISTS ticket_responses (
+CREATE INDEX IF NOT EXISTS idx_history_card ON card_history(card_id, id);
+CREATE TABLE IF NOT EXISTS card_responses (
   id TEXT PRIMARY KEY,
-  ticket_id TEXT NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+  card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
   round INTEGER NOT NULL,
   at TEXT NOT NULL,
   option_id TEXT,
@@ -136,22 +136,22 @@ CREATE TABLE IF NOT EXISTS ticket_responses (
   attempts INTEGER NOT NULL DEFAULT 1,
   last_attempt_at TEXT,
   answers TEXT NOT NULL DEFAULT '[]',
-  UNIQUE (ticket_id, round)
+  UNIQUE (card_id, round)
 );
-CREATE INDEX IF NOT EXISTS idx_responses_ticket ON ticket_responses(ticket_id, round);
+CREATE INDEX IF NOT EXISTS idx_responses_card ON card_responses(card_id, round);
 CREATE TABLE IF NOT EXISTS chat_messages (
   id TEXT PRIMARY KEY,
-  ticket_id TEXT NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+  card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
   at TEXT NOT NULL,
   from_principal TEXT NOT NULL,
   body TEXT NOT NULL DEFAULT '',
   suggestion TEXT,
   pending INTEGER NOT NULL DEFAULT 0
 );
-CREATE INDEX IF NOT EXISTS idx_chat_ticket ON chat_messages(ticket_id, at);
+CREATE INDEX IF NOT EXISTS idx_chat_card ON chat_messages(card_id, at);
 CREATE TABLE IF NOT EXISTS attachments (
   id TEXT PRIMARY KEY,
-  ticket_id TEXT REFERENCES tickets(id) ON DELETE CASCADE,
+  card_id TEXT REFERENCES cards(id) ON DELETE CASCADE,
   chat_message_id TEXT REFERENCES chat_messages(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   size TEXT NOT NULL DEFAULT '',
@@ -161,7 +161,7 @@ CREATE TABLE IF NOT EXISTS attachments (
   bytes INTEGER,
   created_at TEXT NOT NULL
 );
-CREATE INDEX IF NOT EXISTS idx_attachments_ticket ON attachments(ticket_id);
+CREATE INDEX IF NOT EXISTS idx_attachments_card ON attachments(card_id);
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
   first_name TEXT NOT NULL DEFAULT '',
@@ -372,8 +372,8 @@ export function updateAgent(id: string, input: Partial<AgentInput>): AgentRow {
 }
 export function deleteAgent(id: string): void {
   const db=ensureMigrated()
-  const n=(db.prepare("SELECT COUNT(*) AS n FROM tickets WHERE source_agent=?").get(id) as any).n
-  if(n>0) throw Object.assign(new Error("Agent has tickets and cannot be removed"),{status:409})
+  const n=(db.prepare("SELECT COUNT(*) AS n FROM cards WHERE source_agent=?").get(id) as any).n
+  if(n>0) throw Object.assign(new Error("Agent has cards and cannot be removed"),{status:409})
   db.prepare("DELETE FROM api_keys WHERE principal_type='agent' AND principal_id=?").run(id)
   const r=db.prepare("DELETE FROM agents WHERE id=?").run(id)
   if(!r.changes) throw Object.assign(new Error("Agent not found"),{status:404})
@@ -424,20 +424,20 @@ function envBootstrap(db: Database) {
     db.prepare("INSERT OR IGNORE INTO agents (id, name, description, created_at) VALUES (?, ?, '', ?)").run(id, id, now)
     insertKey(db,"agent",id,key,now)
   }
-  // Demo/dev mode: cfx_demo owner + seeded tickets, no wizard.
+  // Demo/dev mode: cfx_demo owner + seeded cards, no wizard.
   const demo = process.env.CONFUCIUS_SEED_DEMO==="1"
   if(demo && !hasKey(db,"owner",OWNER_ID)){
     db.prepare("INSERT OR IGNORE INTO users(id,first_name,last_name,created_at) VALUES('owner','Alex','Rivers',?)").run(now)
     insertKey(db,"owner",OWNER_ID,"cfx_demo",now)
     if(!hasKey(db,"agent","sage")) insertKey(db,"agent","sage","cfx_sage_demo",now)
-    const count=db.prepare("SELECT COUNT(*) AS n FROM tickets").get() as {n:number}
-    if(count.n===0) void import("./seed").then(m=>m.seedDemoTickets()).catch(e=>console.error("[confucius] demo seed failed",e))
+    const count=db.prepare("SELECT COUNT(*) AS n FROM cards").get() as {n:number}
+    if(count.n===0) void import("./seed").then(m=>m.seedDemoCards()).catch(e=>console.error("[confucius] demo seed failed",e))
   }
 }
 
 function rebuildNullable(db: Database, table: string, ddl: string, columns: string) {
   const cols = db.prepare(`PRAGMA table_info(${table})`).all() as {name:string;notnull:number}[]
-  const linkCol = table === "events" ? "reference_id" : "ticket_id"
+  const linkCol = table === "events" ? "card_id" : "card_id"
   const needs = cols.find(c=>c.name===linkCol)?.notnull === 1 || (table==="events" && !cols.some(c=>c.name==="source_agent"))
   if (!needs) return
   const hasSource = cols.some(c=>c.name==="source_agent")
@@ -451,27 +451,119 @@ function rebuildNullable(db: Database, table: string, ddl: string, columns: stri
   } finally { db.exec("PRAGMA foreign_keys = ON") }
 }
 
+/** v4 unified card model: tickets->cards, kind->intent
+ * (decision/attention/fyi/dashboard -> decide/act/know/track),
+ * urgency now/whenever -> urgent/normal, events.reference_id ->
+ * card_id NOT NULL. Standalone events get a note card created for
+ * them so every event carries provenance. Runs BEFORE SCHEMA so the
+ * fresh CREATE TABLEs don't shadow the old data. Idempotent. */
+function migrateUnifiedCards(db: Database) {
+  const tables = new Set((db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as {name:string}[]).map(r=>r.name))
+  const cols = (t:string) => (db.prepare(`PRAGMA table_info(${t})`).all() as {name:string}[]).map(c=>c.name)
+  db.exec("PRAGMA foreign_keys = OFF")
+  db.exec("PRAGMA legacy_alter_table = OFF")
+  try {
+    if (tables.has("tickets") && !tables.has("cards")) db.exec("ALTER TABLE tickets RENAME TO cards")
+    if (tables.has("ticket_history") && !tables.has("card_history")) db.exec("ALTER TABLE ticket_history RENAME TO card_history")
+    if (tables.has("ticket_responses") && !tables.has("card_responses")) db.exec("ALTER TABLE ticket_responses RENAME TO card_responses")
+    for (const t of ["card_history","card_responses","chat_messages","attachments"]) {
+      if (cols(t).includes("ticket_id")) db.exec(`ALTER TABLE ${t} RENAME COLUMN ticket_id TO card_id`)
+    }
+    if (cols("events").includes("reference_id")) db.exec("ALTER TABLE events RENAME COLUMN reference_id TO card_id")
+    if (cols("cards").includes("kind")) db.exec("ALTER TABLE cards RENAME COLUMN kind TO intent")
+    // Partial-migration repair: child FKs may still name tickets.
+    const rebuilds: Record<string,string> = {
+      card_history: "(id INTEGER PRIMARY KEY AUTOINCREMENT, card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE, at TEXT NOT NULL, who TEXT NOT NULL, kind TEXT NOT NULL, note TEXT NOT NULL)",
+      card_responses: "(id TEXT PRIMARY KEY, card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE, round INTEGER NOT NULL, at TEXT NOT NULL, option_id TEXT, option_label TEXT, note TEXT, delivery TEXT NOT NULL DEFAULT 'recorded', attempts INTEGER NOT NULL DEFAULT 1, last_attempt_at TEXT, answers TEXT NOT NULL DEFAULT '[]', UNIQUE (card_id, round))",
+      chat_messages: "(id TEXT PRIMARY KEY, card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE, at TEXT NOT NULL, from_principal TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', suggestion TEXT, pending INTEGER NOT NULL DEFAULT 0)",
+      attachments: "(id TEXT PRIMARY KEY, card_id TEXT REFERENCES cards(id) ON DELETE CASCADE, chat_message_id TEXT REFERENCES chat_messages(id) ON DELETE CASCADE, name TEXT NOT NULL, size TEXT NOT NULL DEFAULT '', mime TEXT NOT NULL, from_principal TEXT NOT NULL, storage_path TEXT, bytes INTEGER, created_at TEXT NOT NULL)",
+    }
+    for (const [t, ddl] of Object.entries(rebuilds)) {
+      const row = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name=?").get(t) as {sql:string}|null
+      if (!row?.sql?.includes("tickets")) continue
+      const columns = cols(t).join(", ")
+      db.exec(`CREATE TABLE ${t}_new ${ddl}`)
+      db.exec(`INSERT INTO ${t}_new (${columns}) SELECT ${columns} FROM ${t}`)
+      db.exec(`DROP TABLE ${t}`); db.exec(`ALTER TABLE ${t}_new RENAME TO ${t}`)
+    }
+    if (cols("cards").includes("dedupe_key")) {
+      // Duplicate or empty dedupe keys (partial migrations, hand edits)
+      // would trip UNIQUE(source_agent,dedupe_key) on later inserts.
+      const dupes = db.prepare("SELECT id, dedupe_key FROM cards WHERE dedupe_key IS NULL OR dedupe_key = '' OR (source_agent, dedupe_key) IN (SELECT source_agent, dedupe_key FROM cards GROUP BY source_agent, dedupe_key HAVING COUNT(*) > 1) ORDER BY created_at").all() as {id:string;dedupe_key:string|null}[]
+      const seen = new Set<string>()
+      for (const r of dupes) {
+        const key = r.dedupe_key || ""
+        if (key && !seen.has(key)) { seen.add(key); continue }
+        db.prepare("UPDATE cards SET dedupe_key = ? WHERE id = ?").run(`${key || "card"}:${r.id}`, r.id)
+      }
+    }
+    if (cols("cards").includes("intent")) {
+      db.exec("UPDATE cards SET intent = CASE intent WHEN 'decision' THEN 'decide' WHEN 'attention' THEN 'act' WHEN 'fyi' THEN 'know' WHEN 'dashboard' THEN 'track' ELSE intent END")
+      db.exec("UPDATE cards SET urgency = CASE urgency WHEN 'now' THEN 'urgent' WHEN 'whenever' THEN 'normal' ELSE urgency END")
+    }
+  } finally { db.exec("PRAGMA foreign_keys = ON") }
+}
+
+/** Every event requires a card: standalone rows (v3) get a note
+ * card with provenance, then events rebuilds with card_id NOT NULL.
+ * v5: provenance cards created by the v4 backfill were track, which
+ * flooded the dashboard; they are note (calendar/search/history
+ * only). Real track cards (today/weight/concerts) are untouched:
+ * only the exact migration summary matches. */
+function backfillStandaloneEventCards(db: Database) {
+  // Old FK definitions may still name the pre-rename tickets table
+  // until the events rebuild below; keep FKs off for the whole pass.
+  db.exec("PRAGMA foreign_keys = OFF")
+  try { backfillStandaloneEventCardsInner(db) } finally { db.exec("PRAGMA foreign_keys = ON") }
+}
+function backfillStandaloneEventCardsInner(db: Database) {
+  const cols = db.prepare("PRAGMA table_info(events)").all() as {name:string;notnull:number}[]
+  const orphan = db.prepare("SELECT * FROM events WHERE card_id IS NULL").all() as any[]
+  const now = new Date().toISOString()
+  for (const e of orphan) {
+    const agent = e.source_agent || "sage"
+    const existing = db.prepare("SELECT id FROM cards WHERE source_agent = ? AND dedupe_key = ?").get(agent, `calendar-event:${e.id}`) as {id:string}|null
+    if (existing) { db.prepare("UPDATE events SET card_id=? WHERE id=?").run(existing.id, e.id); continue }
+    const cardId = crypto.randomUUID()
+    db.prepare(`INSERT INTO cards (id,schema_version,created_at,updated_at,source_agent,intent,title,summary,urgency,tags,status,dedupe_key,links,relates_to,components,questions,provenance,history_summary)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(cardId,1,e.created_at||now,now,agent,"note",e.title,
+      `Calendar event migrated to the unified card model.`, "normal","[]","open",`calendar-event:${e.id}`,"[]","[]","[]","[]",
+      JSON.stringify({basis:"Migrated standalone calendar event; provenance card created by schema v4",infoAge:e.created_at||now,confidence:"high"}),"[]")
+    db.prepare("UPDATE events SET card_id=? WHERE id=?").run(cardId,e.id)
+  }
+  if (cols.find(c=>c.name==="card_id")?.notnull !== 1) {
+    db.exec("PRAGMA foreign_keys = OFF")
+    try {
+      db.exec("CREATE TABLE events_new (id TEXT PRIMARY KEY, card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE, source_agent TEXT, title TEXT NOT NULL, start_at TEXT NOT NULL, end_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)")
+      db.exec("INSERT INTO events_new (id,card_id,source_agent,title,start_at,end_at,created_at,updated_at) SELECT id,card_id,source_agent,title,start_at,end_at,created_at,updated_at FROM events")
+      db.exec("DROP TABLE events"); db.exec("ALTER TABLE events_new RENAME TO events")
+    } finally { db.exec("PRAGMA foreign_keys = ON") }
+  }
+}
+
 export function ensureMigrated(): Database {
   const db = getDb()
   // Version-aware: under dev HMR the global flag survives from the old
   // module, so a schema bump must re-run the (idempotent) migration
   // instead of serving new code against the old schema.
   if (g.__confuciusMigrated && g.__confuciusMigratedVersion === DB_SCHEMA_VERSION) return db
+  migrateUnifiedCards(db)
   db.exec(SCHEMA)
-  // v3: calendar events and attachments may be standalone (no ticket).
-  rebuildNullable(db, "events", `(id TEXT PRIMARY KEY, reference_id TEXT REFERENCES tickets(id) ON DELETE CASCADE, source_agent TEXT, title TEXT NOT NULL, start_at TEXT NOT NULL, end_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`, "id, reference_id, source_agent, title, start_at, end_at, created_at, updated_at")
-  rebuildNullable(db, "attachments", `(id TEXT PRIMARY KEY, ticket_id TEXT REFERENCES tickets(id) ON DELETE CASCADE, chat_message_id TEXT REFERENCES chat_messages(id) ON DELETE CASCADE, name TEXT NOT NULL, size TEXT NOT NULL DEFAULT '', mime TEXT NOT NULL, from_principal TEXT NOT NULL, storage_path TEXT, bytes INTEGER, created_at TEXT NOT NULL)`, "id, ticket_id, chat_message_id, name, size, mime, from_principal, storage_path, bytes, created_at")
-  db.exec("CREATE INDEX IF NOT EXISTS idx_events_reference ON events(reference_id, start_at)")
+  // Attachments may be standalone (card_id optional, unlike events).
+  backfillStandaloneEventCards(db)
+  db.exec("UPDATE cards SET intent = 'note' WHERE intent = 'track' AND summary = 'Calendar event migrated to the unified card model.'")
+  rebuildNullable(db, "attachments", `(id TEXT PRIMARY KEY, card_id TEXT REFERENCES cards(id) ON DELETE CASCADE, chat_message_id TEXT REFERENCES chat_messages(id) ON DELETE CASCADE, name TEXT NOT NULL, size TEXT NOT NULL DEFAULT '', mime TEXT NOT NULL, from_principal TEXT NOT NULL, storage_path TEXT, bytes INTEGER, created_at TEXT NOT NULL)`, "id, card_id, chat_message_id, name, size, mime, from_principal, storage_path, bytes, created_at")
+  db.exec("CREATE INDEX IF NOT EXISTS idx_events_card ON events(card_id, start_at)")
   db.exec("CREATE INDEX IF NOT EXISTS idx_events_start ON events(start_at)")
-  db.exec("CREATE INDEX IF NOT EXISTS idx_attachments_ticket ON attachments(ticket_id)")
+  db.exec("CREATE INDEX IF NOT EXISTS idx_attachments_card ON attachments(card_id)")
   for (const [col, type] of [["pfp_path","TEXT"],["wake_url","TEXT"],["wake_token","TEXT"]] as const) {
     const cols = db.prepare("PRAGMA table_info(agents)").all() as {name:string}[]
     if (!cols.some(c=>c.name===col)) db.exec(`ALTER TABLE agents ADD COLUMN ${col} ${type}`)
   }
   {
-    const cols = db.prepare("PRAGMA table_info(tickets)").all() as {name:string}[]
-    if (!cols.some(c=>c.name==="deadline")) db.exec("ALTER TABLE tickets ADD COLUMN deadline TEXT")
-    // One-time backfill: the single event_at/event_end pair on tickets
+    const cols = db.prepare("PRAGMA table_info(cards)").all() as {name:string}[]
+    if (!cols.some(c=>c.name==="deadline")) db.exec("ALTER TABLE cards ADD COLUMN deadline TEXT")
+    // One-time backfill: the single event_at/event_end pair on cards
     // becomes a linked events row (deterministic id, INSERT OR IGNORE).
     // The meta flag keeps a later delete of that row from resurrecting
     // on restart. Existing DBs keep the now-deprecated event_at/
@@ -482,9 +574,9 @@ export function ensureMigrated(): Database {
     if (!backfilled) {
       if (cols.some(c=>c.name==="event_at")) {
         db.exec(
-          `INSERT OR IGNORE INTO events (id, reference_id, title, start_at, end_at, created_at, updated_at)
+          `INSERT OR IGNORE INTO events (id, card_id, title, start_at, end_at, created_at, updated_at)
            SELECT 'evt-legacy-' || id, id, title, event_at, ${cols.some(c=>c.name==="event_end") ? "event_end" : "NULL"}, created_at, updated_at
-             FROM tickets WHERE event_at IS NOT NULL AND event_at != ''`,
+             FROM cards WHERE event_at IS NOT NULL AND event_at != ''`,
         )
       }
       db.prepare("INSERT OR IGNORE INTO meta (key, value) VALUES ('events_backfill_v1', '1')").run()
@@ -630,8 +722,8 @@ export function wipeEverything(): void {
   ].map((r) => r.p)
   const tx = db.transaction(() => {
     for (const table of [
-      "events", "attachments", "chat_messages", "ticket_responses", "ticket_history",
-      "tickets", "api_keys", "enrollment_tokens", "wake_targets", "agents", "users", "meta",
+      "events", "attachments", "chat_messages", "card_responses", "card_history",
+      "cards", "api_keys", "enrollment_tokens", "wake_targets", "agents", "users", "meta",
     ]) db.exec(`DELETE FROM ${table}`)
     db.exec("DELETE FROM sqlite_sequence")
     db.prepare("INSERT INTO meta (key, value) VALUES ('schema_version', ?)").run(String(DB_SCHEMA_VERSION))

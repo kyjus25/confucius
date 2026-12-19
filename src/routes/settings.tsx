@@ -4,11 +4,11 @@ import { BellIcon, DatabaseIcon, KeyboardIcon, MonitorIcon, MoonIcon, ServerIcon
 import { useTheme } from "next-themes"
 import { toast } from "@/lib/toast"
 import { copyText } from "@/lib/copy"
-import { useAgents, useMe, useRetryDelivery, useTickets, queryKeys } from "@/lib/queries"
+import { useAgents, useMe, useRetryDelivery, useCards, queryKeys } from "@/lib/queries"
 import { useQueryClient } from "@tanstack/react-query"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { AgentAvatar, DeliveryBadge } from "@/components/ticket/meta"
+import { AgentAvatar, DeliveryBadge } from "@/components/card/meta"
 import { relative } from "@/lib/format"
 import { SCHEMA_VERSION } from "@/lib/types"
 import { Page, PageTitle } from "@/components/page"
@@ -30,9 +30,9 @@ export const Route = createFileRoute("/settings")({
 })
 
 const SHORTCUTS: [string, string[]][] = [
-  ["Next / previous ticket", ["j", "k"]],
-  ["Expand or collapse ticket", ["e"]],
-  ["Open full ticket", ["o"]],
+  ["Next / previous card", ["j", "k"]],
+  ["Expand or collapse card", ["e"]],
+  ["Open full card", ["o"]],
   ["Pick option 1–9 (when expanded)", ["1", "…", "9"]],
   ["Snooze until tomorrow morning", ["s"]],
   ["Dismiss (asks why)", ["x"]],
@@ -43,14 +43,14 @@ const SHORTCUTS: [string, string[]][] = [
 ]
 
 const ENDPOINTS = [
-  ["POST", "/api/tickets", "Create or update-in-place by dedupe_key"],
-  ["PATCH", "/api/tickets/:id", "Partial update + change_note"],
-  ["POST", "/api/tickets/:id/withdraw", "Agent withdraws ticket (resolved elsewhere)"],
-  ["GET", "/api/tickets?status=open", "List tickets (agent view: own tickets)"],
-  ["GET", "/api/decisions?since=...", "Poll for decisions on own tickets"],
-  ["POST", "/api/tickets/:id/decide", "Record answers, wake agent"],
-  ["POST", "/api/tickets/:id/snooze", "Defer ticket"],
-  ["GET", "/api/schema", `Versioned component + ticket schema (v${SCHEMA_VERSION})`],
+  ["POST", "/api/cards", "Create or update-in-place by dedupe_key"],
+  ["PATCH", "/api/cards/:id", "Partial update + change_note"],
+  ["POST", "/api/cards/:id/withdraw", "Agent withdraws card (resolved elsewhere)"],
+  ["GET", "/api/cards?status=open", "List cards (agent view: own cards)"],
+  ["GET", "/api/decisions?since=...", "Poll for decisions on own cards"],
+  ["POST", "/api/cards/:id/decide", "Record answers, wake agent"],
+  ["POST", "/api/cards/:id/snooze", "Defer card"],
+  ["GET", "/api/schema", `Versioned component + card schema (v${SCHEMA_VERSION})`],
   ["GET", "/health", "Liveness + SQLite WAL status"],
 ] as const
 
@@ -162,8 +162,8 @@ function AgentsCard() {
                 <Button size="sm" variant="outline" onClick={() => run(async () => { const r = await apiJson(`/api/agents/${a.id}/key`, { method: "POST" }); setToken({ label: `${a.name} API key`, token: r.token }) })}>Regenerate API key</Button>
                 <Button size="sm" variant="outline" onClick={() => run(async () => {
                   const r = await apiJson(`/api/agents/${a.id}/test-push`, { method: "POST" })
-                  qc.invalidateQueries({ queryKey: queryKeys.tickets })
-                  toast.success("Test ticket pushed", { description: r.wake === "sent" ? "Wake ping sent." : r.wake === "failed" ? "Wake ping failed; agent can still poll." : "No wake URL; agent polls for decisions." })
+                  qc.invalidateQueries({ queryKey: queryKeys.cards })
+                  toast.success("Test card pushed", { description: r.wake === "sent" ? "Wake ping sent." : r.wake === "failed" ? "Wake ping failed; agent can still poll." : "No wake URL; agent polls for decisions." })
                 })}>Test push</Button>
               </div>
             </fieldset>
@@ -201,9 +201,9 @@ function AgentsCard() {
 
 
 function DeliveryCard() {
-  const { data: tickets = [], isPending } = useTickets()
+  const { data: cards = [], isPending } = useCards()
   const retryDelivery = useRetryDelivery()
-  const decisions = tickets
+  const decisions = cards
     .filter((c) => c.decision)
     .sort((a, b) => +new Date(b.decision!.at) - +new Date(a.decision!.at))
     .slice(0, 10)
@@ -254,7 +254,7 @@ function DangerZoneCard() {
       <CardHeader className="px-4"><CardTitle className="text-sm text-destructive">Danger zone</CardTitle></CardHeader>
       <CardContent className="flex flex-wrap items-center gap-3 px-4">
         <p className="min-w-0 flex-1 text-sm text-muted-foreground">
-          Wipe deletes everything: profile, agents, keys, tickets, attachments. You land back on onboarding.
+          Wipe deletes everything: profile, agents, keys, cards, attachments. You land back on onboarding.
         </p>
         <AlertDialog>
           <AlertDialogTrigger asChild>
@@ -264,7 +264,7 @@ function DangerZoneCard() {
             <AlertDialogHeader>
               <AlertDialogTitle>Wipe everything?</AlertDialogTitle>
               <AlertDialogDescription>
-                Your profile, every agent and API key, all tickets, decisions, chat and attachments are
+                Your profile, every agent and API key, all cards, decisions, chat and attachments are
                 deleted for good. There is no undo. You will be signed out and taken back to onboarding
                 to set up from scratch.
               </AlertDialogDescription>
@@ -332,7 +332,7 @@ function SettingsPage() {
               <Field orientation="horizontal">
                 <FieldContent>
                   <FieldLabel htmlFor="push-now">Web push for urgency: now</FieldLabel>
-                  <FieldDescription>Push when a ticket is Now.</FieldDescription>
+                  <FieldDescription>Push when a card is Now.</FieldDescription>
                 </FieldContent>
                 <Switch
                   id="push-now"
@@ -347,7 +347,7 @@ function SettingsPage() {
               <Field orientation="horizontal">
                 <FieldContent>
                   <FieldLabel htmlFor="offline-digest">Offline pile-up ping</FieldLabel>
-                  <FieldDescription>One ping if tickets pile up.</FieldDescription>
+                  <FieldDescription>One ping if cards pile up.</FieldDescription>
                 </FieldContent>
                 <Switch id="offline-digest" checked={offlineDigest} onCheckedChange={setOfflineDigest} />
               </Field>
@@ -355,7 +355,7 @@ function SettingsPage() {
               <Field orientation="horizontal">
                 <FieldContent>
                   <FieldLabel>Staleness threshold</FieldLabel>
-                  <FieldDescription>Flag older tickets as Stale.</FieldDescription>
+                  <FieldDescription>Flag older cards as Stale.</FieldDescription>
                 </FieldContent>
                 <Select value={staleDays} onValueChange={setStaleDays}>
                   <SelectTrigger size="sm" className="w-40 shrink-0">

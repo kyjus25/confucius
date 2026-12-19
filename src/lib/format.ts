@@ -68,7 +68,7 @@ export function ageMs(iso: string, now = Date.now()) {
   return now - new Date(iso).getTime()
 }
 
-/** Parse a ticket deadline: date-only means that calendar day (local),
+/** Parse a card deadline: date-only means that calendar day (local),
  * not UTC midnight, so it lands on the right calendar square. */
 export function parseDeadline(value: string): Date {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
@@ -136,9 +136,9 @@ export function nextCalendarEvent<T extends { start_at: string; end_at?: string 
   return sorted.find((e) => endMs(e) >= now) ?? sorted[sorted.length - 1]
 }
 
-/** Nearest scheduling date on a ticket (next linked event or
+/** Nearest scheduling date on a card (next linked event or
  * deadline), for sorting: soonest upcoming, else most recent past. */
-export function ticketDateMs(
+export function cardDateMs(
   t: { events?: readonly { start_at: string }[]; deadline?: string },
   now = Date.now(),
 ): number | null {

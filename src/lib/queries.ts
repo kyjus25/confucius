@@ -12,15 +12,15 @@ import { setAgentRegistry, setOwnerName } from "./agents"
 // light: session checks and login/logout are plain fetches against
 // /api/session, so /login stays tiny.
 const loadApi = () => import("./api").then((m) => m.api)
-import type { Answer, Attachment, Ticket } from "./types"
+import type { Answer, Attachment, Card } from "./types"
 
 export const queryKeys = {
   me: ["me"] as const,
-  tickets: ["tickets"] as const,
-  ticket: (id: string) => ["tickets", id] as const,
+  cards: ["cards"] as const,
+  card: (id: string) => ["cards", id] as const,
   agents: ["agents"] as const,
   calendarEvents: ["calendar-events"] as const,
-  calendarEventsFor: (referenceId: string) => ["calendar-events", referenceId] as const,
+  calendarEventsFor: (cardId: string) => ["calendar-events", cardId] as const,
   attachments: ["attachments"] as const,
 }
 
@@ -60,10 +60,10 @@ export function useLiveStatus(): LiveStatus {
   )
 }
 
-const TICKET_EVENTS = [
-  "ticket.created", "ticket.updated", "ticket.responded", "ticket.done",
-  "ticket.dismissed", "ticket.snoozed", "ticket.resolved",
-  "ticket.withdrawn", "ticket.acknowledged", "dashboard.updated",
+const CARD_EVENTS = [
+  "card.created", "card.updated", "card.responded", "card.done",
+  "card.dismissed", "card.snoozed", "card.resolved",
+  "card.withdrawn", "card.acknowledged", "dashboard.updated",
   "delivery.updated",
 ]
 const AGENT_EVENTS = ["agent.created", "agent.updated", "agent.deleted"]
@@ -87,7 +87,7 @@ export function useLiveSync(enabled = true) {
     let client: { close: () => void } | undefined
     let timer: ReturnType<typeof setTimeout> | undefined
     const pending = new Set<string>()
-    // Coalesce bursts (a push can emit ticket + dashboard frames) into
+    // Coalesce bursts (a push can emit card + dashboard frames) into
     // one invalidation per query family.
     const invalidate = (family: string) => {
       pending.add(family)
@@ -95,7 +95,7 @@ export function useLiveSync(enabled = true) {
       timer = setTimeout(() => {
         timer = undefined
         for (const f of pending) {
-          if (f === "tickets") qc.invalidateQueries({ queryKey: queryKeys.tickets })
+          if (f === "cards") qc.invalidateQueries({ queryKey: queryKeys.cards })
           else if (f === "calendar-events") qc.invalidateQueries({ queryKey: queryKeys.calendarEvents })
           else if (f === "agents") qc.invalidateQueries({ queryKey: queryKeys.agents })
           else if (f === "attachments") qc.invalidateQueries({ queryKey: queryKeys.attachments })
@@ -123,7 +123,7 @@ export function useLiveSync(enabled = true) {
         if (typeof ev.responseCode === "number" && (ev.responseCode < 200 || ev.responseCode >= 300)) return
         setLiveStatus("connected")
         if (openedOnce) {
-          invalidate("tickets")
+          invalidate("cards")
           invalidate("calendar-events")
           invalidate("agents")
           invalidate("me")
@@ -145,19 +145,19 @@ export function useLiveSync(enabled = true) {
           setLiveStatus(openedOnce ? "reconnecting" : "connecting")
         }
       })
-      for (const type of TICKET_EVENTS) sse.addEventListener(type, () => invalidate("tickets"))
-      // Embedded ticket.events ride along with tickets, so refresh both.
+      for (const type of CARD_EVENTS) sse.addEventListener(type, () => invalidate("cards"))
+      // Embedded card.events ride along with cards, so refresh both.
       for (const type of CALENDAR_EVENTS)
         sse.addEventListener(type, () => {
           invalidate("calendar-events")
-          invalidate("tickets")
+          invalidate("cards")
         })
       for (const type of AGENT_EVENTS)
         sse.addEventListener(type, () => {
           invalidate("agents")
-          invalidate("tickets")
+          invalidate("cards")
         })
-      sse.addEventListener("attachment.created", () => { invalidate("attachments"); invalidate("tickets") })
+      sse.addEventListener("attachment.created", () => { invalidate("attachments"); invalidate("cards") })
       sse.addEventListener("profile.updated", () => invalidate("me"))
       sse.addEventListener("instance.wiped", () => {
         // Everything is gone, including this session. A cache
@@ -215,7 +215,7 @@ export function useLogin() {
     onSuccess: (me: Me) => {
       if (me.role === "owner") setOwnerName(me.name)
       qc.setQueryData(queryKeys.me, me)
-      qc.invalidateQueries({ queryKey: queryKeys.tickets })
+      qc.invalidateQueries({ queryKey: queryKeys.cards })
       qc.invalidateQueries({ queryKey: queryKeys.agents })
     },
   })
@@ -229,22 +229,22 @@ export function useLogout() {
   }
 }
 
-export function useTickets() {
+export function useCards() {
   return useQuery({
-    queryKey: queryKeys.tickets,
-    queryFn: async () => (await loadApi()).listTickets(),
+    queryKey: queryKeys.cards,
+    queryFn: async () => (await loadApi()).listCards(),
     enabled: typeof window !== "undefined",
   })
 }
 
-export function useTicket(id: string) {
+export function useCard(id: string) {
   const qc = useQueryClient()
   return useQuery({
-    queryKey: queryKeys.ticket(id),
-    queryFn: async () => (await loadApi()).getTicket(id),
+    queryKey: queryKeys.card(id),
+    queryFn: async () => (await loadApi()).getCard(id),
     enabled: typeof window !== "undefined",
-    initialData: () => qc.getQueryData<Ticket[]>(queryKeys.tickets)?.find((c) => c.id === id),
-    initialDataUpdatedAt: () => qc.getQueryState(queryKeys.tickets)?.dataUpdatedAt,
+    initialData: () => qc.getQueryData<Card[]>(queryKeys.cards)?.find((c) => c.id === id),
+    initialDataUpdatedAt: () => qc.getQueryState(queryKeys.cards)?.dataUpdatedAt,
   })
 }
 
@@ -260,10 +260,10 @@ export function useAgents() {
   })
 }
 
-export function useCalendarEvents(referenceId?: string) {
+export function useCalendarEvents(cardId?: string) {
   return useQuery({
-    queryKey: referenceId ? queryKeys.calendarEventsFor(referenceId) : queryKeys.calendarEvents,
-    queryFn: async () => (await loadApi()).listCalendarEvents(referenceId),
+    queryKey: cardId ? queryKeys.calendarEventsFor(cardId) : queryKeys.calendarEvents,
+    queryFn: async () => (await loadApi()).listCalendarEvents(cardId),
     enabled: typeof window !== "undefined",
   })
 }
@@ -275,7 +275,7 @@ function useCalendarEventMutation<V>(fn: (vars: V) => Promise<unknown>) {
     onError: () => toast.error("Something went wrong"),
     onSettled: () => {
       qc.invalidateQueries({ queryKey: queryKeys.calendarEvents })
-      qc.invalidateQueries({ queryKey: queryKeys.tickets })
+      qc.invalidateQueries({ queryKey: queryKeys.cards })
     },
   })
 }
@@ -289,14 +289,14 @@ export function useAttachments() {
 
 export function useCreateCalendarEvent() {
   return useCalendarEventMutation(
-    async (input: { reference_id: string; title: string; start_at: string; end_at?: string }) =>
+    async (input: { card_id: string; title: string; start_at: string; end_at?: string }) =>
       (await loadApi()).createCalendarEvent(input),
   )
 }
 
 export function useUpdateCalendarEvent() {
   return useCalendarEventMutation(
-    async ({ id, patch }: { id: string; patch: Partial<{ reference_id: string; title: string; start_at: string; end_at: string | null }> }) =>
+    async ({ id, patch }: { id: string; patch: Partial<{ card_id: string; title: string; start_at: string; end_at: string | null }> }) =>
       (await loadApi()).updateCalendarEvent(id, patch),
   )
 }
@@ -306,49 +306,49 @@ export function useDeleteCalendarEvent() {
 }
 
 // ---- Mutations ----
-interface TicketMutationOptions<V> {
-  optimistic?: (ticket: Ticket, vars: V) => Ticket
-  onSuccess?: (ticket: Ticket, vars: V) => void
+interface CardMutationOptions<V> {
+  optimistic?: (card: Card, vars: V) => Card
+  onSuccess?: (card: Card, vars: V) => void
   onMutate?: (vars: V) => void
 }
 
-/** Shared ticket mutation: optimistic patch of list + detail caches,
- * rollback on error, server ticket written back on success. */
-function useTicketMutation<V extends { id: string }>(fn: (vars: V) => Promise<Ticket>, opts: TicketMutationOptions<V> = {}) {
+/** Shared card mutation: optimistic patch of list + detail caches,
+ * rollback on error, server card written back on success. */
+function useCardMutation<V extends { id: string }>(fn: (vars: V) => Promise<Card>, opts: CardMutationOptions<V> = {}) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: fn,
     onMutate: async (vars) => {
       opts.onMutate?.(vars)
-      await qc.cancelQueries({ queryKey: queryKeys.tickets })
-      const prevList = qc.getQueryData<Ticket[]>(queryKeys.tickets)
-      const prevTicket = qc.getQueryData<Ticket>(queryKeys.ticket(vars.id))
+      await qc.cancelQueries({ queryKey: queryKeys.cards })
+      const prevList = qc.getQueryData<Card[]>(queryKeys.cards)
+      const prevCard = qc.getQueryData<Card>(queryKeys.card(vars.id))
       if (opts.optimistic) {
         const patch = opts.optimistic
-        qc.setQueryData<Ticket[]>(queryKeys.tickets, (cs) => cs?.map((c) => (c.id === vars.id ? patch(c, vars) : c)))
-        qc.setQueryData<Ticket>(queryKeys.ticket(vars.id), (c) => (c ? patch(c, vars) : c))
+        qc.setQueryData<Card[]>(queryKeys.cards, (cs) => cs?.map((c) => (c.id === vars.id ? patch(c, vars) : c)))
+        qc.setQueryData<Card>(queryKeys.card(vars.id), (c) => (c ? patch(c, vars) : c))
       }
-      return { prevList, prevTicket }
+      return { prevList, prevCard }
     },
     onError: (_e, vars, ctx) => {
-      if (ctx?.prevList) qc.setQueryData(queryKeys.tickets, ctx.prevList)
-      if (ctx?.prevTicket) qc.setQueryData(queryKeys.ticket(vars.id), ctx.prevTicket)
+      if (ctx?.prevList) qc.setQueryData(queryKeys.cards, ctx.prevList)
+      if (ctx?.prevCard) qc.setQueryData(queryKeys.card(vars.id), ctx.prevCard)
       toast.error("Something went wrong")
     },
-    onSuccess: (ticket, vars) => {
-      qc.setQueryData<Ticket[]>(queryKeys.tickets, (cs) => {
+    onSuccess: (card, vars) => {
+      qc.setQueryData<Card[]>(queryKeys.cards, (cs) => {
         if (!cs) return cs
-        return cs.some((c) => c.id === ticket.id) ? cs.map((c) => (c.id === ticket.id ? ticket : c)) : [ticket, ...cs]
+        return cs.some((c) => c.id === card.id) ? cs.map((c) => (c.id === card.id ? card : c)) : [card, ...cs]
       })
-      qc.setQueryData(queryKeys.ticket(ticket.id), ticket)
-      opts.onSuccess?.(ticket, vars)
+      qc.setQueryData(queryKeys.card(card.id), card)
+      opts.onSuccess?.(card, vars)
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.tickets }),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.cards }),
   })
 }
 
 export function useRespond() {
-  return useTicketMutation(
+  return useCardMutation(
     async ({ id, answers }: { id: string; answers: Answer[] }) => (await loadApi()).respond(id, answers),
     {
       optimistic: (c, { answers }) => {
@@ -361,7 +361,7 @@ export function useRespond() {
 }
 
 export function useDismiss() {
-  return useTicketMutation(async ({ id, reason }: { id: string; reason: string }) => (await loadApi()).dismiss(id, reason), {
+  return useCardMutation(async ({ id, reason }: { id: string; reason: string }) => (await loadApi()).dismiss(id, reason), {
     optimistic: (c, { reason }) => ({
       ...c,
       status: "dismissed",
@@ -372,33 +372,33 @@ export function useDismiss() {
 }
 
 export function useSnooze() {
-  return useTicketMutation(async ({ id, until, label }: { id: string; until: string; label: string }) => (await loadApi()).snooze(id, until, label), {
+  return useCardMutation(async ({ id, until, label }: { id: string; until: string; label: string }) => (await loadApi()).snooze(id, until, label), {
     optimistic: (c, { until }) => ({ ...c, status: "snoozed", snoozed_until: until }),
     onSuccess: (_c, { label }) => toast(`Snoozed ${label}`),
   })
 }
 
 export function useUnsnooze() {
-  return useTicketMutation(async ({ id }: { id: string }) => (await loadApi()).unsnooze(id), {
+  return useCardMutation(async ({ id }: { id: string }) => (await loadApi()).unsnooze(id), {
     optimistic: (c) => ({ ...c, status: "open", snoozed_until: undefined }),
   })
 }
 
 export function useAcknowledge() {
-  return useTicketMutation(async ({ id }: { id: string }) => (await loadApi()).acknowledge(id), {
-    optimistic: (c) => (c.kind === "fyi" && c.status === "open" ? { ...c, status: "acknowledged" } : c),
+  return useCardMutation(async ({ id }: { id: string }) => (await loadApi()).acknowledge(id), {
+    optimistic: (c) => (c.intent === "know" && c.status === "open" ? { ...c, status: "acknowledged" } : c),
   })
 }
 
 export function useCheckStatus() {
-  return useTicketMutation(async ({ id }: { id: string; isDash?: boolean }) => (await loadApi()).checkStatus(id), {
+  return useCardMutation(async ({ id }: { id: string; isDash?: boolean }) => (await loadApi()).checkStatus(id), {
     onMutate: ({ id, isDash }) => toast.loading(isDash ? "Recalculating…" : "Checking…", { id: `sc-${id}` }),
     onSuccess: (c) => toast.success(c.change_note ?? "Checked", { id: `sc-${c.id}` }),
   })
 }
 
 export function useSendChat() {
-  return useTicketMutation(
+  return useCardMutation(
     async ({ id, body, attachments }: { id: string; body: string; attachments?: Attachment[] }) => (await loadApi()).sendChat(id, body, attachments),
     {
       optimistic: (c, { body, attachments }) => ({
@@ -410,7 +410,7 @@ export function useSendChat() {
 }
 
 export function useRetryDelivery() {
-  return useTicketMutation(async ({ id }: { id: string }) => (await loadApi()).retryDelivery(id), {
+  return useCardMutation(async ({ id }: { id: string }) => (await loadApi()).retryDelivery(id), {
     onSuccess: () => toast("Retrying"),
   })
 }

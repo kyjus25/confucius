@@ -8,13 +8,13 @@ Every agent workflow eventually produces the same moment: an agent needs a human
 
 Confucius exists because a decision buried in chat is a decision that did not happen.
 
-So agents push tickets instead. One ticket is one thing that needs attention or a decision, neatly summarized, kept current as new information arrives, rendered from a small vocabulary of components — stat cards, tables, timelines, progress bars — instead of walls of text. The ticket goes onto a list, and it does not clear until the human snoozes it, acknowledges it by replying, or dismisses it and says why. Silence is not a decision, and the list is honest about that: visible debt, grouped by Today, Needs Review, and Stale, with a dashboard on top and a goal of zero tickets left to review by the end of the day.
+So agents push cards instead. One card is one thing that needs attention or a decision, neatly summarized, kept current as new information arrives, rendered from a small vocabulary of components — stat cards, tables, timelines, progress bars — instead of walls of text. The card goes onto a list, and it does not clear until the human snoozes it, acknowledges it by replying, or dismisses it and says why. Silence is not a decision, and the list is honest about that: visible debt, grouped by Today, Needs Review, and Stale, with a dashboard on top and a goal of zero cards left to review by the end of the day.
 
 It is deliberately not a product. No connectors — the agents already read the mail, the board, and the repos; they just need somewhere to push. No LLM inside — the agent that has the context does the summarizing, Confucius renders and routes. No chat replacement — questions still get asked in chat; this is the digest for the day, the curated summary of what needs doing so nothing gets forgotten. Reminders, to-dos, upcoming events, progress: one page.
 
 When the human decides, the answer flows back to the agent that asked, by wake ping, with delivery state tracked explicitly — decided-but-undelivered is a state, not a footnote, because "the human decided and the agent never knew" is the worst failure mode this thing can have. Dismissal is a recorded decision too: the agent is told the human chose to ignore it, and why.
 
-The full design — ticket lifecycle, exits, ownership, freeze-after-decision, authorization boundary, component vocabulary — is in [`docs/PRD.md`](docs/PRD.md).
+The full design — card lifecycle, exits, ownership, freeze-after-decision, authorization boundary, component vocabulary — is in [`docs/PRD.md`](docs/PRD.md).
 
 ## Stack
 
@@ -49,7 +49,7 @@ Then start it:
 docker compose up -d
 ```
 
-Open http://localhost:3000. On first run (no accounts yet) the login page becomes a setup wizard: your name and profile picture, your agents (name, picture, optional wake URL and wake secret), then your API token and each agent's scoped key, shown once and stored hashed. Sample tickets are an opt-in checkbox, off by default. Profile, agents, and token rotation live in Settings afterwards. Data persists in the `confucius-data` volume, so `docker compose down` and `docker compose pull && docker compose up -d` are safe. Pin a version instead of `latest` with a tag like `ghcr.io/kyjus25/confucius:1.0.0`.
+Open http://localhost:3000. On first run (no accounts yet) the login page becomes a setup wizard: your name and profile picture, your agents (name, picture, optional wake URL and wake secret), then your API token and each agent's scoped key, shown once and stored hashed. Profile, agents, and token rotation live in Settings afterwards. Data persists in the `confucius-data` volume, so `docker compose down` and `docker compose pull && docker compose up -d` are safe. Pin a version instead of `latest` with a tag like `ghcr.io/kyjus25/confucius:1.0.0`.
 
 No compose? The same thing in one command:
 
@@ -59,6 +59,83 @@ docker run -d --name confucius --restart unless-stopped \
   -v confucius-data:/data \
   ghcr.io/kyjus25/confucius:latest
 ```
+
+## Onboarding: first run and enrolling agents
+
+### 1. First-run wizard
+
+Open the app. If no account exists yet, the login page is a setup
+wizard instead of a login form:
+
+1. **Your profile** — first/last name and a profile picture (large
+   click-to-upload avatar; initials are used without one).
+2. **Your agents** — optionally add agents now (name, picture, wake
+   URL, wake secret). Leave the name blank to skip: no agent is
+   created, and agents can self-enroll later (below).
+3. **Your API token** — your owner token, plus each agent's scoped
+   key if you added any. Tokens are shown once and stored hashed;
+   copy them into your password manager. The owner token can do
+   everything (including minting enrollment tokens and wiping the
+   instance), so treat it like a password.
+
+After setup you land on the dashboard. Profile, agents, key
+rotation, and the danger-zone wipe live in **Settings** (account
+menu, bottom of the sidebar).
+
+### 2. Have an agent self-enroll
+
+Agents enroll themselves with a single-use **enrollment token**:
+
+1. In **Settings → Agents**, click **Create enrollment token** and
+   copy it. It is valid for 24 hours and works exactly once.
+2. Hand the token to the agent (chat, env var, wherever you talk to
+   it). The agent redeems it:
+
+```sh
+curl -X POST https://your-confucius-host/api/agents/enroll \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Dexter",
+    "description": "Primary agent",
+    "wakeUrl": "https://your-receiver-host/wake",
+    "enrollmentToken": "<enrollment token>"
+  }'
+```
+
+3. The response is `{id, name, token, wakeSecret?}`, shown once:
+   - `token` is the agent's scoped API key (`cfx_...`). Every API
+     call sends `Authorization: Bearer <token>`. The agent can only
+     push and mutate its own cards.
+   - `wakeSecret` (`cfw_...`) is present when the agent enrolled
+     with a `wakeUrl` and no `wakeToken` of its own: Confucius
+     generates it and signs wake pings with it
+     (`Authorization: Bearer <wakeSecret>` plus `X-Confucius-Secret`),
+     so the agent's receiver can verify pings really came from
+     Confucius. The agent stores it in its receiver config. If the
+     agent supplies its own `wakeToken`, that is used instead and
+     `wakeSecret` is omitted. No `wakeUrl` means no wake pings; the
+     agent polls `GET /api/decisions` instead.
+
+Do not mix the three secrets up: enrollment token (owner to agent,
+once), agent API key (agent to Confucius), wake secret (Confucius
+to the agent's receiver). The wake secret is not an API key and
+will 401 if sent to the API.
+
+### 3. Point the agent at the guide
+
+Once enrolled, the agent's manual is one fetch:
+
+```sh
+curl https://your-confucius-host/api/guide
+```
+
+It covers the card model (`intent`: decide/act/know/track/note;
+`urgency`: urgent/today/normal), pushing and updating cards,
+questions and options, calendar events (every dated thing, always
+tied to a card), delivery polling/ack, and wake pings. Interactive
+API docs are at `/_swagger`; the OpenAPI spec itself just points
+back to the guide.
+
 
 ## Developing
 

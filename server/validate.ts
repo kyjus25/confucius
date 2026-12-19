@@ -1,12 +1,12 @@
 // Hand-rolled payload validation (no validation dependency). Shapes mirror
 // src/lib/types.ts; tunables follow PRD sections 5–6. Unknown component
 // block types are rejected so agents fix payloads instead of rendering
-// broken tickets.
+// broken cards.
 
 import { badRequest } from "./errors"
 import { answerDisplayLabel } from "../src/lib/response"
 import { isKnownAgent } from "./db"
-import { SCHEMA_VERSION, type Answer, type Attachment, type Block, type Question, type Ticket } from "../src/lib/types"
+import { SCHEMA_VERSION, type Answer, type Attachment, type Block, type Question, type Card } from "../src/lib/types"
 
 export const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v)
 
@@ -40,14 +40,14 @@ function stringArray(body: Record<string, unknown>, field: string): string[] {
   return v as string[]
 }
 
-function linkArray(body: Record<string, unknown>, field: string): Ticket["links"] {
+function linkArray(body: Record<string, unknown>, field: string): Card["links"] {
   const v = body[field]
   if (v === undefined || v === null) return []
   if (!Array.isArray(v)) throw badRequest(`Field ${field} must be an array`)
   return v.map((raw, i) => {
     if (!isRecord(raw) || typeof raw.label !== "string" || typeof raw.href !== "string")
       throw badRequest(`Field ${field}[${i}] must have label and href strings`)
-    return { label: raw.label, href: raw.href, kind: typeof raw.kind === "string" ? (raw.kind as Ticket["links"][number]["kind"]) : undefined }
+    return { label: raw.label, href: raw.href, kind: typeof raw.kind === "string" ? (raw.kind as Card["links"][number]["kind"]) : undefined }
   })
 }
 
@@ -158,16 +158,19 @@ export function optDateField(body: Record<string, unknown>, field: string): stri
 // --- Calendar events ---------------------------------------------------------
 
 export interface CalendarEventPayload {
-  reference_id: string | null
+  card_id: string | null
+  /** Inline card shorthand: create/reuse a notification card for this
+   * event in the same call (provenance required by the model). */
+  card?: Record<string, unknown>
   title: string
   start_at: string
   end_at?: string
 }
 
-export type CalendarEventPatch = Partial<Omit<CalendarEventPayload, "end_at" | "reference_id">> & { end_at?: string | null; reference_id?: string | null }
+export type CalendarEventPatch = Partial<Omit<CalendarEventPayload, "end_at" | "card_id">> & { end_at?: string | null; card_id?: string | null }
 
 /** Canonical snake_case wins; camelCase/short aliases are accepted on
- * input so referenceId/start/end payloads work too. */
+ * input so cardId/start/end payloads work too. */
 function aliased(body: Record<string, unknown>, canonical: string, ...aliases: string[]): Record<string, unknown> {
   if (body[canonical] !== undefined) return body
   for (const a of aliases) if (body[a] !== undefined) return { ...body, [canonical]: body[a] }
@@ -175,7 +178,7 @@ function aliased(body: Record<string, unknown>, canonical: string, ...aliases: s
 }
 
 function eventFields(body: Record<string, unknown>): Record<string, unknown> {
-  let b = aliased(body, "reference_id", "referenceId")
+  let b = aliased(body, "card_id", "cardId", "reference_id", "referenceId", "ticket_id")
   b = aliased(b, "start_at", "start", "starts_at", "startsAt")
   b = aliased(b, "end_at", "end", "ends_at", "endsAt")
   return b
@@ -196,8 +199,13 @@ export function validateCalendarEventCreate(body: Record<string, unknown>): Cale
   if (!start_at) throw badRequest("Missing or empty field: start_at")
   const end_at = optDateField(b, "end_at") ?? undefined
   assertEventRange(start_at, end_at)
+  const card_id = b.card_id == null || b.card_id === "" ? null : reqString(b, "card_id")
+  const card = isRecord(b.card) ? b.card : undefined
+  if (!card_id && !card)
+    throw badRequest("Calendar events require a card: pass card_id, or inline card {dedupe_key,title,summary,provenance} to create a note card in the same call")
   return {
-    reference_id: b.reference_id == null || b.reference_id === "" ? null : reqString(b, "reference_id"),
+    card_id,
+    card,
     title: reqString(b, "title").trim(),
     start_at,
     end_at,
@@ -207,7 +215,10 @@ export function validateCalendarEventCreate(body: Record<string, unknown>): Cale
 export function validateCalendarEventPatch(body: Record<string, unknown>): CalendarEventPatch {
   const b = eventFields(body)
   const patch: CalendarEventPatch = {}
-  if (b.reference_id !== undefined) patch.reference_id = b.reference_id == null || b.reference_id === "" ? null : reqString(b, "reference_id")
+  if (b.card_id !== undefined) {
+    if (b.card_id == null || b.card_id === "") throw badRequest("card_id is required: every calendar event belongs to a card")
+    patch.card_id = reqString(b, "card_id")
+  }
   if (b.title !== undefined) patch.title = reqString(b, "title").trim()
   if (b.start_at !== undefined) {
     const start_at = optDateField(b, "start_at")
@@ -216,20 +227,39 @@ export function validateCalendarEventPatch(body: Record<string, unknown>): Calen
   }
   if (b.end_at !== undefined) patch.end_at = optDateField(b, "end_at")
   if (Object.keys(patch).length === 0)
-    throw badRequest("Patch must set at least one of: reference_id, title, start_at, end_at")
+    throw badRequest("Patch must set at least one of: card_id, title, start_at, end_at")
   return patch
+}
+
+/** intent is canonical; legacy kind accepted and mapped. */
+const LEGACY_INTENT: Record<string, Card["intent"]> = { decision: "decide", attention: "act", fyi: "know", dashboard: "track" }
+export function intentField(body: Record<string, unknown>): Card["intent"] {
+  const raw = body.intent ?? body.kind
+  if (raw === undefined) return "decide"
+  const v = LEGACY_INTENT[raw as string] ?? raw
+  if (!["decide","act","know","track","note"].includes(v as string))
+    throw badRequest('Field intent must be one of: decide, act, know, track, note')
+  return v as Card["intent"]
+}
+
+export function urgencyField(body: Record<string, unknown>): Card["urgency"] {
+  const raw = body.urgency
+  if (raw === undefined) return "today"
+  const v = raw === "now" ? "urgent" : raw === "whenever" ? "normal" : raw
+  if (!["urgent","today","normal"].includes(v as string)) throw badRequest('Field urgency must be one of: urgent, today, normal')
+  return v as Card["urgency"]
 }
 
 export interface PushPayload {
   schema_version: number
   source_agent?: string
-  kind: Ticket["kind"]
+  intent: Card["intent"]
   title: string
   short_title?: string
   summary: string
   recommendation?: string
   waiting_on?: string
-  urgency: Ticket["urgency"]
+  urgency: Card["urgency"]
   tags: string[]
   expires_at?: string
   deadline?: string | null
@@ -239,18 +269,25 @@ export interface PushPayload {
   event_end?: string | null
   dedupe_key: string
   change_note?: string
-  links: Ticket["links"]
-  relates_to: Ticket["relates_to"]
+  links: Card["links"]
+  relates_to: Card["relates_to"]
   components: Block[]
   questions: Question[]
-  provenance?: Ticket["provenance"]
+  provenance?: Card["provenance"]
   attachments: Attachment[]
   /** Body keys actually present — create-or-update applies only these on update. */
   provided: string[]
 }
 
-/** POST /api/tickets body (create-or-update). source_agent is optional only
- * when dedupe_key resolves to exactly one existing ticket (update path). */
+/** POST /api/cards body (create-or-update). source_agent is optional only
+ * when dedupe_key resolves to exactly one existing card (update path). */
+function validateQuestionsForSeverity(body: Record<string, unknown>): Question[] {
+  const qs = validateQuestions(body.questions)
+  if (qs.length && intentField(body) !== "decide")
+    throw badRequest("Questions only make sense on decide cards; use intent \"decide\" or drop questions")
+  return qs
+}
+
 export function validatePush(body: Record<string, unknown>): PushPayload {
   const dedupe_key = reqString(body, "dedupe_key")
   const source_agent = optString(body, "source_agent")
@@ -260,20 +297,20 @@ export function validatePush(body: Record<string, unknown>): PushPayload {
     provenanceRaw === undefined || provenanceRaw === null
       ? undefined
       : isRecord(provenanceRaw) && typeof provenanceRaw.basis === "string" && typeof provenanceRaw.infoAge === "string"
-        ? (provenanceRaw as unknown as Ticket["provenance"])
+        ? (provenanceRaw as unknown as Card["provenance"])
         : (() => {
             throw badRequest("Field provenance must have basis and infoAge strings")
           })()
   return {
     schema_version: validateSchemaVersion(body.schema_version),
     source_agent,
-    kind: enumField(body, "kind", ["decision", "attention", "fyi", "dashboard"], "decision"),
+    intent: intentField(body),
     title: reqString(body, "title"),
     short_title: optString(body, "short_title"),
     summary: reqString(body, "summary"),
     recommendation: optString(body, "recommendation"),
     waiting_on: optString(body, "waiting_on"),
-    urgency: enumField(body, "urgency", ["now", "today", "whenever"], "today"),
+    urgency: urgencyField(body),
     tags: stringArray(body, "tags"),
     expires_at: optString(body, "expires_at"),
     deadline: optDateField(body, "deadline"),
@@ -284,14 +321,14 @@ export function validatePush(body: Record<string, unknown>): PushPayload {
     links: linkArray(body, "links"),
     relates_to: linkArray(body, "relates_to"),
     components: validateBlocks(body.components),
-    questions: validateQuestions(body.questions),
+    questions: validateQuestionsForSeverity(body),
     provenance,
     attachments: validateAttachments(body.attachments, source_agent ?? "owner"),
     provided: Object.keys(body),
   }
 }
 
-/** PATCH /api/tickets/:id body: subset of push fields + change_note. */
+/** PATCH /api/cards/:id body: subset of push fields + change_note. */
 export function validatePatch(body: Record<string, unknown>): Partial<PushPayload> & { change_note?: string } {
   const patch: Partial<PushPayload> & { change_note?: string } = {}
   const maybe = <K extends keyof PushPayload>(key: K, value: PushPayload[K] | undefined) => {
@@ -299,8 +336,8 @@ export function validatePatch(body: Record<string, unknown>): Partial<PushPayloa
   }
   if (body.title !== undefined) maybe("title", reqString(body, "title"))
   if (body.summary !== undefined) maybe("summary", reqString(body, "summary"))
-  if (body.kind !== undefined) maybe("kind", enumField(body, "kind", ["decision", "attention", "fyi", "dashboard"]))
-  if (body.urgency !== undefined) maybe("urgency", enumField(body, "urgency", ["now", "today", "whenever"]))
+  if (body.intent !== undefined || body.kind !== undefined) maybe("intent", intentField(body))
+  if (body.urgency !== undefined) maybe("urgency", urgencyField(body))
   if (body.tags !== undefined) maybe("tags", stringArray(body, "tags"))
   if (body.components !== undefined) maybe("components", validateBlocks(body.components))
   if (body.questions !== undefined) maybe("questions", validateQuestions(body.questions))
@@ -314,7 +351,7 @@ export function validatePatch(body: Record<string, unknown>): Partial<PushPayloa
     const p = body.provenance
     if (!isRecord(p) || typeof p.basis !== "string" || typeof p.infoAge !== "string")
       throw badRequest("Field provenance must have basis and infoAge strings")
-    maybe("provenance", p as unknown as Ticket["provenance"])
+    maybe("provenance", p as unknown as Card["provenance"])
   }
   if (body.change_note !== undefined) patch.change_note = optString(body, "change_note")
   if (body.schema_version !== undefined) patch.schema_version = validateSchemaVersion(body.schema_version)
@@ -323,9 +360,9 @@ export function validatePatch(body: Record<string, unknown>): Partial<PushPayloa
 
 // --- Answers -----------------------------------------------------------------
 
-export function validateAnswers(ticket: Ticket, raw: unknown): Answer[] {
+export function validateAnswers(card: Card, raw: unknown): Answer[] {
   if (!Array.isArray(raw) || raw.length === 0) throw badRequest("Field answers must be a non-empty array")
-  const byId = new Map(ticket.questions.map((q) => [q.id, q]))
+  const byId = new Map(card.questions.map((q) => [q.id, q]))
   return raw.map((a, i) => {
     if (!isRecord(a) || typeof a.questionId !== "string" || typeof a.optionId !== "string" || typeof a.optionLabel !== "string")
       throw badRequest(`answers[${i}] must have questionId, optionId and optionLabel strings`)

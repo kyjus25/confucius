@@ -5,19 +5,19 @@
 import * as React from "react"
 import { Link } from "@tanstack/react-router"
 import { MaximizeIcon, MoreHorizontalIcon, RefreshCwIcon, XIcon } from "lucide-react"
-import type { Ticket } from "@/lib/types"
+import type { Card } from "@/lib/types"
 import { agentName } from "@/lib/agents"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 
 export function DashboardCardMenu({
-  ticket,
+  card,
   onOpen,
   onRecalculate,
   onDismiss,
   initialOpen = false,
 }: {
-  ticket: Ticket
+  card: Card
   onOpen?: () => void
   onRecalculate: () => void
   onDismiss: () => void
@@ -27,7 +27,7 @@ export function DashboardCardMenu({
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
-        <Button size="icon-sm" variant="ghost" className="-mr-2 text-muted-foreground" aria-label="Ticket actions">
+        <Button size="icon-sm" variant="ghost" className="-mr-2 text-muted-foreground" aria-label="Card actions">
           <MoreHorizontalIcon />
         </Button>
       </DropdownMenuTrigger>
@@ -35,19 +35,19 @@ export function DashboardCardMenu({
         {onOpen ? (
           <DropdownMenuItem onClick={onOpen}>
             <MaximizeIcon />
-            Open ticket
+            Open card
           </DropdownMenuItem>
         ) : (
           <DropdownMenuItem asChild>
-            <Link to="/tickets/$ticketId" params={{ ticketId: ticket.id }}>
+            <Link to="/cards/$cardId" params={{ cardId: card.id }}>
               <MaximizeIcon />
-              Open ticket
+              Open card
             </Link>
           </DropdownMenuItem>
         )}
         <DropdownMenuItem onClick={onRecalculate}>
           <RefreshCwIcon />
-          Ask {agentName(ticket.source_agent)} to recalculate
+          Ask {agentName(card.source_agent)} to recalculate
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onClick={onDismiss}>

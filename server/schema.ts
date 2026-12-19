@@ -1,4 +1,4 @@
-// GET /api/schema payload: versioned ticket/component contract agents
+// GET /api/schema payload: versioned card/component contract agents
 // self-serve (PRD section 6). Keep in sync with src/lib/types.ts.
 import { SCHEMA_VERSION } from "../src/lib/types"
 import { BLOCK_TYPES } from "./validate"
@@ -6,17 +6,18 @@ import { BLOCK_TYPES } from "./validate"
 export const schemaDocument = {
   schema_version: SCHEMA_VERSION,
   accepts: [SCHEMA_VERSION, SCHEMA_VERSION - 1],
-  ticket: {
+  card: {
     required: ["dedupe_key", "title", "summary"],
     fields: {
       source_agent: "agent id (inferred from the agent API key for agents)",
-      kind: ["decision", "attention", "fyi", "dashboard"],
+      intent: ["decide", "act", "know", "track", "note"],
+      placement: "decide/act -> inbox; know -> FYI auto-dismiss on open; track -> dashboard life card; note -> provenance only (calendar/search/history, never dashboard or inbox)",
       title: "string, one line",
       short_title: "string, about 40 chars, board view",
       summary: "string, 1-3 sentences",
       recommendation: "string",
       waiting_on: "string",
-      urgency: ["now", "today", "whenever"],
+      urgency: ["urgent", "today", "normal"],
       tags: "string[]",
       dedupe_key: "stable per-agent key; re-push updates in place",
       change_note: "one-line what-changed, shown on update",
@@ -27,31 +28,31 @@ export const schemaDocument = {
       provenance: { basis: "string", infoAge: "ISO timestamp", confidence: "high|medium|low" },
       expires_at: "ISO timestamp? (decision lapses)",
       deadline: "ISO date or datetime, nullable (must act by; calendar + chip; null clears)",
-      event_at: "DEPRECATED alias, nullable: syncs one linked calendar event. Prefer POST /api/calendar-events (many events per ticket/card). Null deletes the aliased event",
+      event_at: "DEPRECATED alias, nullable: syncs one linked calendar event. Prefer POST /api/calendar-events (many events per card). Null deletes the aliased event",
       event_end: "DEPRECATED alias end for event_at, nullable (requires event_at, must not precede it)",
-      events: "CalendarEvent[] linked to this ticket/card, soonest first, read-only in ticket payloads (see calendar_event below)",
+      events: "CalendarEvent[] linked to this card, soonest first, read-only in card payloads (see calendar_event below)",
     },
     notes: [
       "UI always offers a Custom free-form answer per question; do not add your own free-text option.",
-      "Answering moves a ticket to responded; the owning agent marks Done or appends follow-up questions.",
-      "Done/Resolved/Dismissed tickets are frozen; push a new ticket and link via relates_to.",
-      "Cross-agent input is a suggestion via chat; only the owning agent mutates a ticket.",
-      "Delivery is durable poll: GET /api/decisions, ack via POST /api/decisions/:id/ack. Idempotency key is (ticket_id, decision_id).",
+      "Answering moves a card to responded; the owning agent marks Done or appends follow-up questions.",
+      "Done/Resolved/Dismissed cards are frozen; push a new card and link via relates_to.",
+      "Cross-agent input is a suggestion via chat; only the owning agent mutates a card.",
+      "Delivery is durable poll: GET /api/decisions, ack via POST /api/decisions/:id/ack. Idempotency key is (card_id, decision_id).",
     ],
   },
   calendar_event: {
     description:
-      "Own resource at /api/calendar-events (GET /api/events is the SSE live stream, not this). One row per happening, linked to a ticket or dashboard card by reference_id; many events per reference. Agents only see/mutate events on their own tickets/cards; the owner sees all.",
+      "Own resource at /api/calendar-events (GET /api/events is the SSE live stream, not this). One row per happening, REQUIRES card_id (provenance on the card) or inline card shorthand; many events per card. Agents only see/mutate events on their own cards; the owner sees all.",
     endpoints: [
-      "GET /api/calendar-events?reference_id=&from=&to= (soonest first)",
-      "POST /api/calendar-events {reference_id, title, start_at, end_at?}",
+      "GET /api/calendar-events?card_id=&from=&to= (soonest first)",
+      "POST /api/calendar-events {card_id, title, start_at, end_at?} or {title, start_at, card:{...}}",
       "GET /api/calendar-events/{id}",
-      "PATCH /api/calendar-events/{id} {reference_id?, title?, start_at?, end_at? (null clears)}",
+      "PATCH /api/calendar-events/{id} {card_id?, title?, start_at?, end_at? (null clears)}",
       "DELETE /api/calendar-events/{id}",
     ],
     fields: {
       id: "string",
-      reference_id: "existing ticket or dashboard card id (alias on input: referenceId)",
+      card_id: "REQUIRED existing card id (aliases: cardId, reference_id, ticket_id); or inline card {dedupe_key,title,summary,provenance} to create a note card in the same call",
       title: "string, one line (the happening, e.g. the show, the installment)",
       start_at: "ISO date (that calendar day) or datetime (alias: start)",
       end_at: "ISO date or datetime, optional, must not precede start_at (alias: end)",

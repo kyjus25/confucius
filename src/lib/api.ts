@@ -1,7 +1,7 @@
 // Real API client. Every call is a fetch to
 // the Nitro routes in server/routes/api (OpenAPI at /_openapi.json).
 // Auth: httpOnly session cookie (browser) set by POST /api/session.
-import type { Agent, Answer, Attachment, CalendarEvent, Ticket } from "./types"
+import type { Agent, Answer, Attachment, CalendarEvent, Card } from "./types"
 import { getSessionMe, type Me } from "./session"
 
 export type { Me }
@@ -44,39 +44,39 @@ export const api = {
   async logout(): Promise<void> {
     await fetch("/api/session", { method: "DELETE" }).catch(() => undefined)
   },
-  listTickets: () => req<Ticket[]>("/api/tickets"),
-  getTicket: (id: string) => req<Ticket>(`/api/tickets/${encodeURIComponent(id)}`),
+  listCards: () => req<Card[]>("/api/cards"),
+  getCard: (id: string) => req<Card>(`/api/cards/${encodeURIComponent(id)}`),
   // Calendar events (own resource; /api/events is the SSE stream).
-  listCalendarEvents: (referenceId?: string) =>
-    req<CalendarEvent[]>(`/api/calendar-events${referenceId ? `?reference_id=${encodeURIComponent(referenceId)}` : ""}`),
+  listCalendarEvents: (cardId?: string) =>
+    req<CalendarEvent[]>(`/api/calendar-events${cardId ? `?card_id=${encodeURIComponent(cardId)}` : ""}`),
   getCalendarEvent: (id: string) => req<CalendarEvent>(`/api/calendar-events/${encodeURIComponent(id)}`),
-  createCalendarEvent: (input: { reference_id?: string | null; title: string; start_at: string; end_at?: string }) =>
+  createCalendarEvent: (input: { card_id?: string | null; title: string; start_at: string; end_at?: string }) =>
     post<CalendarEvent>("/api/calendar-events", input),
   updateCalendarEvent: (
     id: string,
-    patch: Partial<{ reference_id: string; title: string; start_at: string; end_at: string | null }>,
+    patch: Partial<{ card_id: string; title: string; start_at: string; end_at: string | null }>,
   ) => req<CalendarEvent>(`/api/calendar-events/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(patch) }),
   deleteCalendarEvent: (id: string) =>
     req<void>(`/api/calendar-events/${encodeURIComponent(id)}`, { method: "DELETE" }),
   listAgents: () => req<Agent[]>("/api/agents"),
-  respond: (id: string, answers: Answer[]) => post<Ticket>(`/api/tickets/${id}/decide`, { answers }),
-  dismiss: (id: string, reason: string) => post<Ticket>(`/api/tickets/${id}/dismiss`, { reason }),
-  snooze: (id: string, until: string, label: string) => post<Ticket>(`/api/tickets/${id}/snooze`, { until, label }),
-  unsnooze: (id: string) => post<Ticket>(`/api/tickets/${id}/unsnooze`),
-  acknowledge: (id: string) => post<Ticket>(`/api/tickets/${id}/acknowledge`),
-  checkStatus: (id: string) => post<Ticket>(`/api/tickets/${id}/status-check`),
+  respond: (id: string, answers: Answer[]) => post<Card>(`/api/cards/${id}/decide`, { answers }),
+  dismiss: (id: string, reason: string) => post<Card>(`/api/cards/${id}/dismiss`, { reason }),
+  snooze: (id: string, until: string, label: string) => post<Card>(`/api/cards/${id}/snooze`, { until, label }),
+  unsnooze: (id: string) => post<Card>(`/api/cards/${id}/unsnooze`),
+  acknowledge: (id: string) => post<Card>(`/api/cards/${id}/acknowledge`),
+  checkStatus: (id: string) => post<Card>(`/api/cards/${id}/status-check`),
   sendChat: (id: string, body: string, attachments?: Attachment[]) =>
-    post<Ticket>(`/api/tickets/${id}/chat`, { body, attachments }),
+    post<Card>(`/api/cards/${id}/chat`, { body, attachments }),
   listAttachments: () => req<Attachment[]>("/api/attachments"),
   async uploadAttachment(id: string | null, file: File): Promise<Attachment> {
     const form = new FormData()
     form.append("file", file)
-    const res = await fetch(id ? `/api/tickets/${id}/attachments` : "/api/attachments", { method: "POST", body: form })
+    const res = await fetch(id ? `/api/cards/${id}/attachments` : "/api/attachments", { method: "POST", body: form })
     if (!res.ok) {
       const body = (await res.json().catch(() => null)) as { error?: string } | null
       throw new ApiError(res.status, body?.error ?? "Upload failed")
     }
     return (await res.json()) as Attachment
   },
-  retryDelivery: (id: string) => post<Ticket>(`/api/tickets/${id}/delivery/retry`),
+  retryDelivery: (id: string) => post<Card>(`/api/cards/${id}/delivery/retry`),
 }

@@ -19,7 +19,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-import { LiveStatusDot, liveStatusMeta } from "@/components/ticket/meta"
+import { LiveStatusDot, liveStatusMeta } from "@/components/card/meta"
 import { useLiveStatus } from "@/lib/queries"
 
 export function AppSidebarUserMenu({ initialOpen = false }: { initialOpen?: boolean }) {
@@ -31,7 +31,7 @@ export function AppSidebarUserMenu({ initialOpen = false }: { initialOpen?: bool
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const name = me?.name ?? "Owner"
   const liveStatus = useLiveStatus()
-  // Close on route change and when a ticket drawer opens; Radix
+  // Close on route change and when a card drawer opens; Radix
   // handles outside click and Escape (wired explicitly below too).
   // Compare values, not a first-run flag: StrictMode double-runs
   // effects in dev, and a flag flips on run one so run two would
@@ -67,7 +67,7 @@ export function AppSidebarUserMenu({ initialOpen = false }: { initialOpen?: bool
       </DropdownMenuTrigger>
       {/* Keep the default z-50: the mobile sidebar is a Sheet at
           z-50, so anything lower opens behind it. The menu portal
-          mounts after the sheet, so equal z wins; the ticket
+          mounts after the sheet, so equal z wins; the card
           drawer mounts later still and closes this via the
           drawer-open event above. */}
       <DropdownMenuContent

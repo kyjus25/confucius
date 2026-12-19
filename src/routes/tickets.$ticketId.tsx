@@ -1,55 +1,8 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
-import { ArrowLeftIcon } from "lucide-react"
-import { useTicket } from "@/lib/queries"
-import { TicketDetailSkeleton } from "@/components/skeletons"
-import { Page } from "@/components/page"
-import { TicketDetailContent } from "@/components/ticket/ticket-detail"
-import { Button } from "@/components/ui/button"
-import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
+import { createFileRoute, redirect } from "@tanstack/react-router"
 
+// Legacy ticket URLs redirect to the unified card route.
 export const Route = createFileRoute("/tickets/$ticketId")({
-  component: TicketDetailPage,
+  beforeLoad: ({ params }) => {
+    throw redirect({ to: "/cards/$cardId", params: { cardId: params.ticketId } })
+  },
 })
-
-function TicketDetailPage() {
-  const { ticketId } = Route.useParams()
-  const navigate = useNavigate()
-  const { data: ticket, isPending } = useTicket(ticketId)
-
-  if (isPending) {
-    return (
-      <Page crumbs={[{ label: "Inbox", to: "/inbox" }, { label: "Ticket" }]}>
-        <TicketDetailSkeleton />
-      </Page>
-    )
-  }
-
-  if (!ticket) {
-    return (
-      <Page crumbs={[{ label: "Inbox", to: "/inbox" }, { label: "Not found" }]}>
-        <Empty className="my-12 border">
-          <EmptyHeader>
-            <EmptyTitle>Ticket not found</EmptyTitle>
-          </EmptyHeader>
-          <EmptyContent>
-            <Button asChild variant="outline" size="sm">
-              <Link to="/inbox">
-                <ArrowLeftIcon />
-                Back to inbox
-              </Link>
-            </Button>
-          </EmptyContent>
-        </Empty>
-      </Page>
-    )
-  }
-
-  const frozen = ticket.status !== "open" && ticket.status !== "snoozed" && ticket.status !== "responded"
-  const backTo = ticket.kind === "dashboard" ? { label: "Home", to: "/" } : frozen ? { label: "History", to: "/history" } : { label: "Inbox", to: "/inbox" }
-
-  return (
-    <Page crumbs={[backTo, { label: ticket.title }]}>
-      <TicketDetailContent ticket={ticket} onClose={() => navigate({ to: ticket.kind === "dashboard" ? "/" : "/inbox" })} />
-    </Page>
-  )
-}

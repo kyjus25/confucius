@@ -2,14 +2,14 @@ import { createFileRoute, Link } from "@tanstack/react-router"
 import * as React from "react"
 import { ArrowRightIcon, BellOffIcon, CheckCircle2Icon, HourglassIcon, InboxIcon, ZapIcon } from "lucide-react"
 import { groupInbox } from "@/lib/selectors"
-import { useMe, useTickets } from "@/lib/queries"
-import { relative, ticketDateMs } from "@/lib/format"
+import { useMe, useCards } from "@/lib/queries"
+import { relative, cardDateMs } from "@/lib/format"
 import { Page, SectionHeading } from "@/components/page"
 import { Sunrise } from "@/components/sunrise"
-import { TicketRow } from "@/components/ticket/ticket-row"
-import { DashboardCard } from "@/components/ticket/dashboard-card"
-import { TicketDrawer } from "@/components/ticket/ticket-drawer"
-import { DashboardCardSkeleton, TicketRowsSkeleton } from "@/components/skeletons"
+import { CardRow } from "@/components/card/card-row"
+import { DashboardCard } from "@/components/card/dashboard-card"
+import { CardDrawer } from "@/components/card/card-drawer"
+import { DashboardCardSkeleton, CardRowsSkeleton } from "@/components/skeletons"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Card, CardAction, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -24,39 +24,39 @@ function greeting() {
 }
 
 function Home() {
-  const { data: tickets = [], isPending } = useTickets()
+  const { data: cards = [], isPending } = useCards()
   const { data: me } = useMe()
   const [drawerId, setDrawerId] = React.useState<string | null>(null)
-  const g = groupInbox(tickets)
+  const g = groupInbox(cards)
   const today = new Date().toDateString()
-  const closedToday = tickets.filter((c) => c.resolution && new Date(c.resolution.at).toDateString() === today && c.kind !== "dashboard")
-  const respondedToday = tickets.filter(
-    (c) => c.kind !== "dashboard" && c.responses.some((r) => new Date(r.at).toDateString() === today),
+  const closedToday = cards.filter((c) => c.resolution && new Date(c.resolution.at).toDateString() === today && c.intent !== "track" && c.intent !== "note")
+  const respondedToday = cards.filter(
+    (c) => c.intent !== "track" && c.intent !== "note" && c.responses.some((r) => new Date(r.at).toDateString() === today),
   ).length
   const remaining = g.total
   const progress = (closedToday.length + g.responded.length) / Math.max(1, closedToday.length + g.responded.length + remaining)
-  const open = tickets.filter((c) => c.status === "open" && c.kind !== "dashboard")
+  const open = cards.filter((c) => c.status === "open" && c.intent !== "track" && c.intent !== "note")
   const oldest = [...open].sort((a, b) => +new Date(a.created_at) - +new Date(b.created_at))[0]
-  const urgent = open.filter((c) => c.urgency === "now")
-  const openDecisions = open.filter((c) => c.kind !== "fyi").length
+  const urgent = open.filter((c) => c.urgency === "urgent")
+  const openDecisions = open.filter((c) => c.intent !== "know").length
   const openSub =
     [g.today.length ? `${g.today.length} today` : null, g.stale.length ? `${g.stale.length} stale` : null]
       .filter(Boolean)
       .join(", ") || (openDecisions ? "Nothing due today" : "All clear")
-  const needs = [...g.today, ...g.review].filter((c) => c.kind !== "fyi").slice(0, 4)
-  const dash = tickets.filter((c) => c.kind === "dashboard" && c.status === "open")
+  const needs = [...g.today, ...g.review].filter((c) => c.intent !== "know").slice(0, 4)
+  const dash = cards.filter((c) => c.intent === "track" && c.status === "open")
   // The "Your day" card is whichever dashboard card the agent keeps
   // under dedupe_key "today" (or tags "life"); no hardcoded ids.
   const life = dash.find((c) => c.dedupe_key === "today" || c.tags.includes("life"))
   // Dated cards first, nearest date first; undated cards last.
   const otherDash = dash.filter((c) => c !== life).sort((a, b) => {
-    const da = ticketDateMs(a), db = ticketDateMs(b)
+    const da = cardDateMs(a), db = cardDateMs(b)
     if (da === null && db === null) return +new Date(b.updated_at) - +new Date(a.updated_at)
     if (da === null) return 1
     if (db === null) return -1
     return da - db
   })
-  const pending = tickets.filter((c) => c.decision && ["retrying", "failed"].includes(c.decision.delivery))
+  const pending = cards.filter((c) => c.decision && ["retrying", "failed"].includes(c.decision.delivery))
 
   return (
     <Page crumbs={[{ label: "Home" }]}>
@@ -97,7 +97,7 @@ function Home() {
       {urgent.length > 0 && (
         <Alert className="mb-6 border-destructive/45 bg-destructive/[0.05] [&>svg]:text-destructive">
           <ZapIcon />
-          <AlertTitle>{urgent.length === 1 ? "One ticket can't wait" : `${urgent.length} tickets can't wait`}</AlertTitle>
+          <AlertTitle>{urgent.length === 1 ? "One card can't wait" : `${urgent.length} cards can't wait`}</AlertTitle>
           <AlertDescription className="flex flex-wrap items-center gap-x-3">
             {urgent.map((c) => (
               <button key={c.id} onClick={() => setDrawerId(c.id)} className="text-left font-medium text-foreground underline-offset-4 hover:underline">
@@ -109,7 +109,7 @@ function Home() {
       )}
 
       {/* Stats */}
-      <section className="mb-10 grid grid-cols-[repeat(2,minmax(0,1fr))] gap-3 lg:grid-cols-4 *:data-[slot=ticket]:gap-2 *:data-[slot=ticket]:py-4 *:data-[slot=ticket]:shadow-none">
+      <section className="mb-10 grid grid-cols-[repeat(2,minmax(0,1fr))] gap-3 lg:grid-cols-4 *:data-[slot=card]:gap-2 *:data-[slot=card]:py-4 *:data-[slot=card]:shadow-none">
         <Card>
           <CardHeader className="px-4">
             <CardDescription>Open decisions</CardDescription>
@@ -185,16 +185,16 @@ function Home() {
             }
           />
           {isPending ? (
-            <TicketRowsSkeleton count={4} />
+            <CardRowsSkeleton count={4} />
           ) : (
             <div className="space-y-2">
               {needs.length === 0 && (
                 <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
-                  Nothing needs your decision. Agents push tickets here when they do.
+                  Nothing needs your decision. Agents push cards here when they do.
                 </p>
               )}
               {needs.map((c) => (
-                <TicketRow key={c.id} ticket={c} onToggle={() => setDrawerId(c.id)} />
+                <CardRow key={c.id} card={c} onToggle={() => setDrawerId(c.id)} />
               ))}
             </div>
           )}
@@ -208,7 +208,7 @@ function Home() {
           life && (
             <div>
               <SectionHeading title="Your day" />
-              <DashboardCard ticket={life} onOpen={() => setDrawerId(life.id)} />
+              <DashboardCard card={life} onOpen={() => setDrawerId(life.id)} />
             </div>
           )
         )}
@@ -227,15 +227,15 @@ function Home() {
             </>
           ) : otherDash.length === 0 ? (
             <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground md:col-span-2">
-              No dashboard cards yet. Agents keep standing summaries here by pushing kind "dashboard" tickets.
+              No dashboard cards yet. Agents keep standing summaries here by pushing intent "track" cards.
             </p>
           ) : (
-            otherDash.map((c) => <DashboardCard key={c.id} ticket={c} onOpen={() => setDrawerId(c.id)} />)
+            otherDash.map((c) => <DashboardCard key={c.id} card={c} onOpen={() => setDrawerId(c.id)} />)
           )}
         </div>
       </section>
 
-      <TicketDrawer ticket={tickets.find((c) => c.id === drawerId) ?? null} onClose={() => setDrawerId(null)} />
+      <CardDrawer card={cards.find((c) => c.id === drawerId) ?? null} onClose={() => setDrawerId(null)} />
     </Page>
   )
 }

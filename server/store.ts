@@ -1,8 +1,8 @@
-// Ticket repository over bun:sqlite.
-// Scalar ticket fields are columns; tags/links/components/questions/
+// Card repository over bun:sqlite.
+// Scalar card fields are columns; tags/links/components/questions/
 // provenance/history_summary/resolution are JSON text columns. History,
 // response rounds, chat and attachments are their own tables (append-mostly,
-// queried for poll delivery) and are reassembled into the exact Ticket shape
+// queried for poll delivery) and are reassembled into the exact Card shape
 // the UI types declare (src/lib/types.ts).
 
 import { ensureMigrated, type AgentRow } from "./db"
@@ -16,7 +16,7 @@ import type {
   Decision,
   HistoryEntry,
   ResponseRound,
-  Ticket,
+  Card,
 } from "../src/lib/types"
 
 type Row = Record<string, unknown>
@@ -34,7 +34,7 @@ const str = (v: unknown): string | undefined => (v == null ? undefined : String(
 
 interface AttachmentRow extends Row {
   id: string
-  ticket_id: string | null
+  card_id: string | null
   chat_message_id: string | null
   name: string
   size: string
@@ -50,7 +50,7 @@ const attachmentFromRow = (r: AttachmentRow): Attachment => ({
   size: r.size,
   mime: r.mime as Attachment["mime"],
   from: r.from_principal as Attachment["from"],
-  ticket_id: r.ticket_id,
+  card_id: r.card_id,
   created_at: r.created_at ? String(r.created_at) : undefined,
 })
 
@@ -72,8 +72,8 @@ function responseFromRow(r: Row): ResponseRound {
   }
 }
 
-function ticketFromRow(r: Row, rel: RelatedMaps, ticketId: string): Ticket {
-  const responses = rel.responses.get(ticketId) ?? []
+function cardFromRow(r: Row, rel: RelatedMaps, cardId: string): Card {
+  const responses = rel.responses.get(cardId) ?? []
   const status = String(r.status)
   const latest = ["responded", "done", "dismissed"].includes(status) ? responses[responses.length - 1] : undefined
   const decision: Decision | undefined = latest
@@ -89,25 +89,25 @@ function ticketFromRow(r: Row, rel: RelatedMaps, ticketId: string): Ticket {
       }
     : undefined
   // Dismissals record a decision row too (see service.dismiss); its note is
-  // the reason and it is also the ticket.decision the agents page renders.
+  // the reason and it is also the card.decision the agents page renders.
   return {
-    id: ticketId,
+    id: cardId,
     schema_version: Number(r.schema_version),
     created_at: String(r.created_at),
     updated_at: String(r.updated_at),
     expires_at: str(r.expires_at),
     deadline: str(r.deadline),
-    events: rel.events.get(ticketId) ?? [],
-    source_agent: String(r.source_agent) as Ticket["source_agent"],
-    kind: String(r.kind) as Ticket["kind"],
+    events: rel.events.get(cardId) ?? [],
+    source_agent: String(r.source_agent) as Card["source_agent"],
+    intent: (({decision:"decide",attention:"act",fyi:"know",dashboard:"track"} as Record<string,string>)[String(r.intent ?? r.kind)] ?? String(r.intent ?? r.kind)) as Card["intent"],
     title: String(r.title),
     short_title: str(r.short_title),
     summary: String(r.summary),
     recommendation: str(r.recommendation),
     waiting_on: str(r.waiting_on),
-    urgency: String(r.urgency) as Ticket["urgency"],
+    urgency: String(r.urgency) as Card["urgency"],
     tags: parseJson<string[]>(r.tags, []),
-    status: String(r.status) as Ticket["status"],
+    status: String(r.status) as Card["status"],
     snoozed_until: str(r.snoozed_until),
     dedupe_key: String(r.dedupe_key),
     change_note: str(r.change_note),
@@ -117,12 +117,12 @@ function ticketFromRow(r: Row, rel: RelatedMaps, ticketId: string): Ticket {
     questions: parseJson(r.questions, []),
     responses,
     provenance: parseJson(r.provenance, { basis: "", infoAge: String(r.created_at) }),
-    history: rel.history.get(ticketId) ?? [],
+    history: rel.history.get(cardId) ?? [],
     history_summary: parseJson<string[]>(r.history_summary, []),
-    chat: rel.chat.get(ticketId) ?? [],
-    attachments: rel.attachments.get(ticketId) ?? [],
+    chat: rel.chat.get(cardId) ?? [],
+    attachments: rel.attachments.get(cardId) ?? [],
     decision,
-    resolution: parseJson(r.resolution, undefined) as Ticket["resolution"],
+    resolution: parseJson(r.resolution, undefined) as Card["resolution"],
   }
 }
 
@@ -141,7 +141,7 @@ export const eventStartMs = (value: string): number =>
 export function calendarEventFromRow(r: Row): CalendarEvent {
   return {
     id: String(r.id),
-    reference_id: r.reference_id == null ? null : String(r.reference_id),
+    card_id: String(r.card_id),
     title: String(r.title),
     start_at: String(r.start_at),
     end_at: str(r.end_at),
@@ -163,21 +163,21 @@ function loadRelated(ids: string[]): RelatedMaps {
   const ph = ids.map(() => "?").join(",")
   const chatAttachments = new Map<string, Attachment[]>()
 
-  const hist = db.prepare(`SELECT * FROM ticket_history WHERE ticket_id IN (${ph}) ORDER BY ticket_id, id`).all(...ids) as Row[]
+  const hist = db.prepare(`SELECT * FROM card_history WHERE card_id IN (${ph}) ORDER BY card_id, id`).all(...ids) as Row[]
   for (const h of hist)
-    pushTo(rel.history, String(h.ticket_id), {
+    pushTo(rel.history, String(h.card_id), {
       at: String(h.at),
       who: String(h.who) as HistoryEntry["who"],
       kind: String(h.kind) as HistoryEntry["kind"],
       note: String(h.note),
     })
 
-  const resps = db.prepare(`SELECT * FROM ticket_responses WHERE ticket_id IN (${ph}) ORDER BY ticket_id, round`).all(...ids) as Row[]
-  for (const r of resps) pushTo(rel.responses, String(r.ticket_id), responseFromRow(r))
+  const resps = db.prepare(`SELECT * FROM card_responses WHERE card_id IN (${ph}) ORDER BY card_id, round`).all(...ids) as Row[]
+  for (const r of resps) pushTo(rel.responses, String(r.card_id), responseFromRow(r))
 
-  const chats = db.prepare(`SELECT * FROM chat_messages WHERE ticket_id IN (${ph}) ORDER BY ticket_id, at, rowid`).all(...ids) as Row[]
+  const chats = db.prepare(`SELECT * FROM chat_messages WHERE card_id IN (${ph}) ORDER BY card_id, at, rowid`).all(...ids) as Row[]
   for (const c of chats) {
-    pushTo(rel.chat, String(c.ticket_id), {
+    pushTo(rel.chat, String(c.card_id), {
       id: String(c.id),
       at: String(c.at),
       from: String(c.from_principal) as ChatMessage["from"],
@@ -189,13 +189,13 @@ function loadRelated(ids: string[]): RelatedMaps {
   }
 
   const atts = db
-    .prepare(`SELECT * FROM attachments WHERE ticket_id IN (${ph}) ORDER BY ticket_id, created_at, rowid`)
+    .prepare(`SELECT * FROM attachments WHERE card_id IN (${ph}) ORDER BY card_id, created_at, rowid`)
     .all(...ids) as AttachmentRow[]
   for (const a of atts) {
     if (a.chat_message_id) {
       pushTo(chatAttachments, a.chat_message_id, attachmentFromRow(a))
     } else {
-      if (a.ticket_id) pushTo(rel.attachments, a.ticket_id, attachmentFromRow(a))
+      if (a.card_id) pushTo(rel.attachments, a.card_id, attachmentFromRow(a))
     }
   }
   // Chat rows were built before their attachments were loaded; patch in place.
@@ -206,20 +206,20 @@ function loadRelated(ids: string[]): RelatedMaps {
     }
   }
 
-  const evs = db.prepare(`SELECT * FROM events WHERE reference_id IN (${ph}) ORDER BY reference_id, start_at, created_at`).all(...ids) as Row[]
-  for (const e of evs) pushTo(rel.events, String(e.reference_id), calendarEventFromRow(e))
+  const evs = db.prepare(`SELECT * FROM events WHERE card_id IN (${ph}) ORDER BY card_id, start_at, created_at`).all(...ids) as Row[]
+  for (const e of evs) pushTo(rel.events, String(e.card_id), calendarEventFromRow(e))
   for (const list of rel.events.values()) list.sort((a, b) => eventStartMs(a.start_at) - eventStartMs(b.start_at))
   return rel
 }
 
-export interface TicketFilters {
+export interface CardFilters {
   status?: string
-  kind?: string
+  intent?: string
   sourceAgent?: string
   tag?: string
 }
 
-export function listTickets(filters: TicketFilters = {}): Ticket[] {
+export function listCards(filters: CardFilters = {}): Card[] {
   const db = ensureMigrated()
   const where: string[] = []
   const params: (string | number | null)[] = []
@@ -227,55 +227,55 @@ export function listTickets(filters: TicketFilters = {}): Ticket[] {
     where.push("status = ?")
     params.push(filters.status)
   }
-  if (filters.kind) {
-    where.push("kind = ?")
-    params.push(filters.kind)
+  if (filters.intent) {
+    where.push("intent = ?")
+    params.push(({decision:"decide",attention:"act",fyi:"know",dashboard:"track"} as Record<string,string>)[filters.intent] ?? filters.intent)
   }
   if (filters.sourceAgent) {
     where.push("source_agent = ?")
     params.push(filters.sourceAgent)
   }
-  const sql = `SELECT * FROM tickets${where.length ? ` WHERE ${where.join(" AND ")}` : ""} ORDER BY updated_at DESC, created_at DESC`
+  const sql = `SELECT * FROM cards${where.length ? ` WHERE ${where.join(" AND ")}` : ""} ORDER BY updated_at DESC, created_at DESC`
   const rows = db.prepare(sql).all(...params) as Row[]
   const rel = loadRelated(rows.map((r) => String(r.id)))
-  const tickets = rows.map((r) => ticketFromRow(r, rel, String(r.id)))
-  return filters.tag ? tickets.filter((t) => t.tags.includes(filters.tag!)) : tickets
+  const cards = rows.map((r) => cardFromRow(r, rel, String(r.id)))
+  return filters.tag ? cards.filter((t) => t.tags.includes(filters.tag!)) : cards
 }
 
-export function getTicket(id: string): Ticket | null {
-  return getTicketDirect(id)
+export function getCard(id: string): Card | null {
+  return getCardDirect(id)
 }
 
-function getTicketDirect(id: string): Ticket | null {
+function getCardDirect(id: string): Card | null {
   const db = ensureMigrated()
-  const row = db.prepare("SELECT * FROM tickets WHERE id = ?").get(id) as Row | null
+  const row = db.prepare("SELECT * FROM cards WHERE id = ?").get(id) as Row | null
   if (!row) return null
-  return ticketFromRow(row, loadRelated([id]), id)
+  return cardFromRow(row, loadRelated([id]), id)
 }
 
-export function getTicketByDedupe(sourceAgent: string, dedupeKey: string): Ticket | null {
+export function getCardByDedupe(sourceAgent: string, dedupeKey: string): Card | null {
   const db = ensureMigrated()
-  const row = db.prepare("SELECT * FROM tickets WHERE source_agent = ? AND dedupe_key = ?").get(sourceAgent, dedupeKey) as Row | null
-  return row ? getTicketDirect(String(row.id)) : null
+  const row = db.prepare("SELECT * FROM cards WHERE source_agent = ? AND dedupe_key = ?").get(sourceAgent, dedupeKey) as Row | null
+  return row ? getCardDirect(String(row.id)) : null
 }
 
-export function findTicketsByDedupe(dedupeKey: string): Ticket[] {
+export function findCardsByDedupe(dedupeKey: string): Card[] {
   const db = ensureMigrated()
-  const rows = db.prepare("SELECT id FROM tickets WHERE dedupe_key = ?").all(dedupeKey) as Row[]
-  return rows.map((r) => getTicketDirect(String(r.id))).filter((t): t is Ticket => !!t)
+  const rows = db.prepare("SELECT id FROM cards WHERE dedupe_key = ?").all(dedupeKey) as Row[]
+  return rows.map((r) => getCardDirect(String(r.id))).filter((t): t is Card => !!t)
 }
 
 // --- Persistence -----------------------------------------------------------
 
-const TICKET_COLS = [
-  "schema_version", "created_at", "updated_at", "expires_at", "deadline", "source_agent", "kind", "title", "short_title",
+const CARD_COLS = [
+  "schema_version", "created_at", "updated_at", "expires_at", "deadline", "source_agent", "intent", "title", "short_title",
   "summary", "recommendation", "waiting_on", "urgency", "tags", "status", "snoozed_until", "dedupe_key",
   "change_note", "links", "relates_to", "components", "questions", "provenance", "history_summary", "resolution",
 ] as const
 
-function ticketParams(t: Ticket): (string | number | null)[] {
+function cardParams(t: Card): (string | number | null)[] {
   return [
-    t.schema_version, t.created_at, t.updated_at, t.expires_at ?? null, t.deadline ?? null, t.source_agent, t.kind, t.title,
+    t.schema_version, t.created_at, t.updated_at, t.expires_at ?? null, t.deadline ?? null, t.source_agent, t.intent, t.title,
     t.short_title ?? null, t.summary, t.recommendation ?? null, t.waiting_on ?? null, t.urgency,
     JSON.stringify(t.tags), t.status, t.snoozed_until ?? null, t.dedupe_key, t.change_note ?? null,
     JSON.stringify(t.links), JSON.stringify(t.relates_to), JSON.stringify(t.components),
@@ -284,52 +284,52 @@ function ticketParams(t: Ticket): (string | number | null)[] {
   ]
 }
 
-/** Upsert a whole Ticket (row + history/responses/chat/attachments) atomically. */
-export function persistTicket(t: Ticket): Ticket {
+/** Upsert a whole Card (row + history/responses/chat/attachments) atomically. */
+export function persistCard(t: Card): Card {
   const db = ensureMigrated()
   // Snapshot pre-write state so the live stream can name the change
   // (created vs status transition vs delivery vs plain update). Every
   // mutation funnels through here, including wake-delivery write-backs
-  // and decision acks, so this is the one publish point for tickets.
-  const prev = db.prepare("SELECT status FROM tickets WHERE id = ?").get(t.id) as { status: string } | null
+  // and decision acks, so this is the one publish point for cards.
+  const prev = db.prepare("SELECT status FROM cards WHERE id = ?").get(t.id) as { status: string } | null
   const prevDelivery = (
-    db.prepare("SELECT delivery FROM ticket_responses WHERE ticket_id = ? ORDER BY round DESC LIMIT 1").get(t.id) as {
+    db.prepare("SELECT delivery FROM card_responses WHERE card_id = ? ORDER BY round DESC LIMIT 1").get(t.id) as {
       delivery: string
     } | null
   )?.delivery
-  // Preserve on-disk attachment paths/metadata that the Ticket shape doesn't carry.
+  // Preserve on-disk attachment paths/metadata that the Card shape doesn't carry.
   const existingPaths = new Map(
-    (db.prepare("SELECT id, storage_path, bytes FROM attachments WHERE ticket_id = ?").all(t.id) as AttachmentRow[]).map(
+    (db.prepare("SELECT id, storage_path, bytes FROM attachments WHERE card_id = ?").all(t.id) as AttachmentRow[]).map(
       (a) => [a.id, a],
     ),
   )
   const tx = db.transaction(() => {
-    const cols = TICKET_COLS.join(", ")
-    const ph = TICKET_COLS.map(() => "?").join(", ")
-    const updates = TICKET_COLS.map((c) => `${c} = excluded.${c}`).join(", ")
-    db.prepare(`INSERT INTO tickets (id, ${cols}) VALUES (?, ${ph}) ON CONFLICT(id) DO UPDATE SET ${updates}`)
-      .run(t.id, ...ticketParams(t))
+    const cols = CARD_COLS.join(", ")
+    const ph = CARD_COLS.map(() => "?").join(", ")
+    const updates = CARD_COLS.map((c) => `${c} = excluded.${c}`).join(", ")
+    db.prepare(`INSERT INTO cards (id, ${cols}) VALUES (?, ${ph}) ON CONFLICT(id) DO UPDATE SET ${updates}`)
+      .run(t.id, ...cardParams(t))
 
-    db.prepare("DELETE FROM ticket_history WHERE ticket_id = ?").run(t.id)
-    const hist = db.prepare("INSERT INTO ticket_history (ticket_id, at, who, kind, note) VALUES (?, ?, ?, ?, ?)")
+    db.prepare("DELETE FROM card_history WHERE card_id = ?").run(t.id)
+    const hist = db.prepare("INSERT INTO card_history (card_id, at, who, kind, note) VALUES (?, ?, ?, ?, ?)")
     for (const h of t.history) hist.run(t.id, h.at, h.who, h.kind, h.note)
 
-    db.prepare("DELETE FROM ticket_responses WHERE ticket_id = ?").run(t.id)
+    db.prepare("DELETE FROM card_responses WHERE card_id = ?").run(t.id)
     const resp = db.prepare(
-      "INSERT INTO ticket_responses (id, ticket_id, round, at, option_id, option_label, note, delivery, attempts, last_attempt_at, answers) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO card_responses (id, card_id, round, at, option_id, option_label, note, delivery, attempts, last_attempt_at, answers) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     for (const r of t.responses)
       resp.run(r.id, t.id, r.round, r.at, r.optionId ?? null, r.optionLabel ?? null, r.note ?? null, r.delivery, r.attempts, r.lastAttemptAt ?? null, JSON.stringify(r.answers))
 
     // Attachments first (chat rows cascade them; reinsert after chat).
-    db.prepare("DELETE FROM attachments WHERE ticket_id = ?").run(t.id)
-    db.prepare("DELETE FROM chat_messages WHERE ticket_id = ?").run(t.id)
-    const chat = db.prepare("INSERT INTO chat_messages (id, ticket_id, at, from_principal, body, suggestion, pending) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    db.prepare("DELETE FROM attachments WHERE card_id = ?").run(t.id)
+    db.prepare("DELETE FROM chat_messages WHERE card_id = ?").run(t.id)
+    const chat = db.prepare("INSERT INTO chat_messages (id, card_id, at, from_principal, body, suggestion, pending) VALUES (?, ?, ?, ?, ?, ?, ?)")
     for (const m of t.chat)
       chat.run(m.id, t.id, m.at, m.from, m.body, m.suggestion ? JSON.stringify(m.suggestion) : null, m.pending ? 1 : 0)
 
     const att = db.prepare(
-      "INSERT INTO attachments (id, ticket_id, chat_message_id, name, size, mime, from_principal, storage_path, bytes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO attachments (id, card_id, chat_message_id, name, size, mime, from_principal, storage_path, bytes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     const insertAtt = (a: Attachment, chatId: string | null) => {
       const prev = existingPaths.get(a.id)
@@ -339,50 +339,50 @@ export function persistTicket(t: Ticket): Ticket {
     for (const m of t.chat) for (const a of m.attachments ?? []) insertAtt(a, m.id)
   })
   tx()
-  const saved = getTicketDirect(t.id) ?? t
+  const saved = getCardDirect(t.id) ?? t
   const base = {
-    ticket_id: saved.id,
+    card_id: saved.id,
     source_agent: saved.source_agent,
-    kind: saved.kind,
+    intent: saved.intent,
     status: saved.status,
     title: saved.title,
   }
-  const statusEvent: Partial<Record<Ticket["status"], LiveEventType>> = {
-    responded: "ticket.responded",
-    done: "ticket.done",
-    dismissed: "ticket.dismissed",
-    snoozed: "ticket.snoozed",
-    resolved: "ticket.resolved",
-    withdrawn: "ticket.withdrawn",
-    acknowledged: "ticket.acknowledged",
+  const statusEvent: Partial<Record<Card["status"], LiveEventType>> = {
+    responded: "card.responded",
+    done: "card.done",
+    dismissed: "card.dismissed",
+    snoozed: "card.snoozed",
+    resolved: "card.resolved",
+    withdrawn: "card.withdrawn",
+    acknowledged: "card.acknowledged",
   }
   const latest = saved.responses[saved.responses.length - 1]
-  if (!prev) publishLive({ type: "ticket.created", ...base })
-  else if (prev.status !== saved.status) publishLive({ type: statusEvent[saved.status] ?? "ticket.updated", ...base })
+  if (!prev) publishLive({ type: "card.created", ...base })
+  else if (prev.status !== saved.status) publishLive({ type: statusEvent[saved.status] ?? "card.updated", ...base })
   else if (latest && prevDelivery !== undefined && prevDelivery !== latest.delivery)
     publishLive({ type: "delivery.updated", ...base, delivery: latest.delivery, decision_id: latest.id })
-  else publishLive({ type: "ticket.updated", ...base })
-  if (saved.kind === "dashboard") publishLive({ type: "dashboard.updated", ...base })
+  else publishLive({ type: "card.updated", ...base })
+  if (saved.intent === "track") publishLive({ type: "dashboard.updated", ...base })
   return saved
 }
 
 export interface StoredAttachment extends Attachment {
   storage_path: string | null
   bytes: number | null
-  ticket_id: string | null
+  card_id: string | null
 }
 
 export function getAttachment(id: string): StoredAttachment | null {
   const db = ensureMigrated()
   const r = db.prepare("SELECT * FROM attachments WHERE id = ?").get(id) as AttachmentRow | null
   if (!r) return null
-  return { ...attachmentFromRow(r), storage_path: r.storage_path, bytes: r.bytes, ticket_id: r.ticket_id }
+  return { ...attachmentFromRow(r), storage_path: r.storage_path, bytes: r.bytes, card_id: r.card_id }
 }
 
 /** Response-round lookup for the decisions poll / ack endpoints. */
 export interface StoredResponse extends ResponseRound {
-  ticket_id: string
-  ticket_title: string
+  card_id: string
+  card_title: string
   source_agent: string
 }
 
@@ -390,12 +390,12 @@ export function getResponse(id: string): StoredResponse | null {
   const db = ensureMigrated()
   const r = db
     .prepare(
-      `SELECT r.*, t.title AS ticket_title, t.source_agent FROM ticket_responses r
-         JOIN tickets t ON t.id = r.ticket_id WHERE r.id = ?`,
+      `SELECT r.*, t.title AS card_title, t.source_agent FROM card_responses r
+         JOIN cards t ON t.id = r.card_id WHERE r.id = ?`,
     )
     .get(id) as Row | null
   if (!r) return null
-  return { ...responseFromRow(r), ticket_id: String(r.ticket_id), ticket_title: String(r.ticket_title), source_agent: String(r.source_agent) }
+  return { ...responseFromRow(r), card_id: String(r.card_id), card_title: String(r.card_title), source_agent: String(r.source_agent) }
 }
 
 export interface DecisionPollRow extends StoredResponse {}
@@ -414,29 +414,29 @@ export function pollResponses(sinceIso: string | undefined, sourceAgent: string 
   }
   const rows = db
     .prepare(
-      `SELECT r.*, t.title AS ticket_title, t.source_agent FROM ticket_responses r
-         JOIN tickets t ON t.id = r.ticket_id
+      `SELECT r.*, t.title AS card_title, t.source_agent FROM card_responses r
+         JOIN cards t ON t.id = r.card_id
         ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
         ORDER BY r.at ASC`,
     )
     .all(...params) as Row[]
   return rows.map((r) => ({
     ...responseFromRow(r),
-    ticket_id: String(r.ticket_id),
-    ticket_title: String(r.ticket_title),
+    card_id: String(r.card_id),
+    card_title: String(r.card_title),
     source_agent: String(r.source_agent),
   }))
 }
 
-export function deleteAllTickets(): void {
+export function deleteAllCards(): void {
   const db = ensureMigrated()
-  db.exec("DELETE FROM tickets")
+  db.exec("DELETE FROM cards")
 }
 
 export type { AgentRow }
 
 export function insertStandaloneAttachment(meta: Attachment, storagePath: string, bytes: number): Attachment {
-  ensureMigrated().prepare("INSERT INTO attachments (id, ticket_id, chat_message_id, name, size, mime, from_principal, storage_path, bytes, created_at) VALUES (?, NULL, NULL, ?, ?, ?, ?, ?, ?, ?)")
+  ensureMigrated().prepare("INSERT INTO attachments (id, card_id, chat_message_id, name, size, mime, from_principal, storage_path, bytes, created_at) VALUES (?, NULL, NULL, ?, ?, ?, ?, ?, ?, ?)")
     .run(meta.id, meta.name, meta.size, meta.mime, meta.from, storagePath, bytes, meta.created_at ?? new Date().toISOString())
   publishLive({ type: "attachment.created", source_agent: meta.from === "owner" ? undefined : meta.from, title: meta.name })
   return meta
@@ -452,31 +452,31 @@ export function setAttachmentStorage(id: string, storagePath: string, bytes: num
 }
 
 // --- Calendar events -----------------------------------------------------------
-// Own resource over the events table; reference_id points at a ticket
-// or dashboard card (same tickets table). Ticket payloads embed the
+// Own resource over the events table; card_id points at a card
+// or dashboard card (same cards table). Card payloads embed the
 // linked rows read-only (loadRelated); mutations happen only here, so
-// persistTicket never touches this table.
+// persistCard never touches this table.
 
 export interface StoredCalendarEvent extends CalendarEvent {
-  /** Owning agent of the referenced ticket/card, or the creator of a
+  /** Owning agent of the referenced card, or the creator of a
    * standalone event (auth scoping). */
   source_agent: string
-  reference_kind: string | null
+  card_intent: string | null
 }
 
-const EVENT_SELECT = `SELECT e.*, COALESCE(t.source_agent, e.source_agent) AS ref_source_agent, t.kind AS ref_kind
-  FROM events e LEFT JOIN tickets t ON t.id = e.reference_id`
+const EVENT_SELECT = `SELECT e.*, COALESCE(t.source_agent, e.source_agent) AS ref_source_agent, t.intent AS card_intent
+  FROM events e LEFT JOIN cards t ON t.id = e.card_id`
 
 function storedEventFromRow(r: Row): StoredCalendarEvent {
   return {
     ...calendarEventFromRow(r),
     source_agent: String(r.ref_source_agent ?? ""),
-    reference_kind: r.ref_kind == null ? null : String(r.ref_kind),
+    card_intent: r.card_intent == null ? null : String(r.card_intent),
   }
 }
 
 export interface CalendarEventFilters {
-  referenceId?: string
+  cardId?: string
   sourceAgent?: string
   from?: string
   to?: string
@@ -486,9 +486,9 @@ export function listCalendarEvents(filters: CalendarEventFilters = {}): StoredCa
   const db = ensureMigrated()
   const where: string[] = []
   const params: string[] = []
-  if (filters.referenceId) {
-    where.push("e.reference_id = ?")
-    params.push(filters.referenceId)
+  if (filters.cardId) {
+    where.push("e.card_id = ?")
+    params.push(filters.cardId)
   }
   if (filters.sourceAgent) {
     where.push("(t.source_agent = ? OR e.source_agent = ?)")
@@ -513,19 +513,18 @@ export function getCalendarEvent(id: string): StoredCalendarEvent | null {
 function publishCalendarEvent(type: LiveEventType, ev: StoredCalendarEvent): void {
   publishLive({
     type,
-    ticket_id: ev.reference_id ?? undefined,
-    reference_id: ev.reference_id ?? undefined,
+    card_id: ev.card_id,
     event_id: ev.id,
     source_agent: ev.source_agent,
-    kind: ev.reference_kind ?? undefined,
+    intent: ev.card_intent ?? undefined,
     title: ev.title,
   })
 }
 
 export function insertCalendarEvent(ev: CalendarEvent, sourceAgent?: string): StoredCalendarEvent {
   ensureMigrated()
-    .prepare("INSERT INTO events (id, reference_id, source_agent, title, start_at, end_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-    .run(ev.id, ev.reference_id, sourceAgent ?? null, ev.title, ev.start_at, ev.end_at ?? null, ev.created_at, ev.updated_at)
+    .prepare("INSERT INTO events (id, card_id, source_agent, title, start_at, end_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+    .run(ev.id, ev.card_id, sourceAgent ?? null, ev.title, ev.start_at, ev.end_at ?? null, ev.created_at, ev.updated_at)
   const saved = getCalendarEvent(ev.id)!
   publishCalendarEvent("calendar_event.created", saved)
   return saved
@@ -533,8 +532,8 @@ export function insertCalendarEvent(ev: CalendarEvent, sourceAgent?: string): St
 
 export function updateCalendarEvent(ev: CalendarEvent): StoredCalendarEvent {
   ensureMigrated()
-    .prepare("UPDATE events SET reference_id = ?, title = ?, start_at = ?, end_at = ?, updated_at = ? WHERE id = ?")
-    .run(ev.reference_id, ev.title, ev.start_at, ev.end_at ?? null, ev.updated_at, ev.id)
+    .prepare("UPDATE events SET card_id = ?, title = ?, start_at = ?, end_at = ?, updated_at = ? WHERE id = ?")
+    .run(ev.card_id, ev.title, ev.start_at, ev.end_at ?? null, ev.updated_at, ev.id)
   const saved = getCalendarEvent(ev.id)!
   publishCalendarEvent("calendar_event.updated", saved)
   return saved
@@ -549,11 +548,11 @@ export function deleteCalendarEvent(id: string): StoredCalendarEvent | null {
 }
 
 /** Deprecated event_at/event_end push alias: one deterministic linked
- * event per ticket, the same id the migration backfill used. */
-export const legacyEventId = (ticketId: string) => `evt-legacy-${ticketId}`
+ * event per card, the same id the migration backfill used. */
+export const legacyEventId = (cardId: string) => `evt-legacy-${cardId}`
 
-export function syncLegacyEvent(ticket: Ticket, startAt: string | null, endAt: string | null | undefined): void {
-  const id = legacyEventId(ticket.id)
+export function syncLegacyEvent(card: Card, startAt: string | null, endAt: string | null | undefined): void {
+  const id = legacyEventId(card.id)
   if (!startAt) {
     deleteCalendarEvent(id)
     return
@@ -562,10 +561,10 @@ export function syncLegacyEvent(ticket: Ticket, startAt: string | null, endAt: s
   const now = new Date().toISOString()
   const ev: CalendarEvent = {
     id,
-    reference_id: ticket.id,
+    card_id: card.id,
     // Keep a title the owner/agent set via the events API; only the
-    // first sync inherits the ticket title.
-    title: existing?.title ?? ticket.title,
+    // first sync inherits the card title.
+    title: existing?.title ?? card.title,
     start_at: startAt,
     end_at: endAt ?? undefined,
     created_at: existing?.created_at ?? now,

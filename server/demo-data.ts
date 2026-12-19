@@ -1,6 +1,6 @@
-// Demo tickets for CONFUCIUS_SEED_DEMO=1 installs only. Server-side:
+// Demo cards for CONFUCIUS_SEED_DEMO=1 installs only. Server-side:
 // never imported by the client bundle, never seeded on real installs.
-import type { Ticket } from "../src/lib/types"
+import type { Card } from "../src/lib/types"
 import { SCHEMA_VERSION } from "../src/lib/types"
 import { ago, daysAgo, fromNow, hoursAgo } from "../src/lib/format"
 
@@ -25,9 +25,9 @@ function mockShot(label: string, hue = 48, variant: "ui" | "chart" | "list" = "u
 }
 
 
-type Seed = Partial<Ticket> & Pick<Ticket, "id" | "title" | "summary" | "kind" | "source_agent">
+type Seed = Partial<Card> & Pick<Card, "id" | "title" | "summary" | "intent" | "source_agent">
 
-function ticket(seed: Seed): Ticket {
+function card(seed: Seed): Card {
   const created = seed.created_at ?? hoursAgo(3)
   return {
     schema_version: SCHEMA_VERSION,
@@ -43,7 +43,7 @@ function ticket(seed: Seed): Ticket {
     questions: [],
     responses: [],
     provenance: { basis: "Pushed by agent", infoAge: created, confidence: "high" },
-    history: [{ at: created, who: seed.source_agent, kind: "created", note: "Ticket created" }],
+    history: [{ at: created, who: seed.source_agent, kind: "created", note: "Card created" }],
     history_summary: [],
     chat: [],
     attachments: [],
@@ -54,11 +54,11 @@ function ticket(seed: Seed): Ticket {
 
 const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
-export const MOCK_TICKETS: Ticket[] = [
+export const MOCK_CARDS: Card[] = [
   // ───────────────────────── Decisions (open) ─────────────────────────
-  ticket({
+  card({
     id: "39c3ac3b-070e-4ec9-addf-4734c20a3ca5",
-    kind: "decision",
+    intent: "decide",
     source_agent: "sage",
     title: "Approve $240 backup server renewal before it lapses tonight",
     short_title: "Backup server renewal $240",
@@ -67,7 +67,7 @@ export const MOCK_TICKETS: Ticket[] = [
     recommendation:
       "Approve. Moving the receiver to the home server is a weekend of work and the box is still at 11% CPU. Renewing is cheaper than the migration.",
     waiting_on: "Hosting billing (cutoff 11:59 PM)",
-    urgency: "now",
+    urgency: "urgent",
     tags: ["money", "time-sensitive", "infra"],
     created_at: hoursAgo(1.5),
     updated_at: ago(22),
@@ -105,13 +105,13 @@ export const MOCK_TICKETS: Ticket[] = [
     provenance: { basis: "Two hosting billing emails (Dec 16, Dec 18) and the server's 30-day metrics", infoAge: ago(22), confidence: "high" },
     history_summary: ["Created from the hosting provider's first reminder email", "Updated when the second reminder arrived and the expired card was confirmed"],
     history: [
-      { at: hoursAgo(1.5), who: "sage", kind: "created", note: "Ticket created from hosting billing email" },
+      { at: hoursAgo(1.5), who: "sage", kind: "created", note: "Card created from hosting billing email" },
       { at: ago(22), who: "sage", kind: "updated", note: "Hosting provider sent a second reminder" },
     ],
   }),
-  ticket({
+  card({
     id: "df6b56e5-fd0f-487c-bcce-632400ce4c17",
-    kind: "decision",
+    intent: "decide",
     source_agent: "sage",
     title: "Merge hold on PR #75: CI rerun still fails 1 of 46",
     short_title: "PR #75 merge hold",
@@ -218,8 +218,8 @@ export const MOCK_TICKETS: Ticket[] = [
       { label: "relay #412", href: "#", kind: "board" },
     ],
     relates_to: [
-      { label: "PR #79 progress (FYI)", href: "/tickets/b015e774-70ba-417e-968c-70e339ece981", kind: "confucius" },
-      { label: "E2E batch dashboard", href: "/tickets/1793e507-5f1d-4e06-9d79-73e0571edcf3", kind: "confucius" },
+      { label: "PR #79 progress (FYI)", href: "/cards/b015e774-70ba-417e-968c-70e339ece981", kind: "confucius" },
+      { label: "E2E batch dashboard", href: "/cards/1793e507-5f1d-4e06-9d79-73e0571edcf3", kind: "confucius" },
     ],
     provenance: { basis: "CI run #2219 and the relay #412 thread", infoAge: ago(12), confidence: "high" },
     history_summary: [
@@ -228,7 +228,7 @@ export const MOCK_TICKETS: Ticket[] = [
       "CI rerun finished: still failing on the same test",
     ],
     history: [
-      { at: hoursAgo(26), who: "sage", kind: "created", note: "Ticket created from relay #412" },
+      { at: hoursAgo(26), who: "sage", kind: "created", note: "Card created from relay #412" },
       { at: hoursAgo(9), who: "orin", kind: "updated", note: "Orin suggested adding the failing test name" },
       { at: hoursAgo(8), who: "sage", kind: "updated", note: "Applied Orin's suggestion" },
       { at: ago(12), who: "sage", kind: "updated", note: "CI rerun finished: still 1 failing" },
@@ -239,7 +239,7 @@ export const MOCK_TICKETS: Ticket[] = [
         id: "m2",
         at: hoursAgo(10),
         from: "sage",
-        body: "It existed. It has been green on main for 40 runs. It only fails on this branch, on the second token rotation. I added the failing test to the ticket summary.",
+        body: "It existed. It has been green on main for 40 runs. It only fails on this branch, on the second token rotation. I added the failing test to the card summary.",
       },
       {
         id: "m3",
@@ -257,9 +257,9 @@ export const MOCK_TICKETS: Ticket[] = [
       },
     ],
   }),
-  ticket({
+  card({
     id: "8f7c6656-8ff8-4944-9f40-bff53d47edd5",
-    kind: "decision",
+    intent: "decide",
     source_agent: "pm-check",
     title: "Untracked Northwind time on Dec 10: how many hours for NW-1896?",
     short_title: "NW-1896 hours, Dec 10",
@@ -285,15 +285,15 @@ export const MOCK_TICKETS: Ticket[] = [
         caption: "Logged this week",
         columns: [
           { key: "day", label: "Day" },
-          { key: "ticket", label: "Ticket" },
+          { key: "card", label: "Card" },
           { key: "hours", label: "Hours", align: "right" },
         ],
         rows: [
-          { day: "Mon Dec 8", ticket: "NW-1880", hours: 6 },
-          { day: "Tue Dec 9", ticket: "NW-1880", hours: 7.5 },
-          { day: "Wed Dec 10", ticket: "NW-1896", hours: { value: "-", tone: "bad" } },
-          { day: "Thu Dec 11", ticket: "NW-1902", hours: 5 },
-          { day: "Fri Dec 12", ticket: "NW-1902", hours: { value: 8.5, tone: "warn" } },
+          { day: "Mon Dec 8", card: "NW-1880", hours: 6 },
+          { day: "Tue Dec 9", card: "NW-1880", hours: 7.5 },
+          { day: "Wed Dec 10", card: "NW-1896", hours: { value: "-", tone: "bad" } },
+          { day: "Thu Dec 11", card: "NW-1902", hours: 5 },
+          { day: "Fri Dec 12", card: "NW-1902", hours: { value: 8.5, tone: "warn" } },
         ],
       },
       { type: "file", attachment_id: "a2" },
@@ -318,28 +318,28 @@ export const MOCK_TICKETS: Ticket[] = [
     provenance: { basis: "git log for northwind-api, Calendar, work logs", infoAge: hoursAgo(5), confidence: "medium" },
     history_summary: ["Created by Friday's PM check"],
   }),
-  ticket({
+  card({
     id: "2032c4be-3eff-4e6b-9996-11c033e233b7",
-    kind: "decision",
+    intent: "decide",
     source_agent: "sage",
     title: "Pick the layout for Daybreak's morning check-in",
     short_title: "Daybreak check-in layout",
     summary: "Three directions for the check-in screen. All three are built behind a flag; this only picks which ships to you first.",
     recommendation: "B. It keeps the question first and puts yesterday's answer one tap away, which matches how you said you use it.",
     waiting_on: "Daybreak v0.4 build",
-    urgency: "whenever",
+    urgency: "normal",
     tags: ["daybreak", "design"],
     created_at: hoursAgo(20),
     components: [
       {
         type: "comparison",
         columns: [
-          { optionId: "a", label: "A · Stacked", image: { src: mockShot("A · stacked tickets", 250), alt: "Layout A mockup", caption: "One question per screen" } },
+          { optionId: "a", label: "A · Stacked", image: { src: mockShot("A · stacked cards", 250), alt: "Layout A mockup", caption: "One question per screen" } },
           { optionId: "b", label: "B · Question first", recommended: true, image: { src: mockShot("B · question first", 48), alt: "Layout B mockup", caption: "Yesterday one tap away" } },
           { optionId: "c", label: "C · Checklist", image: { src: mockShot("C · checklist", 155, "list"), alt: "Layout C mockup", caption: "Single checklist" } },
         ],
         rows: [
-          { criterion: "Effort", cells: { a: "Small: reorder existing tickets", b: "**Medium**: new drawer for yesterday", c: "Small: collapse to one list" } },
+          { criterion: "Effort", cells: { a: "Small: reorder existing cards", b: "**Medium**: new drawer for yesterday", c: "Small: collapse to one list" } },
           { criterion: "Morning focus", cells: { a: "Slowest, most focused", b: "Question first, context below", c: "Fastest, least reflective" } },
           { criterion: "Ships to", cells: { a: "Behind `daybreak.layout=a`", b: ["Flag `daybreak.layout=b`", "You only, first week"] } },
         ],
@@ -359,9 +359,9 @@ export const MOCK_TICKETS: Ticket[] = [
     attachments: [{ id: "a4", name: "daybreak-checkin-wireframes.png", size: "418 KB", mime: "image/png", from: "sage" }],
     provenance: { basis: "Daybreak design notes, Dec 14 chat with Alex", infoAge: hoursAgo(20), confidence: "medium" },
   }),
-  ticket({
+  card({
     id: "d2b52680-5075-4915-86e3-051dbb448f19",
-    kind: "decision",
+    intent: "decide",
     source_agent: "sage",
     title: "photo-archive cleanup is blocked by the execution-risk check",
     short_title: "photo-archive cleanup blocked",
@@ -369,7 +369,7 @@ export const MOCK_TICKETS: Ticket[] = [
       "The old photo-archive repo on the NAS is 12 GB. It has two branches that were never pushed, so the risk check stopped the delete.",
     recommendation: "Leave it for now. The unpushed branches look like experiments, but nothing is lost by waiting until you've looked.",
     waiting_on: "NAS cleanup job",
-    urgency: "whenever",
+    urgency: "normal",
     tags: ["nas", "cleanup"],
     created_at: daysAgo(2),
     components: [
@@ -405,9 +405,9 @@ export const MOCK_TICKETS: Ticket[] = [
     ],
     provenance: { basis: "NAS scan on Dec 16 and git status of the repo", infoAge: daysAgo(2), confidence: "high" },
   }),
-  ticket({
+  card({
     id: "5d5e7a05-4238-4097-bb6c-2fcea5967449",
-    kind: "decision",
+    intent: "decide",
     source_agent: "pr-watcher",
     title: "Priya requested your review on PR #81: receiver backoff",
     short_title: "Review PR #81",
@@ -451,14 +451,14 @@ export const MOCK_TICKETS: Ticket[] = [
   }),
 
   // ───────────────────────── Attention ─────────────────────────
-  ticket({
+  card({
     id: "9c997c99-f39a-4fc1-822e-19d8e37aa50a",
-    kind: "attention",
+    intent: "act",
     source_agent: "e2e-watcher",
     title: "Nightly E2E flake rate is climbing: 6% this week",
     short_title: "E2E flake rate 6%",
     summary: "Up from 2% two weeks ago. Most flakes are in the checkout suite and started after the Playwright 1.58 bump.",
-    urgency: "whenever",
+    urgency: "normal",
     tags: ["e2e", "ci"],
     created_at: hoursAgo(7),
     components: [
@@ -490,9 +490,9 @@ export const MOCK_TICKETS: Ticket[] = [
     ],
     provenance: { basis: "Last 42 nightly runs", infoAge: hoursAgo(7), confidence: "high" },
   }),
-  ticket({
+  card({
     id: "83044864-1436-4d3f-9cd1-04c25b8def46",
-    kind: "attention",
+    intent: "act",
     source_agent: "pr-watcher",
     title: "Issue #112 reporter is waiting on a repro answer",
     short_title: "Issue #112 repro answer",
@@ -523,15 +523,15 @@ export const MOCK_TICKETS: Ticket[] = [
   }),
 
   // ───────────────────────── Stale (over a week) ─────────────────────────
-  ticket({
+  card({
     id: "f2fb3796-128f-4f21-a731-973ba3d4b89f",
-    kind: "decision",
+    intent: "decide",
     source_agent: "sage",
     title: "Rotate the VPN auth key used by the home server?",
     short_title: "Rotate home server VPN key",
     summary: "The reusable key expires Jan 3. Sage can mint a new one and roll it to the home server and the NAS.",
     recommendation: "Rotate now while you're around to fix it if the home server drops off the VPN.",
-    urgency: "whenever",
+    urgency: "normal",
     tags: ["infra", "vpn"],
     created_at: daysAgo(9),
     updated_at: daysAgo(9),
@@ -547,14 +547,14 @@ export const MOCK_TICKETS: Ticket[] = [
     ],
     provenance: { basis: "VPN admin API", infoAge: daysAgo(9), confidence: "high" },
   }),
-  ticket({
+  card({
     id: "7b5e6d78-485f-4121-a2eb-742f3dc350aa",
-    kind: "attention",
+    intent: "act",
     source_agent: "sage",
     title: "Maya asked you to book the kids' dentist follow-up",
     short_title: "Book kids' dentist",
     summary: "Dr. Ortiz's office wants a 6-month follow-up for both kids. Maya mentioned it on Dec 8.",
-    urgency: "whenever",
+    urgency: "normal",
     tags: ["family", "maya"],
     created_at: daysAgo(10),
     updated_at: daysAgo(10),
@@ -572,14 +572,14 @@ export const MOCK_TICKETS: Ticket[] = [
   }),
 
   // ───────────────────────── Snoozed ─────────────────────────
-  ticket({
+  card({
     id: "6b64456f-1ddc-4895-8974-9d5e274fa0db",
-    kind: "decision",
+    intent: "decide",
     source_agent: "sage",
     title: "Renew alexrivers.dev for 3 years?",
     short_title: "Renew alexrivers.dev",
     summary: "Renews Feb 2. 3-year renewal saves $9 over yearly.",
-    urgency: "whenever",
+    urgency: "normal",
     tags: ["money", "infra"],
     created_at: daysAgo(4),
     status: "snoozed",
@@ -596,14 +596,14 @@ export const MOCK_TICKETS: Ticket[] = [
     ],
     provenance: { basis: "Domain registrar", infoAge: daysAgo(4) },
   }),
-  ticket({
+  card({
     id: "722bc077-3229-4aad-a280-9e9f14087f07",
-    kind: "attention",
+    intent: "act",
     source_agent: "sage",
     title: "Photo library backup is 2 weeks behind",
     short_title: "Photo backup 2 weeks behind",
     summary: "The NAS to cloud sync paused when the API token rotated.",
-    urgency: "whenever",
+    urgency: "normal",
     tags: ["nas"],
     created_at: daysAgo(1),
     status: "snoozed",
@@ -615,45 +615,45 @@ export const MOCK_TICKETS: Ticket[] = [
   }),
 
   // ───────────────────────── FYI ─────────────────────────
-  ticket({
+  card({
     id: "b015e774-70ba-417e-968c-70e339ece981",
-    kind: "fyi",
+    intent: "know",
     source_agent: "sage",
     title: "Relay: PR #79 is open and waiting on Priya's merge call",
     short_title: "PR #79 waiting on Priya",
     summary: "Wren approved. Nothing needed. Clears on open.",
-    urgency: "whenever",
+    urgency: "normal",
     tags: ["relay", "board"],
     created_at: hoursAgo(2),
     components: [
       { type: "progress", label: "Approvals", value: 2, max: 2, tone: "ok" },
-      { type: "link_list", links: [{ label: "PR #79 · board digest tickets", href: "#", kind: "pr" }, { label: "relay #418", href: "#", kind: "board" }] },
+      { type: "link_list", links: [{ label: "PR #79 · board digest cards", href: "#", kind: "pr" }, { label: "relay #418", href: "#", kind: "board" }] },
     ],
     provenance: { basis: "GitHub PR #79", infoAge: hoursAgo(2) },
   }),
-  ticket({
+  card({
     id: "cbde6b6a-0aa2-4114-8f5e-4dc95c91ca6e",
-    kind: "fyi",
+    intent: "know",
     source_agent: "sage",
     title: "School is out Dec 22 – Jan 5",
     short_title: "School out Dec 22-Jan 5",
     summary: "Winter break starts Monday. Maya already arranged care for Dec 22–23.",
-    urgency: "whenever",
+    urgency: "normal",
     tags: ["family", "kids"],
     created_at: hoursAgo(6),
     provenance: { basis: "School newsletter email, Dec 17", infoAge: hoursAgo(6) },
   }),
 
   // ───────────────────────── Dashboard ─────────────────────────
-  ticket({
+  card({
     id: "4a23efa5-a787-4baa-a35d-a9fee8e793a1",
-    kind: "dashboard",
+    intent: "track",
     source_agent: "sage",
     title: "Today",
     short_title: "Today",
     dedupe_key: "today",
     summary: "Three things to do, two follow-ups, one event tonight.",
-    urgency: "whenever",
+    urgency: "normal",
     tags: ["life"],
     created_at: daysAgo(30),
     updated_at: ago(8),
@@ -679,14 +679,14 @@ export const MOCK_TICKETS: Ticket[] = [
     ],
     provenance: { basis: "Reminders, Calendar, Maya's messages", infoAge: ago(8) },
   }),
-  ticket({
+  card({
     id: "88428f68-4e1e-4902-b8fd-f662eb82a632",
-    kind: "dashboard",
+    intent: "track",
     source_agent: "sage",
     title: "Calories this week",
     short_title: "Calories this week",
     summary: "Averaging 2,140, 160 under target. Yesterday was the long run.",
-    urgency: "whenever",
+    urgency: "normal",
     tags: ["health"],
     created_at: daysAgo(40),
     updated_at: ago(35),
@@ -711,14 +711,14 @@ export const MOCK_TICKETS: Ticket[] = [
     ],
     provenance: { basis: "Fitness app export", infoAge: ago(35) },
   }),
-  ticket({
+  card({
     id: "b93f56b2-df01-46fd-9392-fc713d827ee8",
-    kind: "dashboard",
+    intent: "track",
     source_agent: "sage",
     title: "Weight trend",
     short_title: "Weight trend",
     summary: "Down 6.8 lb since Oct 1. On pace for the Feb goal.",
-    urgency: "whenever",
+    urgency: "normal",
     tags: ["health"],
     created_at: daysAgo(80),
     updated_at: hoursAgo(9),
@@ -746,14 +746,14 @@ export const MOCK_TICKETS: Ticket[] = [
     ],
     provenance: { basis: "Bathroom scale", infoAge: hoursAgo(9) },
   }),
-  ticket({
+  card({
     id: "1793e507-5f1d-4e06-9d79-73e0571edcf3",
-    kind: "dashboard",
+    intent: "track",
     source_agent: "e2e-watcher",
     title: "E2E batches",
     short_title: "E2E batches",
-    summary: "Batch 1 passed. Batch 2 at 854 of 891 routes; a failure spawns a decision ticket.",
-    urgency: "whenever",
+    summary: "Batch 1 passed. Batch 2 at 854 of 891 routes; a failure spawns a decision card.",
+    urgency: "normal",
     tags: ["e2e", "northwind"],
     created_at: daysAgo(3),
     updated_at: ago(3),
@@ -765,14 +765,14 @@ export const MOCK_TICKETS: Ticket[] = [
     ],
     provenance: { basis: "E2E runner on ci-02", infoAge: ago(3) },
   }),
-  ticket({
+  card({
     id: "ed558b63-351e-4afd-86fb-929269965cb6",
-    kind: "dashboard",
+    intent: "track",
     source_agent: "pm-check",
     title: "Work log · week 51",
     short_title: "Work log, week 51",
-    summary: "26.5 hours across 4 tickets. Sage wrote the summaries so the ticket IDs mean something.",
-    urgency: "whenever",
+    summary: "26.5 hours across 4 cards. Sage wrote the summaries so the card IDs mean something.",
+    urgency: "normal",
     tags: ["northwind", "worklog"],
     created_at: daysAgo(4),
     updated_at: hoursAgo(1),
@@ -780,28 +780,28 @@ export const MOCK_TICKETS: Ticket[] = [
       {
         type: "table",
         columns: [
-          { key: "ticket", label: "Ticket" },
+          { key: "card", label: "Card" },
           { key: "what", label: "What it actually was" },
           { key: "hours", label: "Hrs", align: "right" },
         ],
         rows: [
-          { ticket: "NW-1880", what: "Rebuilt the invoice PDF renderer so totals stop wrapping", hours: 9 },
-          { ticket: "NW-1896", what: "Webhook retries with backoff for the Stripe 429 storms", hours: { value: "4.5?", tone: "warn" } },
-          { ticket: "NW-1902", what: "Admin search: indexed customer email + phone", hours: 8.5 },
-          { ticket: "NW-1911", what: "Pairing with Dana on the migration dry run", hours: 4.5 },
+          { card: "NW-1880", what: "Rebuilt the invoice PDF renderer so totals stop wrapping", hours: 9 },
+          { card: "NW-1896", what: "Webhook retries with backoff for the Stripe 429 storms", hours: { value: "4.5?", tone: "warn" } },
+          { card: "NW-1902", what: "Admin search: indexed customer email + phone", hours: 8.5 },
+          { card: "NW-1911", what: "Pairing with Dana on the migration dry run", hours: 4.5 },
         ],
       },
     ],
     provenance: { basis: "Work logs + git commits", infoAge: hoursAgo(1) },
   }),
-  ticket({
+  card({
     id: "92439a7c-e174-4908-bd06-46b56dc69333",
-    kind: "dashboard",
+    intent: "track",
     source_agent: "sage",
     title: "Reading list",
     short_title: "Reading list",
     summary: "4 of 12 books this year.",
-    urgency: "whenever",
+    urgency: "normal",
     tags: ["life"],
     created_at: daysAgo(60),
     updated_at: daysAgo(8),
@@ -810,9 +810,9 @@ export const MOCK_TICKETS: Ticket[] = [
   }),
 
   // ───────────────────────── Responded / closed / history ─────────────────────────
-  ticket({
+  card({
     id: "d81257fa-3aaf-47fb-ad7e-e316ee660bd8",
-    kind: "decision",
+    intent: "decide",
     source_agent: "sage",
     title: "Merge PR #77: board digest formatting",
     short_title: "Merge PR #77",
@@ -840,16 +840,16 @@ export const MOCK_TICKETS: Ticket[] = [
     ],
     resolution: { kind: "Done", at: hoursAgo(3), detail: "Alex chose Approve. Sage merged and posted on #409." },
     history: [
-      { at: hoursAgo(6), who: "sage", kind: "created", note: "Ticket created" },
+      { at: hoursAgo(6), who: "sage", kind: "created", note: "Card created" },
       { at: hoursAgo(3), who: "owner", kind: "responded", note: "Round 1: Approve" },
       { at: hoursAgo(3), who: "sage", kind: "done", note: "Marked Done: merged and posted on #409" },
       { at: hoursAgo(3), who: "system", kind: "delivered", note: "Wake ping delivered, Sage fetched the decision" },
     ],
     provenance: { basis: "GitHub PR #77", infoAge: hoursAgo(6) },
   }),
-  ticket({
+  card({
     id: "2714646c-62ff-45d4-94ba-a88cd92ccd48",
-    kind: "decision",
+    intent: "decide",
     source_agent: "pm-check",
     title: "Log 3 hours to NW-1880 for Dec 9 evening",
     short_title: "Log 3h to NW-1880",
@@ -869,15 +869,15 @@ export const MOCK_TICKETS: Ticket[] = [
       },
     ],
     history: [
-      { at: hoursAgo(4), who: "pm-check", kind: "created", note: "Ticket created" },
+      { at: hoursAgo(4), who: "pm-check", kind: "created", note: "Card created" },
       { at: ago(48), who: "owner", kind: "responded", note: "Round 1: Log 3h" },
       { at: ago(4), who: "system", kind: "delivered", note: "Wake ping failed (attempt 3): receiver timed out" },
     ],
     provenance: { basis: "git log", infoAge: hoursAgo(4) },
   }),
-  ticket({
+  card({
     id: "e6881293-fb9e-40ba-9fb6-f2e884dd8f26",
-    kind: "decision",
+    intent: "decide",
     source_agent: "sage",
     title: "Priya merged PR #74: no decision needed anymore",
     short_title: "PR #74 merged",
@@ -889,14 +889,14 @@ export const MOCK_TICKETS: Ticket[] = [
     resolution: { kind: "Resolved", at: hoursAgo(20), detail: "Sage closed it: Priya merged PR #74 without needing Alex." },
     provenance: { basis: "GitHub", infoAge: hoursAgo(20) },
   }),
-  ticket({
+  card({
     id: "9bef9dbd-459a-488f-bdf8-0a76f02c380c",
-    kind: "attention",
+    intent: "act",
     source_agent: "pr-watcher",
     title: "Dependabot PRs piling up on old-portfolio",
     short_title: "Dependabot on old-portfolio",
     summary: "11 open Dependabot PRs.",
-    urgency: "whenever",
+    urgency: "normal",
     tags: ["github"],
     created_at: daysAgo(2),
     status: "dismissed",
@@ -904,23 +904,23 @@ export const MOCK_TICKETS: Ticket[] = [
     resolution: { kind: "Dismissed", at: daysAgo(1), detail: "“That repo is archived. Stop watching it.”" },
     provenance: { basis: "GitHub", infoAge: daysAgo(2) },
   }),
-  ticket({
+  card({
     id: "3cb62335-36e8-45c9-a02a-79ae61a3f80b",
-    kind: "fyi",
+    intent: "know",
     source_agent: "sage",
     title: "relay deployed v0.9.2 to the home server",
     short_title: "relay v0.9.2 deployed",
     summary: "Deploy finished in 41s.",
-    urgency: "whenever",
+    urgency: "normal",
     tags: ["relay"],
     created_at: hoursAgo(5),
     status: "acknowledged",
     resolution: { kind: "Acknowledged", at: hoursAgo(4), detail: "Opened by Alex." },
     provenance: { basis: "Deploy log", infoAge: hoursAgo(5) },
   }),
-  ticket({
+  card({
     id: "8b532a8e-c510-4ce6-8022-82a73c2900b5",
-    kind: "decision",
+    intent: "decide",
     source_agent: "sage",
     title: "Reschedule Northwind sync with Dana?",
     short_title: "Reschedule Northwind sync",

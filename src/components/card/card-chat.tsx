@@ -1,6 +1,6 @@
 import * as React from "react"
 import { ArrowUpIcon, DownloadIcon, FileSpreadsheetIcon, FileTextIcon, ImageIcon, LightbulbIcon, PaperclipIcon, XIcon } from "lucide-react"
-import type { Attachment, Ticket } from "@/lib/types"
+import type { Attachment, Card } from "@/lib/types"
 import { useMe, useSendChat } from "@/lib/queries"
 import { agentName } from "@/lib/agents"
 import { clock, relative } from "@/lib/format"
@@ -58,7 +58,7 @@ function Typing() {
   )
 }
 
-export function TicketChat({ ticket }: { ticket: Ticket }) {
+export function CardChat({ card }: { card: Card }) {
   const sendChat = useSendChat()
   const { data: me } = useMe()
   const displayName = (from: string) => (from === "owner" && me?.name ? me.name : agentName(from))
@@ -66,17 +66,17 @@ export function TicketChat({ ticket }: { ticket: Ticket }) {
   const [files, setFiles] = React.useState<File[]>([])
   const fileInput = React.useRef<HTMLInputElement>(null)
   const endRef = React.useRef<HTMLDivElement>(null)
-  const frozen = ticket.status !== "open" && ticket.status !== "snoozed"
+  const frozen = card.status !== "open" && card.status !== "snoozed"
 
   // Scroll to the newest message only when one arrives, never on open:
   // the drawer/detail page should start at the headline.
-  const prevChatLength = React.useRef(ticket.chat.length)
+  const prevChatLength = React.useRef(card.chat.length)
   React.useEffect(() => {
-    if (ticket.chat.length > prevChatLength.current) {
+    if (card.chat.length > prevChatLength.current) {
       endRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" })
     }
-    prevChatLength.current = ticket.chat.length
-  }, [ticket.chat.length])
+    prevChatLength.current = card.chat.length
+  }, [card.chat.length])
 
   const send = async () => {
     if (!body.trim() && !files.length) return
@@ -84,22 +84,22 @@ export function TicketChat({ ticket }: { ticket: Ticket }) {
     if (files.length) {
       const { api } = await import("@/lib/api")
       attachments = []
-      for (const f of files) attachments.push(await api.uploadAttachment(ticket.id, f))
+      for (const f of files) attachments.push(await api.uploadAttachment(card.id, f))
     }
-    sendChat.mutate({ id: ticket.id, body: body.trim() || `Attached ${files[0].name}`, attachments })
+    sendChat.mutate({ id: card.id, body: body.trim() || `Attached ${files[0].name}`, attachments })
     setBody("")
     setFiles([])
   }
 
   return (
     <div className="flex flex-col gap-4">
-      {ticket.chat.length === 0 ? (
+      {card.chat.length === 0 ? (
         <p className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-          Ask {agentName(ticket.source_agent)} anything about this ticket. It replies here and updates the ticket if the answer changes anything.
+          Ask {agentName(card.source_agent)} anything about this card. It replies here and updates the card if the answer changes anything.
         </p>
       ) : (
         <ol className="space-y-4">
-          {ticket.chat.map((m) => {
+          {card.chat.map((m) => {
             const me = m.from === "owner"
             if (m.suggestion)
               return (
@@ -112,7 +112,7 @@ export function TicketChat({ ticket }: { ticket: Ticket }) {
                   <p className="text-sm text-muted-foreground">
                     <MarkdownLite body={m.suggestion.summary} />
                   </p>
-                  <p className="mt-2 text-[11px] text-muted-foreground">Only {agentName(ticket.source_agent)} can apply changes to this ticket.</p>
+                  <p className="mt-2 text-[11px] text-muted-foreground">Only {agentName(card.source_agent)} can apply changes to this card.</p>
                 </li>
               )
             return (
@@ -149,7 +149,7 @@ export function TicketChat({ ticket }: { ticket: Ticket }) {
 
       {frozen ? (
         <p className="rounded-lg bg-muted px-3 py-2 text-center text-xs text-muted-foreground">
-          This ticket is closed and frozen. New information becomes a new, linked ticket.
+          This card is closed and frozen. New information becomes a new, linked card.
         </p>
       ) : (
         <div className="space-y-2">
@@ -171,7 +171,7 @@ export function TicketChat({ ticket }: { ticket: Ticket }) {
                 }
                 e.stopPropagation()
               }}
-              placeholder={`Message ${agentName(ticket.source_agent)}…`}
+              placeholder={`Message ${agentName(card.source_agent)}…`}
               className="min-h-14"
             />
             <InputGroupAddon align="block-end">
@@ -184,7 +184,7 @@ export function TicketChat({ ticket }: { ticket: Ticket }) {
                 <PaperclipIcon />
               </InputGroupButton>
               <input ref={fileInput} type="file" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) setFiles((fs) => [...fs, f]); e.target.value = "" }} />
-              <span className="text-[11px] text-muted-foreground">Enter to send · wakes {agentName(ticket.source_agent)}</span>
+              <span className="text-[11px] text-muted-foreground">Enter to send · wakes {agentName(card.source_agent)}</span>
               <InputGroupButton size="icon-xs" variant="default" className="ml-auto rounded-full" onClick={send} disabled={!body.trim() && !files.length} aria-label="Send">
                 <ArrowUpIcon />
               </InputGroupButton>

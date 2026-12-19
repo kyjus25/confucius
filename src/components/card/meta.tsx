@@ -10,13 +10,14 @@ import {
   GaugeIcon,
   HelpCircleIcon,
   Loader2Icon,
+  NotebookPenIcon,
   RadioIcon,
   RotateCwIcon,
   Undo2Icon,
   XIcon,
   ZapIcon,
 } from "lucide-react"
-import type { AgentId, Ticket, TicketKind, DeliveryStatus, Resolution, Urgency } from "@/lib/types"
+import type { AgentId, Card, CardIntent, DeliveryStatus, Resolution, Urgency } from "@/lib/types"
 import { agentInitials, agentName, initialsOf } from "@/lib/agents"
 import { deadlineLabel, deadlineTone, eventLabel, nextCalendarEvent } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -90,15 +91,16 @@ export function AgentChip({ id }: { id: AgentId }) {
   )
 }
 
-export const kindMeta: Record<TicketKind, { label: string; icon: typeof HelpCircleIcon; cls: string }> = {
-  decision: { label: "Decision", icon: HelpCircleIcon, cls: "text-primary" },
-  attention: { label: "Attention", icon: AlertCircleIcon, cls: "text-info" },
-  fyi: { label: "FYI", icon: EyeIcon, cls: "text-muted-foreground" },
-  dashboard: { label: "Dashboard", icon: GaugeIcon, cls: "text-chart-4" },
+export const intentMeta: Record<CardIntent, { label: string; icon: typeof HelpCircleIcon; cls: string }> = {
+  decide: { label: "Decide", icon: HelpCircleIcon, cls: "text-primary" },
+  act: { label: "Act", icon: AlertCircleIcon, cls: "text-info" },
+  know: { label: "Know", icon: EyeIcon, cls: "text-muted-foreground" },
+  track: { label: "Track", icon: GaugeIcon, cls: "text-chart-4" },
+  note: { label: "Note", icon: NotebookPenIcon, cls: "text-muted-foreground" },
 }
 
-export function KindBadge({ kind }: { kind: TicketKind }) {
-  const m = kindMeta[kind]
+export function IntentBadge({ intent }: { intent: CardIntent }) {
+  const m = intentMeta[intent]
   return (
     <Badge variant="outline" className="gap-1 font-normal text-muted-foreground">
       <m.icon className={cn("size-3", m.cls)} />
@@ -112,7 +114,7 @@ export function UrgencyDot({ urgency }: { urgency: Urgency }) {
     <span
       className={cn(
         "block size-2 shrink-0 rounded-full",
-        urgency === "now" ? "bg-destructive ring-4 ring-destructive/15" : urgency === "today" ? "bg-primary/50" : "bg-muted-foreground/25",
+        urgency === "urgent" ? "bg-destructive ring-4 ring-destructive/15" : urgency === "today" ? "bg-primary/50" : "bg-muted-foreground/25",
       )}
     />
   )
@@ -166,11 +168,11 @@ export function ResolutionBadge({ kind }: { kind: Resolution["kind"] }) {
 }
 
 /** Date chip from the next linked calendar event (+N when the
- * ticket/card carries more). */
-export function EventChip({ ticket, className }: { ticket: Ticket; className?: string }) {
-  const next = nextCalendarEvent(ticket.events)
+ * card carries more). */
+export function EventChip({ card, className }: { card: Card; className?: string }) {
+  const next = nextCalendarEvent(card.events)
   if (!next) return null
-  const extra = (ticket.events?.length ?? 0) - 1
+  const extra = (card.events?.length ?? 0) - 1
   return (
     <Badge
       variant="outline"
@@ -184,10 +186,10 @@ export function EventChip({ ticket, className }: { ticket: Ticket; className?: s
   )
 }
 
-export function DeadlineChip({ ticket, className }: { ticket: Ticket; className?: string }) {
-  if (!ticket.deadline) return null
-  const terminal = ["done", "dismissed", "resolved", "withdrawn", "acknowledged"].includes(ticket.status)
-  const tone = terminal ? "later" : deadlineTone(ticket.deadline)
+export function DeadlineChip({ card, className }: { card: Card; className?: string }) {
+  if (!card.deadline) return null
+  const terminal = ["done", "dismissed", "resolved", "withdrawn", "acknowledged"].includes(card.status)
+  const tone = terminal ? "later" : deadlineTone(card.deadline)
   return (
     <Badge
       variant="outline"
@@ -200,21 +202,21 @@ export function DeadlineChip({ ticket, className }: { ticket: Ticket; className?
       )}
     >
       <AlarmClockIcon className="size-3" />
-      {deadlineLabel(ticket.deadline)}
+      {deadlineLabel(card.deadline)}
     </Badge>
   )
 }
 
-export function StatusBadge({ ticket, className }: { ticket: Ticket; className?: string }) {
-  if (ticket.status === "responded")
+export function StatusBadge({ card, className }: { card: Card; className?: string }) {
+  if (card.status === "responded")
     return (
       <Badge variant="outline" className={cn("gap-1 border-success/30 bg-success/10 text-success", className)}>
         <CheckCheckIcon className="size-3" />
         Responded
       </Badge>
     )
-  if (ticket.resolution) return <ResolutionBadge kind={ticket.resolution.kind} />
-  if (ticket.status === "snoozed")
+  if (card.resolution) return <ResolutionBadge kind={card.resolution.kind} />
+  if (card.status === "snoozed")
     return (
       <Badge variant="outline" className={cn("gap-1 font-normal text-muted-foreground", className)}>
         <ClockIcon className="size-3" />
@@ -224,7 +226,7 @@ export function StatusBadge({ ticket, className }: { ticket: Ticket; className?:
   return null
 }
 
-export function statusLabel(c: Ticket) {
+export function statusLabel(c: Card) {
   if (c.status === "responded") return "Responded"
   if (c.resolution) return c.resolution.kind
   if (c.status === "snoozed") return "Snoozed"

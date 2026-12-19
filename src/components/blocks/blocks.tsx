@@ -30,21 +30,21 @@ import { clock, relative } from "@/lib/format"
 import { agentName } from "@/lib/agents"
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Button } from "@/components/ui/button"
-import { LinkIcon } from "@/components/ticket/link-icon"
-import { ConfirmPickDialog, preloadDialogs, type PendingPick } from "@/components/ticket/lazy-dialogs"
+import { LinkIcon } from "@/components/card/link-icon"
+import { ConfirmPickDialog, preloadDialogs, type PendingPick } from "@/components/card/lazy-dialogs"
 import { MarkdownLite } from "./markdown-lite"
 
 export { MarkdownLite }
 
-/** Ticket-scoped context threaded through Blocks so interactive blocks
- * (comparison, file) can act on the ticket they belong to. */
+/** Card-scoped context threaded through Blocks so interactive blocks
+ * (comparison, file) can act on the card they belong to. */
 export interface BlockContext {
-  ticketId?: string
+  cardId?: string
   sourceAgent?: AgentId
   attachments?: Attachment[]
   options?: Option[]
-  /** Commit callback. For single-question tickets it fires only after the
-   * block's confirm dialog passes; on multi-question tickets confirmPicks is
+  /** Commit callback. For single-question cards it fires only after the
+   * block's confirm dialog passes; on multi-question cards confirmPicks is
    * false and it merely records the answer in the stepper (one confirm at
    * the end covers all answers). */
   onPickOption?: (optionId: string, value?: string) => void
@@ -760,9 +760,9 @@ export function Blocks({ blocks, className, context }: { blocks: Block[]; classN
             {g.map((b, j) => <BlockView key={j} block={b} context={context} />)}
           </div>
         ) : g[0].type === "chart" ? (
-          // A lone chart fills whatever height its ticket gives the blocks
+          // A lone chart fills whatever height its card gives the blocks
           // area (flex-1 chain from DashboardCard), instead of sitting at a
-          // fixed short height in a tall ticket.
+          // fixed short height in a tall card.
           <div key={i} className="flex min-h-0 min-w-0 flex-1 flex-col">
             <BlockView block={g[0]} context={context} />
           </div>

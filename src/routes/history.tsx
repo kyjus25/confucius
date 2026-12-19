@@ -2,11 +2,11 @@ import * as React from "react"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { BotIcon, HistoryIcon, RotateCwIcon } from "lucide-react"
 import { isClosed } from "@/lib/selectors"
-import { useAgents, useTickets, useRetryDelivery } from "@/lib/queries"
-import type { AgentId, Ticket, Resolution } from "@/lib/types"
+import { useAgents, useCards, useRetryDelivery } from "@/lib/queries"
+import type { AgentId, Card, Resolution } from "@/lib/types"
 import { clock, dayLabel } from "@/lib/format"
 import { Page, PageTitle, SectionHeading } from "@/components/page"
-import { AgentAvatar, AgentChip, DeliveryBadge, KindBadge, ResolutionBadge } from "@/components/ticket/meta"
+import { AgentAvatar, AgentChip, DeliveryBadge, IntentBadge, ResolutionBadge } from "@/components/card/meta"
 import { Button } from "@/components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -18,22 +18,22 @@ export const Route = createFileRoute("/history")({
 })
 
 function HistoryPage() {
-  const { data: tickets = [], isPending } = useTickets()
+  const { data: cards = [], isPending } = useCards()
   const retryDelivery = useRetryDelivery()
   const { data: agents = [] } = useAgents()
   const [resolution, setResolution] = React.useState<string>("all")
   const [agent, setAgent] = React.useState<string>("all")
 
   const closed = React.useMemo(() => {
-    return tickets
+    return cards
       .filter(isClosed)
       .filter((c) => (resolution === "all" ? true : c.resolution?.kind === resolution))
       .filter((c) => (agent === "all" ? true : c.source_agent === agent))
       .sort((a, b) => +new Date(b.resolution?.at ?? b.updated_at) - +new Date(a.resolution?.at ?? a.updated_at))
-  }, [tickets, resolution, agent])
+  }, [cards, resolution, agent])
 
   const grouped = React.useMemo(() => {
-    const map = new Map<string, Ticket[]>()
+    const map = new Map<string, Card[]>()
     for (const c of closed) {
       const label = dayLabel(c.resolution?.at ?? c.updated_at)
       const list = map.get(label) ?? []
@@ -44,7 +44,7 @@ function HistoryPage() {
   }, [closed])
 
   const counts = React.useMemo(() => {
-    const all = tickets.filter(isClosed)
+    const all = cards.filter(isClosed)
     const count = (k: Resolution["kind"]) => all.filter((c) => c.resolution?.kind === k).length
     return {
       all: all.length,
@@ -54,7 +54,7 @@ function HistoryPage() {
       Acknowledged: count("Acknowledged"),
       Withdrawn: count("Withdrawn"),
     }
-  }, [tickets])
+  }, [cards])
 
   return (
     <Page crumbs={[{ label: "History" }]}>
@@ -106,7 +106,7 @@ function HistoryPage() {
             <EmptyMedia variant="icon">
               <HistoryIcon />
             </EmptyMedia>
-            <EmptyTitle>No closed tickets match</EmptyTitle>
+            <EmptyTitle>No closed cards match</EmptyTitle>
           </EmptyHeader>
         </Empty>
       ) : (
@@ -122,13 +122,13 @@ function HistoryPage() {
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                           {c.resolution && <ResolutionBadge kind={c.resolution.kind} />}
-                          <KindBadge kind={c.kind} />
+                          <IntentBadge intent={c.intent} />
                           <AgentChip id={c.source_agent} />
                           <span className="text-xs text-muted-foreground tabular">{clock(c.resolution?.at ?? c.updated_at)}</span>
                         </div>
                         <Link
-                          to="/tickets/$ticketId"
-                          params={{ ticketId: c.id }}
+                          to="/cards/$cardId"
+                          params={{ cardId: c.id }}
                           className="block text-sm font-medium hover:underline underline-offset-4"
                         >
                           {c.title}
