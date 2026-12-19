@@ -16,6 +16,8 @@ import {
   getTicket,
   getTicketByDedupe,
   insertCalendarEvent,
+  insertStandaloneAttachment,
+  listAttachments,
   legacyEventId,
   listCalendarEvents,
   listTickets,
@@ -269,7 +271,7 @@ export function getCalendarEventFor(p: Principal, id: string): StoredCalendarEve
 }
 
 export function createCalendarEvent(p: Principal, payload: CalendarEventPayload): StoredCalendarEvent {
-  loadReference(p, payload.reference_id)
+  if (payload.reference_id) loadReference(p, payload.reference_id)
   const at = nowIso()
   const ev: CalendarEvent = {
     id: uid(),
@@ -280,7 +282,7 @@ export function createCalendarEvent(p: Principal, payload: CalendarEventPayload)
     created_at: at,
     updated_at: at,
   }
-  return insertCalendarEvent(ev)
+  return insertCalendarEvent(ev, p.agentId)
 }
 
 export function patchCalendarEvent(p: Principal, id: string, patch: CalendarEventPatch): StoredCalendarEvent {
@@ -288,7 +290,7 @@ export function patchCalendarEvent(p: Principal, id: string, patch: CalendarEven
   if (patch.reference_id && patch.reference_id !== existing.reference_id) loadReference(p, patch.reference_id)
   const next: CalendarEvent = {
     id: existing.id,
-    reference_id: patch.reference_id ?? existing.reference_id,
+    reference_id: patch.reference_id === undefined ? existing.reference_id : patch.reference_id,
     title: patch.title ?? existing.title,
     start_at: patch.start_at ?? existing.start_at,
     end_at: patch.end_at === undefined ? existing.end_at : (patch.end_at ?? undefined),
@@ -509,20 +511,31 @@ export function attachmentsDir(): string {
   return join(process.env.DATA_DIR || "data", "attachments")
 }
 
-export function uploadAttachment(p: Principal, id: string, file: { name: string; mime: string; data: Uint8Array }): Attachment {
-  const t = load(id)
-  assertNotFrozen(t)
-  assertOwningAgentOrOwner(t, p, "attach files to this ticket")
+export function uploadAttachment(p: Principal, id: string | null, file: { name: string; mime: string; data: Uint8Array }): Attachment {
+  // Ticket association is optional: no id means a standalone upload,
+  // listable in the Attachments view like any other file.
+  const t = id ? load(id) : null
+  if (t) {
+    assertNotFrozen(t)
+    assertOwningAgentOrOwner(t, p, "attach files to this ticket")
+  }
   const attId = `att-${uid()}`
   const safeName = file.name.replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 120) || "file"
-  const dir = join(attachmentsDir(), t.id)
+  const dir = join(attachmentsDir(), t?.id ?? "standalone")
   mkdirSync(dir, { recursive: true })
   const storagePath = join(dir, `${attId}-${safeName}`)
   writeFileSync(storagePath, file.data)
   const size = file.data.length < 1024 ? `${file.data.length} B` : file.data.length < 1024 * 1024 ? `${Math.round(file.data.length / 1024)} KB` : `${(file.data.length / (1024 * 1024)).toFixed(1)} MB`
-  const meta: Attachment = { id: attId, name: file.name, size, mime: file.mime as Attachment["mime"], from: p.agentId as Attachment["from"] }
-  persistTicket({ ...t, attachments: [...t.attachments, meta], updated_at: nowIso() })
-  setAttachmentStorage(attId, storagePath, file.data.length)
-  return meta
+  const meta: Attachment = { id: attId, name: file.name, size, mime: file.mime as Attachment["mime"], from: p.agentId as Attachment["from"], ticket_id: t?.id ?? null, created_at: nowIso() }
+  if (t) {
+    persistTicket({ ...t, attachments: [...t.attachments, meta], updated_at: nowIso() })
+    setAttachmentStorage(attId, storagePath, file.data.length)
+    return meta
+  }
+  return insertStandaloneAttachment(meta, storagePath, file.data.length)
+}
+
+export function listAttachmentsFor(p: Principal): Attachment[] {
+  return listAttachments(p.role === "agent" ? p.agentId : undefined)
 }
 

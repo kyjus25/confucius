@@ -158,13 +158,13 @@ export function optDateField(body: Record<string, unknown>, field: string): stri
 // --- Calendar events ---------------------------------------------------------
 
 export interface CalendarEventPayload {
-  reference_id: string
+  reference_id: string | null
   title: string
   start_at: string
   end_at?: string
 }
 
-export type CalendarEventPatch = Partial<Omit<CalendarEventPayload, "end_at">> & { end_at?: string | null }
+export type CalendarEventPatch = Partial<Omit<CalendarEventPayload, "end_at" | "reference_id">> & { end_at?: string | null; reference_id?: string | null }
 
 /** Canonical snake_case wins; camelCase/short aliases are accepted on
  * input so referenceId/start/end payloads work too. */
@@ -197,7 +197,7 @@ export function validateCalendarEventCreate(body: Record<string, unknown>): Cale
   const end_at = optDateField(b, "end_at") ?? undefined
   assertEventRange(start_at, end_at)
   return {
-    reference_id: reqString(b, "reference_id"),
+    reference_id: b.reference_id == null || b.reference_id === "" ? null : reqString(b, "reference_id"),
     title: reqString(b, "title").trim(),
     start_at,
     end_at,
@@ -207,7 +207,7 @@ export function validateCalendarEventCreate(body: Record<string, unknown>): Cale
 export function validateCalendarEventPatch(body: Record<string, unknown>): CalendarEventPatch {
   const b = eventFields(body)
   const patch: CalendarEventPatch = {}
-  if (b.reference_id !== undefined) patch.reference_id = reqString(b, "reference_id")
+  if (b.reference_id !== undefined) patch.reference_id = b.reference_id == null || b.reference_id === "" ? null : reqString(b, "reference_id")
   if (b.title !== undefined) patch.title = reqString(b, "title").trim()
   if (b.start_at !== undefined) {
     const start_at = optDateField(b, "start_at")

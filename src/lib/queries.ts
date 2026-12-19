@@ -21,6 +21,7 @@ export const queryKeys = {
   agents: ["agents"] as const,
   calendarEvents: ["calendar-events"] as const,
   calendarEventsFor: (referenceId: string) => ["calendar-events", referenceId] as const,
+  attachments: ["attachments"] as const,
 }
 
 export function createQueryClient() {
@@ -97,6 +98,7 @@ export function useLiveSync(enabled = true) {
           if (f === "tickets") qc.invalidateQueries({ queryKey: queryKeys.tickets })
           else if (f === "calendar-events") qc.invalidateQueries({ queryKey: queryKeys.calendarEvents })
           else if (f === "agents") qc.invalidateQueries({ queryKey: queryKeys.agents })
+          else if (f === "attachments") qc.invalidateQueries({ queryKey: queryKeys.attachments })
           else if (f === "me") qc.invalidateQueries({ queryKey: queryKeys.me })
           else qc.invalidateQueries()
         }
@@ -134,6 +136,10 @@ export function useLiveSync(enabled = true) {
         if (ev.responseCode === 401) {
           sse.close()
           setLiveStatus("disconnected")
+          // Drop the cached me: the root beforeLoad gate trusts it, so
+          // leaving it in place bounces /login straight back home and
+          // the dead session never reaches the login page.
+          qc.removeQueries({ queryKey: queryKeys.me })
           invalidate("me")
         } else {
           setLiveStatus(openedOnce ? "reconnecting" : "connecting")
@@ -151,8 +157,16 @@ export function useLiveSync(enabled = true) {
           invalidate("agents")
           invalidate("tickets")
         })
+      sse.addEventListener("attachment.created", () => { invalidate("attachments"); invalidate("tickets") })
       sse.addEventListener("profile.updated", () => invalidate("me"))
-      sse.addEventListener("instance.wiped", () => invalidate("all"))
+      sse.addEventListener("instance.wiped", () => {
+        // Everything is gone, including this session. A cache
+        // invalidation alone leaves the shell up with a cached me
+        // that bounces /login back home; clear and hard-reload into
+        // onboarding, same as the Settings wipe button does.
+        qc.clear()
+        window.location.href = "/login"
+      })
     })
     return () => {
       cancelled = true
@@ -263,6 +277,13 @@ function useCalendarEventMutation<V>(fn: (vars: V) => Promise<unknown>) {
       qc.invalidateQueries({ queryKey: queryKeys.calendarEvents })
       qc.invalidateQueries({ queryKey: queryKeys.tickets })
     },
+  })
+}
+
+export function useAttachments() {
+  return useQuery({
+    queryKey: queryKeys.attachments,
+    queryFn: async () => (await loadApi()).listAttachments(),
   })
 }
 

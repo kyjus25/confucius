@@ -173,6 +173,9 @@ export interface Attachment {
   size: string
   mime: "text/csv" | "image/png" | "application/pdf" | "text/plain"
   from: "owner" | AgentId
+  /** Ticket this file belongs to; null/absent for standalone uploads. */
+  ticket_id?: string | null
+  created_at?: string
 }
 
 export interface ChatMessage {
@@ -226,13 +229,15 @@ export interface Provenance {
 
 /** A calendar event: its own resource (CRUD at /api/calendar-events;
  * GET /api/events stays the SSE live stream), linked to one ticket or
- * dashboard card via reference_id. A reference can carry many events
+ * dashboard card via reference_id, or standalone (reference_id null)
+ * when the happening has no ticket/card. A reference can carry many events
  * (installment due, show night, ...). start_at/end_at are ISO dates
  * (that calendar day) or datetimes; end_at is optional and must not
  * precede start_at. */
 export interface CalendarEvent {
   id: string
-  reference_id: string
+  reference_id: string | null
+  source_agent?: string
   title: string
   start_at: string
   end_at?: string

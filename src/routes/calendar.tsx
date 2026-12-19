@@ -30,7 +30,8 @@ interface CalItem {
   kind: CalKind
   title: string
   detail?: string
-  ticket: Ticket
+  ticket?: Ticket
+  sourceAgent?: string
 }
 
 const kindStyle: Record<CalKind, { label: string; icon: typeof CalendarIcon; badge: string }> = {
@@ -46,9 +47,9 @@ export function extractCalendarItems(tickets: Ticket[], calendarEvents?: Calenda
   // embedded in ticket payloads until the events query lands.
   const events = calendarEvents ?? tickets.flatMap((t) => t.events ?? [])
   for (const ev of events) {
-    const ticket = byId.get(ev.reference_id)
-    if (!ticket) continue
-    if (["done", "dismissed", "resolved", "withdrawn", "acknowledged"].includes(ticket.status)) continue
+    const ticket = ev.reference_id ? byId.get(ev.reference_id) : undefined
+    if (ev.reference_id && !ticket) continue
+    if (ticket && ["done", "dismissed", "resolved", "withdrawn", "acknowledged"].includes(ticket.status)) continue
     const date = parseDeadline(ev.start_at)
     if (Number.isNaN(date.getTime())) continue
     const range = eventLabel(ev.start_at, ev.end_at)
@@ -58,8 +59,9 @@ export function extractCalendarItems(tickets: Ticket[], calendarEvents?: Calenda
       date,
       kind: "event",
       title: ev.title,
-      detail: ev.title === ticket.title ? range : `${range} · ${ticket.title}`,
+      detail: !ticket || ev.title === ticket.title ? range : `${range} · ${ticket.title}`,
       ticket,
+      sourceAgent: ev.source_agent ?? ticket?.source_agent,
     })
   }
   for (const c of tickets) {
@@ -206,12 +208,13 @@ function CalendarPage() {
                   {list.map((it) => {
                     const meta = kindStyle[it.kind]
                     return (
-                      <Link
+                      <div
                         key={it.id}
-                        to="/tickets/$ticketId"
-                        params={{ ticketId: it.ticket.id }}
-                        className="group flex items-start gap-3 px-4 py-3.5 transition-colors hover:bg-muted/40"
+                        className="group relative flex items-start gap-3 px-4 py-3.5 transition-colors hover:bg-muted/40"
                       >
+                        {it.ticket && (
+                          <Link to="/tickets/$ticketId" params={{ ticketId: it.ticket.id }} className="absolute inset-0" aria-label={it.title} />
+                        )}
                         <div className="w-16 shrink-0 pt-0.5 text-xs font-medium text-muted-foreground tabular">{/^\d{4}-\d{2}-\d{2}$/.test(it.at) ? "All day" : clock(it.at)}</div>
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
@@ -219,17 +222,19 @@ function CalendarPage() {
                               <meta.icon className="size-3" />
                               {meta.label}
                             </Badge>
-                            <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                              <AgentAvatar id={it.ticket.source_agent} className="size-5 text-[9px]" />
-                              {agentName(it.ticket.source_agent)}
-                            </span>
+                            {(it.ticket?.source_agent ?? it.sourceAgent) && (
+                              <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                                <AgentAvatar id={(it.ticket?.source_agent ?? it.sourceAgent)!} className="size-5 text-[9px]" />
+                                {agentName((it.ticket?.source_agent ?? it.sourceAgent)!)}
+                              </span>
+                            )}
                             <span className="text-xs text-muted-foreground tabular">{relative(it.date.toISOString())}</span>
                           </div>
                           <p className="text-sm font-medium text-foreground group-hover:text-primary">{it.title}</p>
                           {it.detail && <p className="text-xs text-muted-foreground">{it.detail}</p>}
                         </div>
-                        <ArrowUpRightIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
-                      </Link>
+                        {it.ticket && <ArrowUpRightIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />}
+                      </div>
                     )
                   })}
                 </div>

@@ -34,7 +34,7 @@ const str = (v: unknown): string | undefined => (v == null ? undefined : String(
 
 interface AttachmentRow extends Row {
   id: string
-  ticket_id: string
+  ticket_id: string | null
   chat_message_id: string | null
   name: string
   size: string
@@ -50,6 +50,8 @@ const attachmentFromRow = (r: AttachmentRow): Attachment => ({
   size: r.size,
   mime: r.mime as Attachment["mime"],
   from: r.from_principal as Attachment["from"],
+  ticket_id: r.ticket_id,
+  created_at: r.created_at ? String(r.created_at) : undefined,
 })
 
 function responseFromRow(r: Row): ResponseRound {
@@ -139,7 +141,7 @@ export const eventStartMs = (value: string): number =>
 export function calendarEventFromRow(r: Row): CalendarEvent {
   return {
     id: String(r.id),
-    reference_id: String(r.reference_id),
+    reference_id: r.reference_id == null ? null : String(r.reference_id),
     title: String(r.title),
     start_at: String(r.start_at),
     end_at: str(r.end_at),
@@ -193,7 +195,7 @@ function loadRelated(ids: string[]): RelatedMaps {
     if (a.chat_message_id) {
       pushTo(chatAttachments, a.chat_message_id, attachmentFromRow(a))
     } else {
-      pushTo(rel.attachments, a.ticket_id, attachmentFromRow(a))
+      if (a.ticket_id) pushTo(rel.attachments, a.ticket_id, attachmentFromRow(a))
     }
   }
   // Chat rows were built before their attachments were loaded; patch in place.
@@ -367,7 +369,7 @@ export function persistTicket(t: Ticket): Ticket {
 export interface StoredAttachment extends Attachment {
   storage_path: string | null
   bytes: number | null
-  ticket_id: string
+  ticket_id: string | null
 }
 
 export function getAttachment(id: string): StoredAttachment | null {
@@ -433,6 +435,18 @@ export function deleteAllTickets(): void {
 
 export type { AgentRow }
 
+export function insertStandaloneAttachment(meta: Attachment, storagePath: string, bytes: number): Attachment {
+  ensureMigrated().prepare("INSERT INTO attachments (id, ticket_id, chat_message_id, name, size, mime, from_principal, storage_path, bytes, created_at) VALUES (?, NULL, NULL, ?, ?, ?, ?, ?, ?, ?)")
+    .run(meta.id, meta.name, meta.size, meta.mime, meta.from, storagePath, bytes, meta.created_at ?? new Date().toISOString())
+  publishLive({ type: "attachment.created", source_agent: meta.from === "owner" ? undefined : meta.from, title: meta.name })
+  return meta
+}
+
+export function listAttachments(sourceAgent?: string): Attachment[] {
+  const rows = ensureMigrated().prepare("SELECT * FROM attachments ORDER BY created_at DESC, rowid DESC").all() as AttachmentRow[]
+  return rows.filter(r => !sourceAgent || r.from_principal === sourceAgent).map(attachmentFromRow)
+}
+
 export function setAttachmentStorage(id: string, storagePath: string, bytes: number): void {
   ensureMigrated().prepare("UPDATE attachments SET storage_path=?, bytes=? WHERE id=?").run(storagePath, bytes, id)
 }
@@ -444,19 +458,20 @@ export function setAttachmentStorage(id: string, storagePath: string, bytes: num
 // persistTicket never touches this table.
 
 export interface StoredCalendarEvent extends CalendarEvent {
-  /** Owning agent of the referenced ticket/card (auth scoping). */
+  /** Owning agent of the referenced ticket/card, or the creator of a
+   * standalone event (auth scoping). */
   source_agent: string
-  reference_kind: string
+  reference_kind: string | null
 }
 
-const EVENT_SELECT = `SELECT e.*, t.source_agent AS ref_source_agent, t.kind AS ref_kind
-  FROM events e JOIN tickets t ON t.id = e.reference_id`
+const EVENT_SELECT = `SELECT e.*, COALESCE(t.source_agent, e.source_agent) AS ref_source_agent, t.kind AS ref_kind
+  FROM events e LEFT JOIN tickets t ON t.id = e.reference_id`
 
 function storedEventFromRow(r: Row): StoredCalendarEvent {
   return {
     ...calendarEventFromRow(r),
-    source_agent: String(r.ref_source_agent),
-    reference_kind: String(r.ref_kind),
+    source_agent: String(r.ref_source_agent ?? ""),
+    reference_kind: r.ref_kind == null ? null : String(r.ref_kind),
   }
 }
 
@@ -476,8 +491,8 @@ export function listCalendarEvents(filters: CalendarEventFilters = {}): StoredCa
     params.push(filters.referenceId)
   }
   if (filters.sourceAgent) {
-    where.push("t.source_agent = ?")
-    params.push(filters.sourceAgent)
+    where.push("(t.source_agent = ? OR e.source_agent = ?)")
+    params.push(filters.sourceAgent, filters.sourceAgent)
   }
   const rows = db
     .prepare(`${EVENT_SELECT}${where.length ? ` WHERE ${where.join(" AND ")}` : ""} ORDER BY e.start_at, e.created_at`)
@@ -498,19 +513,19 @@ export function getCalendarEvent(id: string): StoredCalendarEvent | null {
 function publishCalendarEvent(type: LiveEventType, ev: StoredCalendarEvent): void {
   publishLive({
     type,
-    ticket_id: ev.reference_id,
-    reference_id: ev.reference_id,
+    ticket_id: ev.reference_id ?? undefined,
+    reference_id: ev.reference_id ?? undefined,
     event_id: ev.id,
     source_agent: ev.source_agent,
-    kind: ev.reference_kind,
+    kind: ev.reference_kind ?? undefined,
     title: ev.title,
   })
 }
 
-export function insertCalendarEvent(ev: CalendarEvent): StoredCalendarEvent {
+export function insertCalendarEvent(ev: CalendarEvent, sourceAgent?: string): StoredCalendarEvent {
   ensureMigrated()
-    .prepare("INSERT INTO events (id, reference_id, title, start_at, end_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-    .run(ev.id, ev.reference_id, ev.title, ev.start_at, ev.end_at ?? null, ev.created_at, ev.updated_at)
+    .prepare("INSERT INTO events (id, reference_id, source_agent, title, start_at, end_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+    .run(ev.id, ev.reference_id, sourceAgent ?? null, ev.title, ev.start_at, ev.end_at ?? null, ev.created_at, ev.updated_at)
   const saved = getCalendarEvent(ev.id)!
   publishCalendarEvent("calendar_event.created", saved)
   return saved

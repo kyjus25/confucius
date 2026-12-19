@@ -50,7 +50,7 @@ export const api = {
   listCalendarEvents: (referenceId?: string) =>
     req<CalendarEvent[]>(`/api/calendar-events${referenceId ? `?reference_id=${encodeURIComponent(referenceId)}` : ""}`),
   getCalendarEvent: (id: string) => req<CalendarEvent>(`/api/calendar-events/${encodeURIComponent(id)}`),
-  createCalendarEvent: (input: { reference_id: string; title: string; start_at: string; end_at?: string }) =>
+  createCalendarEvent: (input: { reference_id?: string | null; title: string; start_at: string; end_at?: string }) =>
     post<CalendarEvent>("/api/calendar-events", input),
   updateCalendarEvent: (
     id: string,
@@ -67,10 +67,11 @@ export const api = {
   checkStatus: (id: string) => post<Ticket>(`/api/tickets/${id}/status-check`),
   sendChat: (id: string, body: string, attachments?: Attachment[]) =>
     post<Ticket>(`/api/tickets/${id}/chat`, { body, attachments }),
-  async uploadAttachment(id: string, file: File): Promise<Attachment> {
+  listAttachments: () => req<Attachment[]>("/api/attachments"),
+  async uploadAttachment(id: string | null, file: File): Promise<Attachment> {
     const form = new FormData()
     form.append("file", file)
-    const res = await fetch(`/api/tickets/${id}/attachments`, { method: "POST", body: form })
+    const res = await fetch(id ? `/api/tickets/${id}/attachments` : "/api/attachments", { method: "POST", body: form })
     if (!res.ok) {
       const body = (await res.json().catch(() => null)) as { error?: string } | null
       throw new ApiError(res.status, body?.error ?? "Upload failed")

@@ -9,7 +9,7 @@ import {
   PaperclipIcon,
 } from "lucide-react"
 import { toast } from "@/lib/toast"
-import { useTickets } from "@/lib/queries"
+import { useAttachments, useTickets } from "@/lib/queries"
 import type { Attachment, Ticket } from "@/lib/types"
 import { agentName } from "@/lib/agents"
 import { relative } from "@/lib/format"
@@ -29,8 +29,8 @@ export const Route = createFileRoute("/attachments")({
 
 interface AttachmentRow {
   attachment: Attachment
-  ticket: Ticket
-  source: "ticket" | "thread"
+  ticket?: Ticket
+  source: "ticket" | "thread" | "standalone"
   at: string
 }
 
@@ -59,10 +59,21 @@ function fileIcon(mime: Attachment["mime"]) {
 }
 
 function AttachmentsPage() {
-  const { data: tickets = [], isPending } = useTickets()
+  const { data: tickets = [], isPending: ticketsPending } = useTickets()
+  const { data: standalone = [], isPending: attachmentsPending } = useAttachments()
+  const isPending = ticketsPending || attachmentsPending
   const [kind, setKind] = React.useState<string>("all")
 
-  const all = React.useMemo(() => extractAttachments(tickets), [tickets])
+  const all = React.useMemo(() => {
+    const rows = extractAttachments(tickets)
+    const seen = new Set(rows.map((r) => r.attachment.id))
+    for (const a of standalone) {
+      if (seen.has(a.id)) continue
+      const ticket = a.ticket_id ? tickets.find((t) => t.id === a.ticket_id) : undefined
+      rows.push({ attachment: a, ticket, source: ticket ? "ticket" : "standalone", at: a.created_at ?? "" })
+    }
+    return rows.sort((x, y) => +new Date(y.at) - +new Date(x.at))
+  }, [tickets, standalone])
   const filtered = React.useMemo(() => {
     if (kind === "all") return all
     if (kind === "csv") return all.filter((r) => r.attachment.mime === "text/csv")
@@ -132,7 +143,7 @@ function AttachmentsPage() {
               {filtered.map((r) => {
                 const f = fileIcon(r.attachment.mime)
                 return (
-                  <TableRow key={`${r.ticket.id}-${r.attachment.id}`}>
+                  <TableRow key={r.attachment.id}>
                     <TableCell>
                       <div className="flex items-center gap-3">
                         <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-lg", f.cls)}>
@@ -142,21 +153,25 @@ function AttachmentsPage() {
                           <p className="max-w-[10.5rem] truncate text-sm font-medium sm:max-w-none">{r.attachment.name}</p>
                           <p className="text-xs text-muted-foreground">
                             {f.label} · {r.attachment.size}
-                            {r.source === "thread" ? " · in thread" : ""}
+                            {r.source === "thread" ? " · in thread" : r.source === "standalone" ? " · standalone" : ""}
                           </p>
-                          <p className="max-w-[10.5rem] truncate text-xs text-muted-foreground sm:hidden">{r.ticket.title}</p>
+                          <p className="max-w-[10.5rem] truncate text-xs text-muted-foreground sm:hidden">{r.ticket?.title ?? "Standalone"}</p>
                         </div>
                       </div>
                     </TableCell>
                     <TableCell className="hidden max-w-xs sm:table-cell">
-                      <Link
-                        to="/tickets/$ticketId"
-                        params={{ ticketId: r.ticket.id }}
-                        className="inline-flex max-w-full items-center gap-1 truncate text-sm font-medium hover:text-primary hover:underline underline-offset-4"
-                      >
-                        <span className="truncate">{r.ticket.title}</span>
-                        <ArrowUpRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
-                      </Link>
+                      {r.ticket ? (
+                        <Link
+                          to="/tickets/$ticketId"
+                          params={{ ticketId: r.ticket.id }}
+                          className="inline-flex max-w-full items-center gap-1 truncate text-sm font-medium hover:text-primary hover:underline underline-offset-4"
+                        >
+                          <span className="truncate">{r.ticket.title}</span>
+                          <ArrowUpRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                        </Link>
+                      ) : (
+                        <span className="text-sm text-muted-foreground">Standalone</span>
+                      )}
                     </TableCell>
                     <TableCell className="hidden sm:table-cell">
                       <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">

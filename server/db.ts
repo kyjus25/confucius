@@ -8,7 +8,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { publishLive } from "./events"
 
-export const DB_SCHEMA_VERSION = 2
+export const DB_SCHEMA_VERSION = 3
 
 const g = globalThis as typeof globalThis & {
   __confuciusDb?: Database
@@ -105,7 +105,8 @@ CREATE INDEX IF NOT EXISTS idx_tickets_created ON tickets(created_at);
 -- /api/calendar-events.)
 CREATE TABLE IF NOT EXISTS events (
   id TEXT PRIMARY KEY,
-  reference_id TEXT NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+  reference_id TEXT REFERENCES tickets(id) ON DELETE CASCADE,
+  source_agent TEXT,
   title TEXT NOT NULL,
   start_at TEXT NOT NULL,
   end_at TEXT,
@@ -150,7 +151,7 @@ CREATE TABLE IF NOT EXISTS chat_messages (
 CREATE INDEX IF NOT EXISTS idx_chat_ticket ON chat_messages(ticket_id, at);
 CREATE TABLE IF NOT EXISTS attachments (
   id TEXT PRIMARY KEY,
-  ticket_id TEXT NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+  ticket_id TEXT REFERENCES tickets(id) ON DELETE CASCADE,
   chat_message_id TEXT REFERENCES chat_messages(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   size TEXT NOT NULL DEFAULT '',
@@ -434,6 +435,22 @@ function envBootstrap(db: Database) {
   }
 }
 
+function rebuildNullable(db: Database, table: string, ddl: string, columns: string) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all() as {name:string;notnull:number}[]
+  const linkCol = table === "events" ? "reference_id" : "ticket_id"
+  const needs = cols.find(c=>c.name===linkCol)?.notnull === 1 || (table==="events" && !cols.some(c=>c.name==="source_agent"))
+  if (!needs) return
+  const hasSource = cols.some(c=>c.name==="source_agent")
+  const selectCols = columns.split(", ").map(c=> c==="source_agent" && !hasSource ? "NULL" : c).join(", ")
+  db.exec("PRAGMA foreign_keys = OFF")
+  try {
+    db.exec(`CREATE TABLE ${table}_new ${ddl}`)
+    db.exec(`INSERT INTO ${table}_new (${columns}) SELECT ${selectCols} FROM ${table}`)
+    db.exec(`DROP TABLE ${table}`)
+    db.exec(`ALTER TABLE ${table}_new RENAME TO ${table}`)
+  } finally { db.exec("PRAGMA foreign_keys = ON") }
+}
+
 export function ensureMigrated(): Database {
   const db = getDb()
   // Version-aware: under dev HMR the global flag survives from the old
@@ -441,6 +458,12 @@ export function ensureMigrated(): Database {
   // instead of serving new code against the old schema.
   if (g.__confuciusMigrated && g.__confuciusMigratedVersion === DB_SCHEMA_VERSION) return db
   db.exec(SCHEMA)
+  // v3: calendar events and attachments may be standalone (no ticket).
+  rebuildNullable(db, "events", `(id TEXT PRIMARY KEY, reference_id TEXT REFERENCES tickets(id) ON DELETE CASCADE, source_agent TEXT, title TEXT NOT NULL, start_at TEXT NOT NULL, end_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`, "id, reference_id, source_agent, title, start_at, end_at, created_at, updated_at")
+  rebuildNullable(db, "attachments", `(id TEXT PRIMARY KEY, ticket_id TEXT REFERENCES tickets(id) ON DELETE CASCADE, chat_message_id TEXT REFERENCES chat_messages(id) ON DELETE CASCADE, name TEXT NOT NULL, size TEXT NOT NULL DEFAULT '', mime TEXT NOT NULL, from_principal TEXT NOT NULL, storage_path TEXT, bytes INTEGER, created_at TEXT NOT NULL)`, "id, ticket_id, chat_message_id, name, size, mime, from_principal, storage_path, bytes, created_at")
+  db.exec("CREATE INDEX IF NOT EXISTS idx_events_reference ON events(reference_id, start_at)")
+  db.exec("CREATE INDEX IF NOT EXISTS idx_events_start ON events(start_at)")
+  db.exec("CREATE INDEX IF NOT EXISTS idx_attachments_ticket ON attachments(ticket_id)")
   for (const [col, type] of [["pfp_path","TEXT"],["wake_url","TEXT"],["wake_token","TEXT"]] as const) {
     const cols = db.prepare("PRAGMA table_info(agents)").all() as {name:string}[]
     if (!cols.some(c=>c.name===col)) db.exec(`ALTER TABLE agents ADD COLUMN ${col} ${type}`)

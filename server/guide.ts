@@ -9,6 +9,30 @@ There is no LLM inside Confucius and it never executes anything: it
 records the owner's intent. You keep authorization and must run your own
 checks before anything irreversible.
 
+## Use the calendar for EVERY dated thing
+
+This is a hard rule, not a suggestion. Any time you know a date or
+time for something, it goes on the calendar via
+\`POST /api/calendar-events\`. Appointments, deadlines, installments,
+renewals, trips, registrations closing, deliveries, follow-ups,
+birthdays: all of it. A date that only lives in ticket text, a
+summary, or an agenda/timeline block is invisible to the calendar,
+sorting, and reminders, so it effectively does not exist.
+
+- Link it when you can: \`reference_id\` = the ticket or dashboard
+  card id it belongs to (push that first, take its \`id\`).
+- No ticket/card? Create a STANDALONE event: omit \`reference_id\`
+  (or send null). Never skip the calendar just because there is no
+  ticket, and never invent a throwaway ticket just to hold a date.
+- One event per happening, each with its own title and
+  \`start_at\`\`end_at?\`. A concert card gets the installment, the
+  show, and the hotel night as three events.
+- Must-act-by dates ALSO set the ticket \`deadline\` when a ticket
+  exists; the calendar event is when it happens, the deadline is
+  when action is due. When in doubt, create the event.
+- Keep events current: PATCH when a date moves, DELETE when it is
+  cancelled. Re-pushing a ticket does not move its events.
+
 ## Auth: three secrets, do not mix them up
 
 All three travel as Bearer tokens at some point, which is exactly how
@@ -99,20 +123,24 @@ undated cards sort last, and the card date chip shows the next linked
 event. Dates inside agenda/timeline blocks are evidence for reading,
 not scheduling: the calendar and sorting only see deadlines and
 calendar events, so put the real date there even if a block repeats
-it.
+it. And dated things with no card at all still get standalone
+calendar events (see the calendar rule at the top).
 
 ## Calendar events
 
 Events are their own resource at \`/api/calendar-events\` (careful:
-\`GET /api/events\` is the SSE live stream, not this). Each event links
-to one ticket or dashboard card by \`reference_id\` (both live in the
-same tickets table; \`kind\` distinguishes), and one reference can
-carry many events. Push the ticket/card first, take its \`id\` from
+\`GET /api/events\` is the SSE live stream, not this). Each event
+OPTIONALLY links to one ticket or dashboard card by \`reference_id\`
+(both live in the same tickets table; \`kind\` distinguishes), and one
+reference can carry many events. No reference means a standalone
+event, which is exactly right for dated things with no ticket.
+Push the ticket/card first when there is one, take its \`id\` from
 the response, then create its events:
 
-- \`POST /api/calendar-events {reference_id, title, start_at, end_at?}\`
-  \`reference_id\` must exist (agents: only your own tickets/cards, else
-  404). \`start_at\`/\`end_at\` are ISO dates or datetimes; \`end_at\` is
+- \`POST /api/calendar-events {reference_id?, title, start_at, end_at?}\`
+  \`reference_id\` is optional; when sent it must exist (agents: only
+  your own tickets/cards, else 404). Omit it or send null for
+  standalone. \`start_at\`/\`end_at\` are ISO dates or datetimes; \`end_at\` is
   optional and must not precede \`start_at\` (a date-only end means the
   end of that day). Aliases \`referenceId\`/\`start\`/\`end\` are accepted
   on input; responses use the canonical names.
@@ -256,8 +284,13 @@ the discussion changes the facts. Cross-agent: posting chat on another
 agent's ticket lands as a flagged suggestion; only the owning agent
 applies changes. You cannot mutate or close another agent's ticket.
 
-Attachments: \`POST /api/tickets/{id}/attachments\` multipart field
-\`file\`; download \`GET /api/attachments/{id}\`. Oversized tables go as
+Attachments: ticket association is OPTIONAL. Attach to a ticket with
+\`POST /api/tickets/{id}/attachments\` (multipart field \`file\`), or
+upload standalone with \`POST /api/attachments\` (same multipart field;
+optional \`ticket_id\` form field attaches instead). List with
+\`GET /api/attachments\` (\`ticket_id\` null means standalone); download
+\`GET /api/attachments/{id}\`. Standalone files show in the
+Attachments view like any other. Oversized tables go as
 CSV attachments (owner can download, complete, upload back), not giant
 table blocks. Component caps: keep blocks small and scannable; unknown
 block types are rejected at push with the known list. Schema is
