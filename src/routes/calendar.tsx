@@ -2,8 +2,8 @@ import * as React from "react"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { format, isSameDay } from "date-fns"
 import { AlarmClockIcon, ArrowUpRightIcon, BellOffIcon, CalendarIcon, SparklesIcon } from "lucide-react"
-import { useTickets } from "@/lib/queries"
-import type { Ticket } from "@/lib/types"
+import { useCalendarEvents, useTickets } from "@/lib/queries"
+import type { CalendarEvent, Ticket } from "@/lib/types"
 import { agentName } from "@/lib/agents"
 import { clock, dayLabel, eventLabel, parseDeadline, relative } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -39,8 +39,29 @@ const kindStyle: Record<CalKind, { label: string; icon: typeof CalendarIcon; bad
   snoozed: { label: "Returns", icon: BellOffIcon, badge: "border-info/30 bg-info/10 text-info" },
 }
 
-export function extractCalendarItems(tickets: Ticket[]): CalItem[] {
+export function extractCalendarItems(tickets: Ticket[], calendarEvents?: CalendarEvent[]): CalItem[] {
   const items: CalItem[] = []
+  const byId = new Map(tickets.map((t) => [t.id, t]))
+  // Linked calendar events (own resource). Fall back to the copies
+  // embedded in ticket payloads until the events query lands.
+  const events = calendarEvents ?? tickets.flatMap((t) => t.events ?? [])
+  for (const ev of events) {
+    const ticket = byId.get(ev.reference_id)
+    if (!ticket) continue
+    if (["done", "dismissed", "resolved", "withdrawn", "acknowledged"].includes(ticket.status)) continue
+    const date = parseDeadline(ev.start_at)
+    if (Number.isNaN(date.getTime())) continue
+    const range = eventLabel(ev.start_at, ev.end_at)
+    items.push({
+      id: `event-${ev.id}`,
+      at: ev.start_at,
+      date,
+      kind: "event",
+      title: ev.title,
+      detail: ev.title === ticket.title ? range : `${range} · ${ticket.title}`,
+      ticket,
+    })
+  }
   for (const c of tickets) {
     if (c.deadline && !["done", "dismissed", "resolved", "withdrawn", "acknowledged"].includes(c.status)) {
       const date = parseDeadline(c.deadline)
@@ -52,20 +73,6 @@ export function extractCalendarItems(tickets: Ticket[]): CalItem[] {
           kind: "deadline",
           title: c.title,
           detail: c.waiting_on ?? "Ticket due",
-          ticket: c,
-        })
-      }
-    }
-    if (c.event_at && !["done", "dismissed", "resolved", "withdrawn", "acknowledged"].includes(c.status)) {
-      const date = parseDeadline(c.event_at)
-      if (!Number.isNaN(date.getTime())) {
-        items.push({
-          id: `${c.id}-event`,
-          at: c.event_at,
-          date,
-          kind: "event",
-          title: c.title,
-          detail: eventLabel(c.event_at, c.event_end),
           ticket: c,
         })
       }
@@ -116,10 +123,11 @@ export function extractCalendarItems(tickets: Ticket[]): CalItem[] {
 
 function CalendarPage() {
   const { data: tickets = [], isPending } = useTickets()
+  const { data: calendarEvents } = useCalendarEvents()
   const [selected, setSelected] = React.useState<Date | undefined>(undefined)
   const [filter, setFilter] = React.useState<string>("all")
 
-  const allItems = React.useMemo(() => extractCalendarItems(tickets), [tickets])
+  const allItems = React.useMemo(() => extractCalendarItems(tickets, calendarEvents), [tickets, calendarEvents])
 
   const filtered = React.useMemo(() => {
     return allItems

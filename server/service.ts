@@ -9,21 +9,38 @@ import { join } from "node:path"
 import { badRequest, conflict, forbidden, notFound } from "./errors"
 import { listAgents, type Principal } from "./db"
 import {
+  deleteCalendarEvent,
   findTicketsByDedupe,
+  getCalendarEvent,
   getResponse,
   getTicket,
   getTicketByDedupe,
+  insertCalendarEvent,
+  legacyEventId,
+  listCalendarEvents,
   listTickets,
   persistTicket,
   pollResponses,
   setAttachmentStorage,
+  syncLegacyEvent,
+  updateCalendarEvent,
+  type CalendarEventFilters,
+  type StoredCalendarEvent,
   type StoredResponse,
   type TicketFilters,
 } from "./store"
 import { scheduleWake } from "./wake"
-import { validateAnswers, validateAttachments, validateQuestions, type PushPayload } from "./validate"
+import {
+  assertEventRange,
+  validateAnswers,
+  validateAttachments,
+  validateQuestions,
+  type CalendarEventPatch,
+  type CalendarEventPayload,
+  type PushPayload,
+} from "./validate"
 import { buildResponseRound, answerSummary } from "../src/lib/response"
-import { SCHEMA_VERSION, type Attachment, type ChatMessage, type HistoryEntry, type Question, type Ticket } from "../src/lib/types"
+import { SCHEMA_VERSION, type Attachment, type CalendarEvent, type ChatMessage, type HistoryEntry, type Question, type Ticket } from "../src/lib/types"
 
 const TERMINAL: Ticket["status"][] = ["done", "dismissed", "resolved", "withdrawn", "acknowledged"]
 const nowIso = () => new Date().toISOString()
@@ -31,16 +48,42 @@ const uid = () => crypto.randomUUID()
 
 const agentDisplayName = (id: string) => listAgents().find((a) => a.id === id)?.name ?? id
 
-/** Date model: deadline = must act by; event_at/event_end = when it
- * happens; expires_at = decision lapses. An end without a start, or
- * before it, is a data error. */
-function assertDateModel(t: { event_at?: string | null; event_end?: string | null }) {
-  if (t.event_end && !t.event_at) throw badRequest("event_end requires event_at")
-  if (t.event_at && t.event_end) {
-    const start = new Date(t.event_at.length === 10 ? `${t.event_at}T00:00:00` : t.event_at).getTime()
-    const end = new Date(t.event_end.length === 10 ? `${t.event_end}T23:59:59` : t.event_end).getTime()
-    if (end < start) throw badRequest("event_end must not be before event_at")
+/** Date model: deadline = must act by (stays on the ticket); calendar
+ * events = when things happen (own resource, many per ticket/card);
+ * expires_at = decision lapses. The old single event_at/event_end
+ * push fields remain as a deprecated alias syncing one linked event,
+ * so agents written against them keep working; new code uses
+ * /api/calendar-events. */
+function resolveLegacyAlias(
+  ticketId: string | null,
+  provided: Set<string>,
+  eventAt: string | null | undefined,
+  eventEnd: string | null | undefined,
+): { start: string; end?: string | null } | { delete: true } | null {
+  if (!provided.has("event_at") && !provided.has("event_end")) return null
+  if (provided.has("event_at") && !eventAt) {
+    if (eventEnd) throw badRequest("event_end requires event_at")
+    return { delete: true }
   }
+  const existing = ticketId ? getCalendarEvent(legacyEventId(ticketId)) : null
+  const start = provided.has("event_at") ? eventAt! : existing?.start_at
+  if (!start) throw badRequest("event_end requires event_at")
+  const end = provided.has("event_end") ? eventEnd : existing?.end_at
+  assertEventRange(start, end)
+  return { start, end }
+}
+
+function syncLegacyAlias(
+  ticket: Ticket,
+  provided: Set<string>,
+  eventAt: string | null | undefined,
+  eventEnd: string | null | undefined,
+): Ticket {
+  const resolved = resolveLegacyAlias(ticket.id, provided, eventAt, eventEnd)
+  if (!resolved) return ticket
+  if ("delete" in resolved) syncLegacyEvent(ticket, null, null)
+  else syncLegacyEvent(ticket, resolved.start, resolved.end)
+  return getTicket(ticket.id) ?? ticket
 }
 
 function load(id: string): Ticket {
@@ -88,7 +131,7 @@ export function getTicketFor(p: Principal, id: string): Ticket {
 
 const PATCHABLE = [
   "kind", "title", "short_title", "summary", "recommendation", "waiting_on", "urgency", "tags",
-  "expires_at", "deadline", "event_at", "event_end", "links", "relates_to", "components", "questions", "provenance", "attachments",
+  "expires_at", "deadline", "links", "relates_to", "components", "questions", "provenance", "attachments",
 ] as const
 
 export function pushTicket(p: Principal, payload: PushPayload): Ticket {
@@ -128,14 +171,16 @@ export function pushTicket(p: Principal, payload: PushPayload): Ticket {
       next.status = "open"
       next.snoozed_until = undefined
     }
-    assertDateModel(next)
+    resolveLegacyAlias(existing.id, provided, payload.event_at, payload.event_end)
     const note = payload.change_note ?? "Updated in place"
     next.change_note = note
     next.history_summary = [...existing.history_summary, note]
-    return persistTicket(log(next, source as Ticket["source_agent"], "updated", note))
+    const saved = persistTicket(log(next, source as Ticket["source_agent"], "updated", note))
+    return syncLegacyAlias(saved, provided, payload.event_at, payload.event_end)
   }
 
-  assertDateModel(payload)
+  const provided = new Set(payload.provided)
+  resolveLegacyAlias(null, provided, payload.event_at, payload.event_end)
   const created: Ticket = {
     id: uid(),
     schema_version: payload.schema_version,
@@ -143,8 +188,7 @@ export function pushTicket(p: Principal, payload: PushPayload): Ticket {
     updated_at: at,
     expires_at: payload.expires_at,
     deadline: payload.deadline ?? undefined,
-    event_at: payload.event_at ?? undefined,
-    event_end: payload.event_end ?? undefined,
+    events: [],
     source_agent: source as Ticket["source_agent"],
     kind: payload.kind,
     title: payload.title,
@@ -168,7 +212,7 @@ export function pushTicket(p: Principal, payload: PushPayload): Ticket {
     chat: [],
     attachments: payload.attachments,
   }
-  return persistTicket(created)
+  return syncLegacyAlias(persistTicket(created), provided, payload.event_at, payload.event_end)
 }
 
 // --- Patch ---------------------------------------------------------------------
@@ -184,12 +228,80 @@ export function patchTicket(p: Principal, id: string, patch: Partial<PushPayload
     if (f === "attachments") continue // attachments change via push/upload only
     ;(next as unknown as Record<string, unknown>)[f] = (patch as unknown as Record<string, unknown>)[f]
   }
-  assertDateModel(next)
+  const provided = new Set(Object.keys(patch))
+  resolveLegacyAlias(t.id, provided, patch.event_at, patch.event_end)
   if (patch.schema_version) next.schema_version = SCHEMA_VERSION
   const note = patch.change_note ?? "Updated"
   next.change_note = note
   next.history_summary = [...t.history_summary, note]
-  return persistTicket(log(next, t.source_agent, "updated", note))
+  const saved = persistTicket(log(next, t.source_agent, "updated", note))
+  return syncLegacyAlias(saved, provided, patch.event_at, patch.event_end)
+}
+
+// --- Calendar events -----------------------------------------------------------
+// Own resource linked to a ticket/dashboard card by reference_id.
+// Visibility follows the referenced ticket: owner sees everything, an
+// agent only events on its own tickets/cards (others are 404, as with
+// tickets). Events are not ticket mutations, so a frozen ticket can
+// still gain a historical event; the calendar hides terminal tickets'
+// events either way.
+
+function loadReference(p: Principal, referenceId: string): Ticket {
+  const t = getTicket(referenceId)
+  if (!t || (p.role === "agent" && t.source_agent !== p.agentId))
+    throw notFound(`Reference not found: ${referenceId} (reference_id must be an existing ticket or dashboard card id)`)
+  return t
+}
+
+function loadCalendarEvent(p: Principal, id: string): StoredCalendarEvent {
+  const ev = getCalendarEvent(id)
+  if (!ev || (p.role === "agent" && ev.source_agent !== p.agentId)) throw notFound("Calendar event not found")
+  return ev
+}
+
+export function listCalendarEventsFor(p: Principal, filters: CalendarEventFilters): StoredCalendarEvent[] {
+  if (filters.referenceId) loadReference(p, filters.referenceId)
+  return listCalendarEvents(p.role === "agent" ? { ...filters, sourceAgent: p.agentId } : filters)
+}
+
+export function getCalendarEventFor(p: Principal, id: string): StoredCalendarEvent {
+  return loadCalendarEvent(p, id)
+}
+
+export function createCalendarEvent(p: Principal, payload: CalendarEventPayload): StoredCalendarEvent {
+  loadReference(p, payload.reference_id)
+  const at = nowIso()
+  const ev: CalendarEvent = {
+    id: uid(),
+    reference_id: payload.reference_id,
+    title: payload.title,
+    start_at: payload.start_at,
+    end_at: payload.end_at,
+    created_at: at,
+    updated_at: at,
+  }
+  return insertCalendarEvent(ev)
+}
+
+export function patchCalendarEvent(p: Principal, id: string, patch: CalendarEventPatch): StoredCalendarEvent {
+  const existing = loadCalendarEvent(p, id)
+  if (patch.reference_id && patch.reference_id !== existing.reference_id) loadReference(p, patch.reference_id)
+  const next: CalendarEvent = {
+    id: existing.id,
+    reference_id: patch.reference_id ?? existing.reference_id,
+    title: patch.title ?? existing.title,
+    start_at: patch.start_at ?? existing.start_at,
+    end_at: patch.end_at === undefined ? existing.end_at : (patch.end_at ?? undefined),
+    created_at: existing.created_at,
+    updated_at: nowIso(),
+  }
+  assertEventRange(next.start_at, next.end_at)
+  return updateCalendarEvent(next)
+}
+
+export function deleteCalendarEventFor(p: Principal, id: string): void {
+  loadCalendarEvent(p, id)
+  deleteCalendarEvent(id)
 }
 
 // --- Human actions ---------------------------------------------------------------

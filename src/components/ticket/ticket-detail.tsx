@@ -18,7 +18,7 @@ import { toast } from "@/lib/toast"
 import { useAcknowledge, useRetryDelivery, useUnsnooze } from "@/lib/queries"
 import type { Ticket } from "@/lib/types"
 import { agentName } from "@/lib/agents"
-import { dateTime, isStale, relative } from "@/lib/format"
+import { dateTime, eventLabel, isStale, parseDeadline, relative } from "@/lib/format"
 import { Blocks } from "@/components/blocks/blocks"
 import { MarkdownLite } from "@/components/blocks/markdown-lite"
 import { ChangeNote } from "@/components/ticket/change-note"
@@ -269,6 +269,34 @@ export function TicketDetailContent({
         )}
       </CardContent>
     </Card>
+
+    {/* Linked calendar events (own resource, many per ticket/card) */}
+    {(ticket.events?.length ?? 0) > 0 && (
+      <Card className="gap-3 py-4 shadow-none">
+        <CardHeader className="px-4 pb-0">
+          <CardTitle className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+            <CalendarIcon className="size-3.5" />
+            Events ({ticket.events.length})
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="px-4">
+          <ul className="space-y-2.5">
+            {ticket.events.map((ev) => {
+              const end = parseDeadline(ev.end_at ?? ev.start_at).getTime()
+              const past = end < Date.now() && !/^\d{4}-\d{2}-\d{2}$/.test(ev.end_at ?? ev.start_at)
+              return (
+                <li key={ev.id} className={past ? "opacity-55" : undefined}>
+                  <p className="text-sm leading-snug font-medium">{ev.title}</p>
+                  <p className="text-xs text-muted-foreground tabular">
+                    {eventLabel(ev.start_at, ev.end_at)} · {relative(parseDeadline(ev.start_at).toISOString())}
+                  </p>
+                </li>
+              )
+            })}
+          </ul>
+        </CardContent>
+      </Card>
+    )}
 
     {/* Provenance (PRD 5.12) */}
     <Card className="gap-3 py-4 shadow-none">

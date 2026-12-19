@@ -19,6 +19,8 @@ export const queryKeys = {
   tickets: ["tickets"] as const,
   ticket: (id: string) => ["tickets", id] as const,
   agents: ["agents"] as const,
+  calendarEvents: ["calendar-events"] as const,
+  calendarEventsFor: (referenceId: string) => ["calendar-events", referenceId] as const,
 }
 
 export function createQueryClient() {
@@ -64,6 +66,7 @@ const TICKET_EVENTS = [
   "delivery.updated",
 ]
 const AGENT_EVENTS = ["agent.created", "agent.updated", "agent.deleted"]
+const CALENDAR_EVENTS = ["calendar_event.created", "calendar_event.updated", "calendar_event.deleted"]
 
 /** Live sync over SSE (sse.js), mirroring no-carrier: one global stream
  * for the session, named events are cache-invalidation hints, and a
@@ -92,6 +95,7 @@ export function useLiveSync(enabled = true) {
         timer = undefined
         for (const f of pending) {
           if (f === "tickets") qc.invalidateQueries({ queryKey: queryKeys.tickets })
+          else if (f === "calendar-events") qc.invalidateQueries({ queryKey: queryKeys.calendarEvents })
           else if (f === "agents") qc.invalidateQueries({ queryKey: queryKeys.agents })
           else if (f === "me") qc.invalidateQueries({ queryKey: queryKeys.me })
           else qc.invalidateQueries()
@@ -118,6 +122,7 @@ export function useLiveSync(enabled = true) {
         setLiveStatus("connected")
         if (openedOnce) {
           invalidate("tickets")
+          invalidate("calendar-events")
           invalidate("agents")
           invalidate("me")
         }
@@ -135,6 +140,12 @@ export function useLiveSync(enabled = true) {
         }
       })
       for (const type of TICKET_EVENTS) sse.addEventListener(type, () => invalidate("tickets"))
+      // Embedded ticket.events ride along with tickets, so refresh both.
+      for (const type of CALENDAR_EVENTS)
+        sse.addEventListener(type, () => {
+          invalidate("calendar-events")
+          invalidate("tickets")
+        })
       for (const type of AGENT_EVENTS)
         sse.addEventListener(type, () => {
           invalidate("agents")
@@ -233,6 +244,44 @@ export function useAgents() {
     },
     enabled: typeof window !== "undefined",
   })
+}
+
+export function useCalendarEvents(referenceId?: string) {
+  return useQuery({
+    queryKey: referenceId ? queryKeys.calendarEventsFor(referenceId) : queryKeys.calendarEvents,
+    queryFn: async () => (await loadApi()).listCalendarEvents(referenceId),
+    enabled: typeof window !== "undefined",
+  })
+}
+
+function useCalendarEventMutation<V>(fn: (vars: V) => Promise<unknown>) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: fn,
+    onError: () => toast.error("Something went wrong"),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.calendarEvents })
+      qc.invalidateQueries({ queryKey: queryKeys.tickets })
+    },
+  })
+}
+
+export function useCreateCalendarEvent() {
+  return useCalendarEventMutation(
+    async (input: { reference_id: string; title: string; start_at: string; end_at?: string }) =>
+      (await loadApi()).createCalendarEvent(input),
+  )
+}
+
+export function useUpdateCalendarEvent() {
+  return useCalendarEventMutation(
+    async ({ id, patch }: { id: string; patch: Partial<{ reference_id: string; title: string; start_at: string; end_at: string | null }> }) =>
+      (await loadApi()).updateCalendarEvent(id, patch),
+  )
+}
+
+export function useDeleteCalendarEvent() {
+  return useCalendarEventMutation(async ({ id }: { id: string }) => (await loadApi()).deleteCalendarEvent(id))
 }
 
 // ---- Mutations ----

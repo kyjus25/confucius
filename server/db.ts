@@ -8,9 +8,13 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { publishLive } from "./events"
 
-export const DB_SCHEMA_VERSION = 1
+export const DB_SCHEMA_VERSION = 2
 
-const g = globalThis as typeof globalThis & { __confuciusDb?: Database; __confuciusMigrated?: boolean }
+const g = globalThis as typeof globalThis & {
+  __confuciusDb?: Database
+  __confuciusMigrated?: boolean
+  __confuciusMigratedVersion?: number
+}
 
 export function dbPath(): string {
   if (process.env.CONFUCIUS_DB_PATH) return process.env.CONFUCIUS_DB_PATH
@@ -68,8 +72,6 @@ CREATE TABLE IF NOT EXISTS tickets (
   updated_at TEXT NOT NULL,
   expires_at TEXT,
   deadline TEXT,
-  event_at TEXT,
-  event_end TEXT,
   source_agent TEXT NOT NULL,
   kind TEXT NOT NULL,
   title TEXT NOT NULL,
@@ -96,6 +98,22 @@ CREATE INDEX IF NOT EXISTS idx_tickets_status ON tickets(status);
 CREATE INDEX IF NOT EXISTS idx_tickets_agent ON tickets(source_agent);
 CREATE INDEX IF NOT EXISTS idx_tickets_kind ON tickets(kind);
 CREATE INDEX IF NOT EXISTS idx_tickets_created ON tickets(created_at);
+-- Calendar events are their own resource: one row per happening,
+-- linked to a ticket or dashboard card (both live in tickets, kind
+-- distinguishes) via reference_id. Many events per reference.
+-- (The SSE live stream keeps GET /api/events; CRUD is
+-- /api/calendar-events.)
+CREATE TABLE IF NOT EXISTS events (
+  id TEXT PRIMARY KEY,
+  reference_id TEXT NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  start_at TEXT NOT NULL,
+  end_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_events_reference ON events(reference_id, start_at);
+CREATE INDEX IF NOT EXISTS idx_events_start ON events(start_at);
 CREATE TABLE IF NOT EXISTS ticket_history (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   ticket_id TEXT NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
@@ -418,7 +436,10 @@ function envBootstrap(db: Database) {
 
 export function ensureMigrated(): Database {
   const db = getDb()
-  if (g.__confuciusMigrated) return db
+  // Version-aware: under dev HMR the global flag survives from the old
+  // module, so a schema bump must re-run the (idempotent) migration
+  // instead of serving new code against the old schema.
+  if (g.__confuciusMigrated && g.__confuciusMigratedVersion === DB_SCHEMA_VERSION) return db
   db.exec(SCHEMA)
   for (const [col, type] of [["pfp_path","TEXT"],["wake_url","TEXT"],["wake_token","TEXT"]] as const) {
     const cols = db.prepare("PRAGMA table_info(agents)").all() as {name:string}[]
@@ -426,13 +447,32 @@ export function ensureMigrated(): Database {
   }
   {
     const cols = db.prepare("PRAGMA table_info(tickets)").all() as {name:string}[]
-    for (const col of ["deadline","event_at","event_end"]) if (!cols.some(c=>c.name===col)) db.exec(`ALTER TABLE tickets ADD COLUMN ${col} TEXT`)
+    if (!cols.some(c=>c.name==="deadline")) db.exec("ALTER TABLE tickets ADD COLUMN deadline TEXT")
+    // One-time backfill: the single event_at/event_end pair on tickets
+    // becomes a linked events row (deterministic id, INSERT OR IGNORE).
+    // The meta flag keeps a later delete of that row from resurrecting
+    // on restart. Existing DBs keep the now-deprecated event_at/
+    // event_end columns unread (dropping them would be destructive
+    // and a rollback to the previous build would lose the dates);
+    // fresh DBs never get them.
+    const backfilled = db.prepare("SELECT value FROM meta WHERE key = 'events_backfill_v1'").get()
+    if (!backfilled) {
+      if (cols.some(c=>c.name==="event_at")) {
+        db.exec(
+          `INSERT OR IGNORE INTO events (id, reference_id, title, start_at, end_at, created_at, updated_at)
+           SELECT 'evt-legacy-' || id, id, title, event_at, ${cols.some(c=>c.name==="event_end") ? "event_end" : "NULL"}, created_at, updated_at
+             FROM tickets WHERE event_at IS NOT NULL AND event_at != ''`,
+        )
+      }
+      db.prepare("INSERT OR IGNORE INTO meta (key, value) VALUES ('events_backfill_v1', '1')").run()
+    }
   }
-  db.prepare("INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', ?)").run(String(DB_SCHEMA_VERSION))
+  db.prepare("INSERT INTO meta (key, value) VALUES ('schema_version', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(String(DB_SCHEMA_VERSION))
   // The sample roster exists only on demo installs; real installs
   // start with exactly the agents created in setup/Settings.
   if (demoMode()) seedAgentRoster(db)
   g.__confuciusMigrated = true
+  g.__confuciusMigratedVersion = DB_SCHEMA_VERSION
   envBootstrap(db)
   return db
 }
@@ -567,7 +607,7 @@ export function wipeEverything(): void {
   ].map((r) => r.p)
   const tx = db.transaction(() => {
     for (const table of [
-      "attachments", "chat_messages", "ticket_responses", "ticket_history",
+      "events", "attachments", "chat_messages", "ticket_responses", "ticket_history",
       "tickets", "api_keys", "enrollment_tokens", "wake_targets", "agents", "users", "meta",
     ]) db.exec(`DELETE FROM ${table}`)
     db.exec("DELETE FROM sqlite_sequence")

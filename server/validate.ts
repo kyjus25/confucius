@@ -138,9 +138,10 @@ export function validateSchemaVersion(raw: unknown): number {
   return SCHEMA_VERSION
 }
 
-/** Ticket date fields (deadline, event_at, event_end): ISO date
- * (YYYY-MM-DD, that calendar day) or datetime. null clears the field;
- * undefined leaves it alone on update. */
+/** Date fields (deadline, calendar-event start_at/end_at, and the
+ * deprecated event_at/event_end alias): ISO date (YYYY-MM-DD, that
+ * calendar day) or datetime. null clears the field; undefined leaves
+ * it alone on update. */
 export function optDateField(body: Record<string, unknown>, field: string): string | null | undefined {
   const v = body[field]
   if (v === undefined) return undefined
@@ -152,6 +153,71 @@ export function optDateField(body: Record<string, unknown>, field: string): stri
   if (Number.isNaN(parsed.getTime()) || (dateOnly && parsed.toISOString().slice(0, 10) !== value))
     throw badRequest(`Field ${field} must be an ISO date/datetime string or null`)
   return value
+}
+
+// --- Calendar events ---------------------------------------------------------
+
+export interface CalendarEventPayload {
+  reference_id: string
+  title: string
+  start_at: string
+  end_at?: string
+}
+
+export type CalendarEventPatch = Partial<Omit<CalendarEventPayload, "end_at">> & { end_at?: string | null }
+
+/** Canonical snake_case wins; camelCase/short aliases are accepted on
+ * input so referenceId/start/end payloads work too. */
+function aliased(body: Record<string, unknown>, canonical: string, ...aliases: string[]): Record<string, unknown> {
+  if (body[canonical] !== undefined) return body
+  for (const a of aliases) if (body[a] !== undefined) return { ...body, [canonical]: body[a] }
+  return body
+}
+
+function eventFields(body: Record<string, unknown>): Record<string, unknown> {
+  let b = aliased(body, "reference_id", "referenceId")
+  b = aliased(b, "start_at", "start", "starts_at", "startsAt")
+  b = aliased(b, "end_at", "end", "ends_at", "endsAt")
+  return b
+}
+
+/** end_at must not precede start_at. A date-only end means the end of
+ * that calendar day; a date-only start means its beginning. */
+export function assertEventRange(startAt: string, endAt?: string | null): void {
+  if (!endAt) return
+  const start = new Date(startAt.length === 10 ? `${startAt}T00:00:00` : startAt).getTime()
+  const end = new Date(endAt.length === 10 ? `${endAt}T23:59:59` : endAt).getTime()
+  if (end < start) throw badRequest("end_at must not be before start_at")
+}
+
+export function validateCalendarEventCreate(body: Record<string, unknown>): CalendarEventPayload {
+  const b = eventFields(body)
+  const start_at = optDateField(b, "start_at")
+  if (!start_at) throw badRequest("Missing or empty field: start_at")
+  const end_at = optDateField(b, "end_at") ?? undefined
+  assertEventRange(start_at, end_at)
+  return {
+    reference_id: reqString(b, "reference_id"),
+    title: reqString(b, "title").trim(),
+    start_at,
+    end_at,
+  }
+}
+
+export function validateCalendarEventPatch(body: Record<string, unknown>): CalendarEventPatch {
+  const b = eventFields(body)
+  const patch: CalendarEventPatch = {}
+  if (b.reference_id !== undefined) patch.reference_id = reqString(b, "reference_id")
+  if (b.title !== undefined) patch.title = reqString(b, "title").trim()
+  if (b.start_at !== undefined) {
+    const start_at = optDateField(b, "start_at")
+    if (!start_at) throw badRequest("Field start_at must be an ISO date/datetime string")
+    patch.start_at = start_at
+  }
+  if (b.end_at !== undefined) patch.end_at = optDateField(b, "end_at")
+  if (Object.keys(patch).length === 0)
+    throw badRequest("Patch must set at least one of: reference_id, title, start_at, end_at")
+  return patch
 }
 
 export interface PushPayload {
@@ -167,6 +233,8 @@ export interface PushPayload {
   tags: string[]
   expires_at?: string
   deadline?: string | null
+  /** Deprecated alias: syncs one linked calendar event (see guide).
+   * New code creates events via /api/calendar-events. */
   event_at?: string | null
   event_end?: string | null
   dedupe_key: string

@@ -11,6 +11,7 @@ import { answerSummary, withDisplayLabels } from "../src/lib/response"
 import type {
   Answer,
   Attachment,
+  CalendarEvent,
   ChatMessage,
   Decision,
   HistoryEntry,
@@ -94,8 +95,7 @@ function ticketFromRow(r: Row, rel: RelatedMaps, ticketId: string): Ticket {
     updated_at: String(r.updated_at),
     expires_at: str(r.expires_at),
     deadline: str(r.deadline),
-    event_at: str(r.event_at),
-    event_end: str(r.event_end),
+    events: rel.events.get(ticketId) ?? [],
     source_agent: String(r.source_agent) as Ticket["source_agent"],
     kind: String(r.kind) as Ticket["kind"],
     title: String(r.title),
@@ -129,6 +129,23 @@ interface RelatedMaps {
   responses: Map<string, ResponseRound[]>
   chat: Map<string, ChatMessage[]>
   attachments: Map<string, Attachment[]>
+  events: Map<string, CalendarEvent[]>
+}
+
+/** Sort key for an event start: date-only means that calendar day. */
+export const eventStartMs = (value: string): number =>
+  new Date(value.length === 10 ? `${value}T00:00:00` : value).getTime()
+
+export function calendarEventFromRow(r: Row): CalendarEvent {
+  return {
+    id: String(r.id),
+    reference_id: String(r.reference_id),
+    title: String(r.title),
+    start_at: String(r.start_at),
+    end_at: str(r.end_at),
+    created_at: String(r.created_at),
+    updated_at: String(r.updated_at),
+  }
 }
 
 function pushTo<K, V>(map: Map<K, V[]>, key: K, value: V) {
@@ -138,7 +155,7 @@ function pushTo<K, V>(map: Map<K, V[]>, key: K, value: V) {
 }
 
 function loadRelated(ids: string[]): RelatedMaps {
-  const rel: RelatedMaps = { history: new Map(), responses: new Map(), chat: new Map(), attachments: new Map() }
+  const rel: RelatedMaps = { history: new Map(), responses: new Map(), chat: new Map(), attachments: new Map(), events: new Map() }
   if (ids.length === 0) return rel
   const db = ensureMigrated()
   const ph = ids.map(() => "?").join(",")
@@ -186,6 +203,10 @@ function loadRelated(ids: string[]): RelatedMaps {
       if (list) m.attachments = list
     }
   }
+
+  const evs = db.prepare(`SELECT * FROM events WHERE reference_id IN (${ph}) ORDER BY reference_id, start_at, created_at`).all(...ids) as Row[]
+  for (const e of evs) pushTo(rel.events, String(e.reference_id), calendarEventFromRow(e))
+  for (const list of rel.events.values()) list.sort((a, b) => eventStartMs(a.start_at) - eventStartMs(b.start_at))
   return rel
 }
 
@@ -245,14 +266,14 @@ export function findTicketsByDedupe(dedupeKey: string): Ticket[] {
 // --- Persistence -----------------------------------------------------------
 
 const TICKET_COLS = [
-  "schema_version", "created_at", "updated_at", "expires_at", "deadline", "event_at", "event_end", "source_agent", "kind", "title", "short_title",
+  "schema_version", "created_at", "updated_at", "expires_at", "deadline", "source_agent", "kind", "title", "short_title",
   "summary", "recommendation", "waiting_on", "urgency", "tags", "status", "snoozed_until", "dedupe_key",
   "change_note", "links", "relates_to", "components", "questions", "provenance", "history_summary", "resolution",
 ] as const
 
 function ticketParams(t: Ticket): (string | number | null)[] {
   return [
-    t.schema_version, t.created_at, t.updated_at, t.expires_at ?? null, t.deadline ?? null, t.event_at ?? null, t.event_end ?? null, t.source_agent, t.kind, t.title,
+    t.schema_version, t.created_at, t.updated_at, t.expires_at ?? null, t.deadline ?? null, t.source_agent, t.kind, t.title,
     t.short_title ?? null, t.summary, t.recommendation ?? null, t.waiting_on ?? null, t.urgency,
     JSON.stringify(t.tags), t.status, t.snoozed_until ?? null, t.dedupe_key, t.change_note ?? null,
     JSON.stringify(t.links), JSON.stringify(t.relates_to), JSON.stringify(t.components),
@@ -414,4 +435,127 @@ export type { AgentRow }
 
 export function setAttachmentStorage(id: string, storagePath: string, bytes: number): void {
   ensureMigrated().prepare("UPDATE attachments SET storage_path=?, bytes=? WHERE id=?").run(storagePath, bytes, id)
+}
+
+// --- Calendar events -----------------------------------------------------------
+// Own resource over the events table; reference_id points at a ticket
+// or dashboard card (same tickets table). Ticket payloads embed the
+// linked rows read-only (loadRelated); mutations happen only here, so
+// persistTicket never touches this table.
+
+export interface StoredCalendarEvent extends CalendarEvent {
+  /** Owning agent of the referenced ticket/card (auth scoping). */
+  source_agent: string
+  reference_kind: string
+}
+
+const EVENT_SELECT = `SELECT e.*, t.source_agent AS ref_source_agent, t.kind AS ref_kind
+  FROM events e JOIN tickets t ON t.id = e.reference_id`
+
+function storedEventFromRow(r: Row): StoredCalendarEvent {
+  return {
+    ...calendarEventFromRow(r),
+    source_agent: String(r.ref_source_agent),
+    reference_kind: String(r.ref_kind),
+  }
+}
+
+export interface CalendarEventFilters {
+  referenceId?: string
+  sourceAgent?: string
+  from?: string
+  to?: string
+}
+
+export function listCalendarEvents(filters: CalendarEventFilters = {}): StoredCalendarEvent[] {
+  const db = ensureMigrated()
+  const where: string[] = []
+  const params: string[] = []
+  if (filters.referenceId) {
+    where.push("e.reference_id = ?")
+    params.push(filters.referenceId)
+  }
+  if (filters.sourceAgent) {
+    where.push("t.source_agent = ?")
+    params.push(filters.sourceAgent)
+  }
+  const rows = db
+    .prepare(`${EVENT_SELECT}${where.length ? ` WHERE ${where.join(" AND ")}` : ""} ORDER BY e.start_at, e.created_at`)
+    .all(...params) as Row[]
+  let events = rows.map(storedEventFromRow)
+  // Range filters compare parsed instants, not ISO text, so date-only
+  // and offset datetimes order correctly.
+  if (filters.from) events = events.filter((e) => eventStartMs(e.start_at) >= eventStartMs(filters.from!))
+  if (filters.to) events = events.filter((e) => eventStartMs(e.start_at) <= eventStartMs(filters.to!))
+  return events.sort((a, b) => eventStartMs(a.start_at) - eventStartMs(b.start_at))
+}
+
+export function getCalendarEvent(id: string): StoredCalendarEvent | null {
+  const row = ensureMigrated().prepare(`${EVENT_SELECT} WHERE e.id = ?`).get(id) as Row | null
+  return row ? storedEventFromRow(row) : null
+}
+
+function publishCalendarEvent(type: LiveEventType, ev: StoredCalendarEvent): void {
+  publishLive({
+    type,
+    ticket_id: ev.reference_id,
+    reference_id: ev.reference_id,
+    event_id: ev.id,
+    source_agent: ev.source_agent,
+    kind: ev.reference_kind,
+    title: ev.title,
+  })
+}
+
+export function insertCalendarEvent(ev: CalendarEvent): StoredCalendarEvent {
+  ensureMigrated()
+    .prepare("INSERT INTO events (id, reference_id, title, start_at, end_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .run(ev.id, ev.reference_id, ev.title, ev.start_at, ev.end_at ?? null, ev.created_at, ev.updated_at)
+  const saved = getCalendarEvent(ev.id)!
+  publishCalendarEvent("calendar_event.created", saved)
+  return saved
+}
+
+export function updateCalendarEvent(ev: CalendarEvent): StoredCalendarEvent {
+  ensureMigrated()
+    .prepare("UPDATE events SET reference_id = ?, title = ?, start_at = ?, end_at = ?, updated_at = ? WHERE id = ?")
+    .run(ev.reference_id, ev.title, ev.start_at, ev.end_at ?? null, ev.updated_at, ev.id)
+  const saved = getCalendarEvent(ev.id)!
+  publishCalendarEvent("calendar_event.updated", saved)
+  return saved
+}
+
+export function deleteCalendarEvent(id: string): StoredCalendarEvent | null {
+  const existing = getCalendarEvent(id)
+  if (!existing) return null
+  ensureMigrated().prepare("DELETE FROM events WHERE id = ?").run(id)
+  publishCalendarEvent("calendar_event.deleted", existing)
+  return existing
+}
+
+/** Deprecated event_at/event_end push alias: one deterministic linked
+ * event per ticket, the same id the migration backfill used. */
+export const legacyEventId = (ticketId: string) => `evt-legacy-${ticketId}`
+
+export function syncLegacyEvent(ticket: Ticket, startAt: string | null, endAt: string | null | undefined): void {
+  const id = legacyEventId(ticket.id)
+  if (!startAt) {
+    deleteCalendarEvent(id)
+    return
+  }
+  const existing = getCalendarEvent(id)
+  const now = new Date().toISOString()
+  const ev: CalendarEvent = {
+    id,
+    reference_id: ticket.id,
+    // Keep a title the owner/agent set via the events API; only the
+    // first sync inherits the ticket title.
+    title: existing?.title ?? ticket.title,
+    start_at: startAt,
+    end_at: endAt ?? undefined,
+    created_at: existing?.created_at ?? now,
+    updated_at: now,
+  }
+  if (existing) updateCalendarEvent(ev)
+  else insertCalendarEvent(ev)
 }

@@ -27,8 +27,9 @@ export const schemaDocument = {
       provenance: { basis: "string", infoAge: "ISO timestamp", confidence: "high|medium|low" },
       expires_at: "ISO timestamp? (decision lapses)",
       deadline: "ISO date or datetime, nullable (must act by; calendar + chip; null clears)",
-      event_at: "ISO date or datetime, nullable (when it happens; calendar + dashboard card date; null clears)",
-      event_end: "ISO date or datetime, nullable (event end; requires event_at, must not precede it)",
+      event_at: "DEPRECATED alias, nullable: syncs one linked calendar event. Prefer POST /api/calendar-events (many events per ticket/card). Null deletes the aliased event",
+      event_end: "DEPRECATED alias end for event_at, nullable (requires event_at, must not precede it)",
+      events: "CalendarEvent[] linked to this ticket/card, soonest first, read-only in ticket payloads (see calendar_event below)",
     },
     notes: [
       "UI always offers a Custom free-form answer per question; do not add your own free-text option.",
@@ -37,6 +38,26 @@ export const schemaDocument = {
       "Cross-agent input is a suggestion via chat; only the owning agent mutates a ticket.",
       "Delivery is durable poll: GET /api/decisions, ack via POST /api/decisions/:id/ack. Idempotency key is (ticket_id, decision_id).",
     ],
+  },
+  calendar_event: {
+    description:
+      "Own resource at /api/calendar-events (GET /api/events is the SSE live stream, not this). One row per happening, linked to a ticket or dashboard card by reference_id; many events per reference. Agents only see/mutate events on their own tickets/cards; the owner sees all.",
+    endpoints: [
+      "GET /api/calendar-events?reference_id=&from=&to= (soonest first)",
+      "POST /api/calendar-events {reference_id, title, start_at, end_at?}",
+      "GET /api/calendar-events/{id}",
+      "PATCH /api/calendar-events/{id} {reference_id?, title?, start_at?, end_at? (null clears)}",
+      "DELETE /api/calendar-events/{id}",
+    ],
+    fields: {
+      id: "string",
+      reference_id: "existing ticket or dashboard card id (alias on input: referenceId)",
+      title: "string, one line (the happening, e.g. the show, the installment)",
+      start_at: "ISO date (that calendar day) or datetime (alias: start)",
+      end_at: "ISO date or datetime, optional, must not precede start_at (alias: end)",
+      created_at: "ISO timestamp",
+      updated_at: "ISO timestamp",
+    },
   },
   blocks: BLOCK_TYPES,
   statuses: ["open", "responded", "done", "dismissed", "snoozed", "resolved", "withdrawn", "acknowledged"],

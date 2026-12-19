@@ -342,6 +342,25 @@ const SAMPLE_OPTION_TICKET: Ticket = {
   history_summary: [],
   chat: [],
   attachments: [],
+  events: [
+    {
+      id: "demo-event-1",
+      reference_id: "demo-options",
+      title: "Demo installment due",
+      start_at: fromNow(3 * 24 * 60),
+      created_at: hoursAgo(2),
+      updated_at: hoursAgo(2),
+    },
+    {
+      id: "demo-event-2",
+      reference_id: "demo-options",
+      title: "Demo show night",
+      start_at: fromNow(10 * 24 * 60),
+      end_at: fromNow(10 * 24 * 60 + 120),
+      created_at: hoursAgo(2),
+      updated_at: hoursAgo(2),
+    },
+  ],
 }
 
 

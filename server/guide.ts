@@ -78,28 +78,64 @@ yours, e.g. "pr-412-merge-hold"), \`title\` (one plain line), \`summary\`
 (sources; always cite sources, quote blocks require a source link),
 \`provenance: {basis, infoAge, confidence}\`, \`short_title\` (~40 chars,
 board view), \`tags\`, \`questions\`, \`components\` (evidence blocks).
-Dates: three explicit fields, not a dates array, because each means
-something different and the UI treats them differently. All take an
-ISO date (\`YYYY-MM-DD\`, that calendar day) or a datetime; \`null\`
-clears, omitting leaves the stored value alone on update.
+Dates: a \`deadline\` on the ticket, plus calendar events as their own
+resource (next section), because they mean different things and the
+UI treats them differently. All take an ISO date (\`YYYY-MM-DD\`, that
+calendar day) or a datetime; \`null\` clears \`deadline\`, omitting it
+leaves the stored value alone on update.
 
 - \`deadline\`: must act by. Renders on the calendar as a deadline and
   as a chip on the ticket, turning urgent when near or past. Example:
   download the clips before the service retires on Jan 25.
-- \`event_at\` / \`event_end\`: when the thing itself happens.
-  Renders on the calendar as an event and as the date on dashboard
-  cards. Example: concert Feb 7 8pm, unload Dec 22 10am. \`event_end\`
-  is optional, requires \`event_at\`, and must not precede it. A ticket
-  can carry both a deadline and an event (buy tickets by Friday for
-  the Feb 7 show).
+- Calendar events: when things themselves happen. A ticket or card
+  can carry many (installment due Dec 20, show Feb 7 8pm), each with
+  its own title and start/end range. See below.
 - \`expires_at\`: the decision itself lapses after this. Not a due
   date and not an event.
 
-Dashboard cards should almost always carry \`event_at\` (the day the
-card is about) or \`deadline\` (the day action is due); undated cards
-sort last. Dates inside agenda/timeline blocks are evidence for
-reading, not scheduling: the calendar and sorting only see these
-fields, so put the real date in the field even if a block repeats it.
+Dashboard cards should almost always carry a linked calendar event
+(the day the card is about) or a \`deadline\` (the day action is due);
+undated cards sort last, and the card date chip shows the next linked
+event. Dates inside agenda/timeline blocks are evidence for reading,
+not scheduling: the calendar and sorting only see deadlines and
+calendar events, so put the real date there even if a block repeats
+it.
+
+## Calendar events
+
+Events are their own resource at \`/api/calendar-events\` (careful:
+\`GET /api/events\` is the SSE live stream, not this). Each event links
+to one ticket or dashboard card by \`reference_id\` (both live in the
+same tickets table; \`kind\` distinguishes), and one reference can
+carry many events. Push the ticket/card first, take its \`id\` from
+the response, then create its events:
+
+- \`POST /api/calendar-events {reference_id, title, start_at, end_at?}\`
+  \`reference_id\` must exist (agents: only your own tickets/cards, else
+  404). \`start_at\`/\`end_at\` are ISO dates or datetimes; \`end_at\` is
+  optional and must not precede \`start_at\` (a date-only end means the
+  end of that day). Aliases \`referenceId\`/\`start\`/\`end\` are accepted
+  on input; responses use the canonical names.
+- \`GET /api/calendar-events?reference_id=&from=&to=\` soonest first;
+  \`GET /api/calendar-events/{id}\` for one.
+- \`PATCH /api/calendar-events/{id} {reference_id?, title?, start_at?,
+  end_at?}\` partial; \`end_at: null\` clears the end.
+- \`DELETE /api/calendar-events/{id}\`.
+
+Ticket payloads embed the linked rows as \`events: [{id, reference_id,
+title, start_at, end_at?, created_at, updated_at}]\`, soonest first,
+read-only there. The calendar renders events plus ticket deadlines
+and snoozed returns; ticket/card detail lists the linked events.
+
+Example: a concerts dashboard card gets three events: installment due
+2026-12-20, the Feb 7 show \`2027-02-07T20:00:00-05:00\`, and the May 4
+show \`2027-05-04\`. A ticket can also carry a \`deadline\` alongside
+(buy tickets by Friday for the Feb 7 show).
+
+Deprecated: the old single \`event_at\`/\`event_end\` ticket fields are
+still accepted on push/patch as an alias syncing one linked event
+(\`event_at: null\` deletes that aliased event). Do not use them in new
+code; they cannot express more than one happening.
 
 Update discipline: re-push with the same \`dedupe_key\` and a one-line
 \`change_note\` ("CI went green") instead of creating duplicates. Only
@@ -173,6 +209,8 @@ only (re-read state through REST, frames are hints):
   \`ticket.done\` \`ticket.dismissed\` \`ticket.snoozed\`
   \`ticket.resolved\` \`ticket.withdrawn\` \`ticket.acknowledged\`
 - \`dashboard.updated\` (a dashboard-kind ticket changed)
+- \`calendar_event.created\` \`calendar_event.updated\`
+  \`calendar_event.deleted\` (frames carry \`event_id\` + \`reference_id\`)
 - \`delivery.updated\` (a round's delivery state changed)
 - \`agent.created\` \`agent.updated\` \`agent.deleted\`,
   \`profile.updated\`, \`instance.wiped\`

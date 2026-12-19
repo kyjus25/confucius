@@ -18,7 +18,7 @@ import {
 } from "lucide-react"
 import type { AgentId, Ticket, TicketKind, DeliveryStatus, Resolution, Urgency } from "@/lib/types"
 import { agentInitials, agentName, initialsOf } from "@/lib/agents"
-import { deadlineLabel, deadlineTone, eventLabel } from "@/lib/format"
+import { deadlineLabel, deadlineTone, eventLabel, nextCalendarEvent } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { useAgents, useLiveStatus, useMe, type LiveStatus } from "@/lib/queries"
@@ -165,12 +165,21 @@ export function ResolutionBadge({ kind }: { kind: Resolution["kind"] }) {
   )
 }
 
+/** Date chip from the next linked calendar event (+N when the
+ * ticket/card carries more). */
 export function EventChip({ ticket, className }: { ticket: Ticket; className?: string }) {
-  if (!ticket.event_at) return null
+  const next = nextCalendarEvent(ticket.events)
+  if (!next) return null
+  const extra = (ticket.events?.length ?? 0) - 1
   return (
-    <Badge variant="outline" className={cn("gap-1 border-info/30 bg-info/10 font-normal text-info", className)}>
+    <Badge
+      variant="outline"
+      title={next.title}
+      className={cn("gap-1 border-info/30 bg-info/10 font-normal text-info", className)}
+    >
       <CalendarIcon className="size-3" />
-      {eventLabel(ticket.event_at, ticket.event_end)}
+      {eventLabel(next.start_at, next.end_at)}
+      {extra > 0 ? <span className="text-info/70">+{extra}</span> : null}
     </Badge>
   )
 }

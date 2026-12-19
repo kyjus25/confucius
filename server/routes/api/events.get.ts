@@ -7,7 +7,7 @@ defineRouteMeta({
   openAPI: {
     summary: "Live updates (Server-Sent Events)",
     description:
-      "One global SSE stream per session, consumed with sse.js (it rides XHR, so auth travels in the Authorization header or the session cookie, never the URL). Named events: ticket.created, ticket.updated, ticket.responded, ticket.done, ticket.dismissed, ticket.snoozed, ticket.resolved, ticket.withdrawn, ticket.acknowledged, dashboard.updated, agent.created, agent.updated, agent.deleted, profile.updated, delivery.updated, instance.wiped. Frames carry ids/status only; re-read state through the REST endpoints. No replay: refetch on reconnect. Server sends `retry: 3000` and a comment heartbeat every 5s. Agents only receive events for their own tickets and themselves.",
+      "One global SSE stream per session, consumed with sse.js (it rides XHR, so auth travels in the Authorization header or the session cookie, never the URL). Named events: ticket.created, ticket.updated, ticket.responded, ticket.done, ticket.dismissed, ticket.snoozed, ticket.resolved, ticket.withdrawn, ticket.acknowledged, dashboard.updated, calendar_event.created, calendar_event.updated, calendar_event.deleted, agent.created, agent.updated, agent.deleted, profile.updated, delivery.updated, instance.wiped. Calendar-event CRUD lives at /api/calendar-events; this stream is only live-update hints. Frames carry ids/status only; re-read state through the REST endpoints. No replay: refetch on reconnect. Server sends `retry: 3000` and a comment heartbeat every 5s. Agents only receive events for their own tickets and themselves.",
     tags: ["Agent"],
     security: [{ bearerAuth: [] }],
     responses: {

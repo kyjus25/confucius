@@ -67,7 +67,7 @@ export function DashboardCard({ ticket, className, onOpen }: { ticket: Ticket; c
             </Badge>
           )}
         </div>
-        {(ticket.event_at || ticket.deadline) && (
+        {((ticket.events?.length ?? 0) > 0 || ticket.deadline) && (
           <div className="flex flex-wrap items-center gap-1.5">
             <EventChip ticket={ticket} />
             <DeadlineChip ticket={ticket} />

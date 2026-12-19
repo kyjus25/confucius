@@ -47,6 +47,7 @@ function ticket(seed: Seed): Ticket {
     history_summary: [],
     chat: [],
     attachments: [],
+    events: [],
     ...seed,
   }
 }

@@ -119,8 +119,34 @@ export function eventLabel(start: string, end?: string): string {
   return out
 }
 
-/** Nearest scheduling date on a ticket (event or deadline), for sorting. */
-export function ticketDateMs(t: { event_at?: string; deadline?: string }): number | null {
-  const times = [t.event_at, t.deadline].filter(Boolean).map((v) => parseDeadline(v as string).getTime()).filter((n) => !Number.isNaN(n))
-  return times.length ? Math.min(...times) : null
+/** The linked event a date chip should show: the next one that has
+ * not ended yet, else the most recent past one. Events arrive
+ * soonest-first from the API, but sort defensively. */
+export function nextCalendarEvent<T extends { start_at: string; end_at?: string }>(
+  events: readonly T[] | undefined,
+  now = Date.now(),
+): T | undefined {
+  if (!events?.length) return undefined
+  const sorted = [...events].sort((a, b) => parseDeadline(a.start_at).getTime() - parseDeadline(b.start_at).getTime())
+  const endMs = (e: T) => {
+    const end = e.end_at ?? e.start_at
+    const ms = parseDeadline(end).getTime()
+    return /^\d{4}-\d{2}-\d{2}$/.test(end) ? ms + DAY - 1 : ms
+  }
+  return sorted.find((e) => endMs(e) >= now) ?? sorted[sorted.length - 1]
+}
+
+/** Nearest scheduling date on a ticket (next linked event or
+ * deadline), for sorting: soonest upcoming, else most recent past. */
+export function ticketDateMs(
+  t: { events?: readonly { start_at: string }[]; deadline?: string },
+  now = Date.now(),
+): number | null {
+  const times = [...(t.events ?? []).map((e) => e.start_at), t.deadline]
+    .filter(Boolean)
+    .map((v) => parseDeadline(v as string).getTime())
+    .filter((n) => !Number.isNaN(n))
+  if (!times.length) return null
+  const upcoming = times.filter((n) => n >= now)
+  return upcoming.length ? Math.min(...upcoming) : Math.max(...times)
 }

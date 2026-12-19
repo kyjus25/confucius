@@ -21,6 +21,9 @@ export type LiveEventType =
   | "ticket.withdrawn"
   | "ticket.acknowledged"
   | "dashboard.updated"
+  | "calendar_event.created"
+  | "calendar_event.updated"
+  | "calendar_event.deleted"
   | "agent.created"
   | "agent.updated"
   | "agent.deleted"
@@ -39,6 +42,9 @@ export interface LiveEvent {
   agent_id?: string
   delivery?: string
   decision_id?: string
+  /** Calendar-event frames: the event and its linked ticket/card. */
+  event_id?: string
+  reference_id?: string
 }
 
 interface Subscriber {

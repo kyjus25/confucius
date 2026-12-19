@@ -224,6 +224,22 @@ export interface Provenance {
   confidence?: "high" | "medium" | "low"
 }
 
+/** A calendar event: its own resource (CRUD at /api/calendar-events;
+ * GET /api/events stays the SSE live stream), linked to one ticket or
+ * dashboard card via reference_id. A reference can carry many events
+ * (installment due, show night, ...). start_at/end_at are ISO dates
+ * (that calendar day) or datetimes; end_at is optional and must not
+ * precede start_at. */
+export interface CalendarEvent {
+  id: string
+  reference_id: string
+  title: string
+  start_at: string
+  end_at?: string
+  created_at: string
+  updated_at: string
+}
+
 export interface Ticket {
   id: string
   schema_version: number
@@ -231,12 +247,13 @@ export interface Ticket {
   updated_at: string
   expires_at?: string
   // Due date (ISO date or datetime), shown on the calendar. Distinct
-  // from expires_at, which is when the decision itself lapses.
+  // from expires_at, which is when the decision itself lapses, and
+  // from linked calendar events, which are when things happen.
   deadline?: string
-  // When the thing itself happens (concert, unload, appointment).
-  // event_end is optional; date-only means that calendar day.
-  event_at?: string
-  event_end?: string
+  // Linked calendar events, soonest first. Read-only here: mutate via
+  // /api/calendar-events. (Replaces the single event_at/event_end
+  // pair; those push fields remain as a deprecated alias, see guide.)
+  events: CalendarEvent[]
   source_agent: AgentId
   kind: TicketKind
   title: string

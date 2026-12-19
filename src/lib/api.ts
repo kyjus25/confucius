@@ -1,7 +1,7 @@
 // Real API client. Every call is a fetch to
 // the Nitro routes in server/routes/api (OpenAPI at /_openapi.json).
 // Auth: httpOnly session cookie (browser) set by POST /api/session.
-import type { Agent, Answer, Attachment, Ticket } from "./types"
+import type { Agent, Answer, Attachment, CalendarEvent, Ticket } from "./types"
 import { getSessionMe, type Me } from "./session"
 
 export type { Me }
@@ -46,6 +46,18 @@ export const api = {
   },
   listTickets: () => req<Ticket[]>("/api/tickets"),
   getTicket: (id: string) => req<Ticket>(`/api/tickets/${encodeURIComponent(id)}`),
+  // Calendar events (own resource; /api/events is the SSE stream).
+  listCalendarEvents: (referenceId?: string) =>
+    req<CalendarEvent[]>(`/api/calendar-events${referenceId ? `?reference_id=${encodeURIComponent(referenceId)}` : ""}`),
+  getCalendarEvent: (id: string) => req<CalendarEvent>(`/api/calendar-events/${encodeURIComponent(id)}`),
+  createCalendarEvent: (input: { reference_id: string; title: string; start_at: string; end_at?: string }) =>
+    post<CalendarEvent>("/api/calendar-events", input),
+  updateCalendarEvent: (
+    id: string,
+    patch: Partial<{ reference_id: string; title: string; start_at: string; end_at: string | null }>,
+  ) => req<CalendarEvent>(`/api/calendar-events/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(patch) }),
+  deleteCalendarEvent: (id: string) =>
+    req<void>(`/api/calendar-events/${encodeURIComponent(id)}`, { method: "DELETE" }),
   listAgents: () => req<Agent[]>("/api/agents"),
   respond: (id: string, answers: Answer[]) => post<Ticket>(`/api/tickets/${id}/decide`, { answers }),
   dismiss: (id: string, reason: string) => post<Ticket>(`/api/tickets/${id}/dismiss`, { reason }),
