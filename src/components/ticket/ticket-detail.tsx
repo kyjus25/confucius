@@ -59,7 +59,7 @@ export function TicketDetailContent({
 
   return (
     <div>
-<div className={variant === "drawer" ? "grid gap-8" : "grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]"}>
+<div className={variant === "drawer" ? "grid grid-cols-[minmax(0,1fr)] gap-8" : "grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]"}>
   {/* Main column */}
   <div className="min-w-0 space-y-6">
     {/* Header */}

@@ -118,7 +118,7 @@ function SettingsPage() {
                   <FieldDescription>Flag older tickets as Stale.</FieldDescription>
                 </FieldContent>
                 <Select value={staleDays} onValueChange={setStaleDays}>
-                  <SelectTrigger size="sm" className="w-32">
+                  <SelectTrigger size="sm" className="w-40 shrink-0">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -141,7 +141,7 @@ function SettingsPage() {
             </CardTitle>
           </CardHeader>
           <CardContent className="px-4">
-            <ul className="grid gap-x-8 divide-y text-xs sm:grid-cols-2">
+            <ul className="grid grid-cols-[minmax(0,1fr)] gap-x-8 divide-y text-xs sm:grid-cols-2">
               {SHORTCUTS.map(([label, keys]) => (
                 <li key={label} className="flex items-center justify-between gap-2 py-2">
                   <span className="text-muted-foreground">{label}</span>
@@ -171,16 +171,16 @@ function SettingsPage() {
             </CardTitle>
           </CardHeader>
           <CardContent className="px-4">
-            <dl className="grid grid-cols-[minmax(8rem,auto)_1fr] gap-x-4 gap-y-2.5 text-sm">
+            <dl className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-sm sm:grid-cols-[minmax(8rem,auto)_minmax(0,1fr)]">
               <dt className="text-muted-foreground">Host</dt>
-              <dd className="font-mono text-xs">confucius.example.com (private network)</dd>
+              <dd className="min-w-0 font-mono text-xs break-all">confucius.example.com (private network)</dd>
               <dt className="text-muted-foreground">Storage</dt>
-              <dd className="inline-flex items-center gap-1.5 text-xs">
+              <dd className="inline-flex min-w-0 flex-wrap items-center gap-1.5 text-xs break-all">
                 <DatabaseIcon className="size-3.5 text-muted-foreground" />
                 SQLite (WAL) · <span className="font-mono">/data/confucius.db</span>
               </dd>
               <dt className="text-muted-foreground">Wake receiver</dt>
-              <dd className="font-mono text-xs">http://relay-receiver.example.internal:4100/wake</dd>
+              <dd className="min-w-0 font-mono text-xs break-all">http://relay-receiver.example.internal:4100/wake</dd>
               <dt className="text-muted-foreground">Schema version</dt>
               <dd>
                 <Badge variant="outline" className="font-mono text-[11px]">

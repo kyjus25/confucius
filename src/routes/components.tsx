@@ -371,7 +371,7 @@ function BlockShowcase({ name, purpose, block }: { name: string; purpose: string
   }
 
   return (
-    <Card className="gap-4 py-5 shadow-none">
+    <Card className="min-w-0 gap-4 py-5 shadow-none">
       <CardHeader className="px-4">
         <div className="flex items-start justify-between gap-2">
           <div className="space-y-1">
@@ -422,7 +422,7 @@ function ComponentsPage() {
       />
 
       <Tabs defaultValue="blocks" className="space-y-6">
-        <TabsList>
+        <TabsList className="max-w-full justify-start overflow-x-auto">
           <TabsTrigger value="blocks">Block vocabulary ({BLOCK_SAMPLES.length})</TabsTrigger>
           <TabsTrigger value="options">Ticket options & exits</TabsTrigger>
           <TabsTrigger value="stages">Completion & delivery</TabsTrigger>
@@ -431,7 +431,7 @@ function ComponentsPage() {
 
         {/* 1. Typed block vocabulary */}
         <TabsContent value="blocks" className="space-y-4">
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2">
             {BLOCK_SAMPLES.map((s) => (
               <BlockShowcase key={s.name} {...s} />
             ))}
@@ -440,7 +440,7 @@ function ComponentsPage() {
 
         {/* 2. Ticket options & exits */}
         <TabsContent value="options" className="space-y-6">
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-2">
             <Card className="py-5 shadow-none">
               <CardHeader className="px-4">
                 <CardTitle className="text-sm">List layout (ticket detail)</CardTitle>
@@ -532,7 +532,7 @@ function ComponentsPage() {
                     </React.Fragment>
                   ))}
                 </div>
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {deliveryOrder.map((s) => (
                     <div key={s} className="space-y-1 rounded-lg border p-3">
                       <DeliveryBadge status={s} attempts={s === "retrying" ? 3 : undefined} />
@@ -548,7 +548,7 @@ function ComponentsPage() {
             <SectionHeading
               title="Ticket resolutions (closed & frozen)"
             />
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {resolutionKinds.map((r) => (
                 <Card key={r.kind} className="gap-2 py-4 shadow-none">
                   <CardHeader className="px-4 pb-0">
@@ -565,7 +565,7 @@ function ComponentsPage() {
 
           <section>
             <SectionHeading title="Update-in-place & cross-agent rules" />
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2">
               <Card className="gap-2 py-4 shadow-none">
                 <CardHeader className="px-4 pb-0">
                   <CardTitle className="flex items-center gap-2 text-sm">
@@ -591,7 +591,7 @@ function ComponentsPage() {
 
         {/* 4. Dashboard & graphs */}
         <TabsContent value="dashboards" className="space-y-4">
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2">
             {dashboards.map((c) => (
               <DashboardCard key={c.id} ticket={c} />
             ))}

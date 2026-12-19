@@ -118,11 +118,11 @@ function AgentsPage() {
             <TableHeader className="bg-muted/50">
               <TableRow>
                 <TableHead className="h-9 text-xs">Ticket</TableHead>
-                <TableHead className="h-9 text-xs">Agent</TableHead>
+                <TableHead className="hidden h-9 text-xs sm:table-cell">Agent</TableHead>
                 <TableHead className="h-9 text-xs">Decision</TableHead>
                 <TableHead className="hidden h-9 text-xs xl:table-cell">Idempotency key</TableHead>
                 <TableHead className="h-9 text-xs">Delivery</TableHead>
-                <TableHead className="h-9 text-right text-xs">Action</TableHead>
+                <TableHead className="hidden h-9 text-right text-xs sm:table-cell">Action</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -135,7 +135,7 @@ function AgentsPage() {
                         <Skeleton className="h-3.5 w-16" />
                       </div>
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="hidden sm:table-cell">
                       <Skeleton className="h-4 w-20" />
                     </TableCell>
                     <TableCell>
@@ -147,7 +147,7 @@ function AgentsPage() {
                     <TableCell>
                       <Skeleton className="h-5 w-20 rounded-full" />
                     </TableCell>
-                    <TableCell />
+                    <TableCell className="hidden sm:table-cell" />
                   </TableRow>
                 ))}
               {decisions.map((c) => {
@@ -155,29 +155,35 @@ function AgentsPage() {
                 const needsRetry = d.delivery === "retrying" || d.delivery === "failed"
                 return (
                   <TableRow key={d.id}>
-                    <TableCell className="max-w-[14rem] sm:max-w-xs">
+                    <TableCell className="max-w-[7.5rem] sm:max-w-xs">
                       <Link to="/tickets/$ticketId" params={{ ticketId: c.id }} className="block truncate font-medium hover:underline underline-offset-4">
                         {c.title}
                       </Link>
                       <span className="text-xs text-muted-foreground">{relative(d.at)}</span>
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="hidden sm:table-cell">
                       <span className="inline-flex items-center gap-1.5 text-xs">
                         <AgentAvatar id={c.source_agent} className="size-5 text-[9px]" />
                         {agentName(c.source_agent)}
                       </span>
                     </TableCell>
-                    <TableCell className="text-xs">
-                      <span className="font-medium">{d.optionLabel ?? "Dismissed"}</span>
+                    <TableCell className="max-w-[5.5rem] text-xs sm:max-w-none">
+                      <span className="block truncate font-medium sm:inline">{d.optionLabel ?? "Dismissed"}</span>
                       {d.note && <span className="block max-w-44 truncate text-muted-foreground">“{d.note}”</span>}
                     </TableCell>
                     <TableCell className="hidden font-mono text-[11px] text-muted-foreground xl:table-cell">
                       {c.id}:{d.id}
                     </TableCell>
                     <TableCell>
-                      <DeliveryBadge status={d.delivery} attempts={d.attempts} />
+                      <DeliveryBadge status={d.delivery} attempts={d.attempts} className="flex-wrap" />
+                      {needsRetry && (
+                        <Button size="xs" variant="outline" className="mt-1.5 flex sm:hidden" onClick={() => retryDelivery.mutate({ id: c.id })}>
+                          <RotateCwIcon />
+                          Retry
+                        </Button>
+                      )}
                     </TableCell>
-                    <TableCell className="text-right">
+                    <TableCell className="hidden text-right sm:table-cell">
                       {needsRetry ? (
                         <Button size="xs" variant="outline" onClick={() => retryDelivery.mutate({ id: c.id })}>
                           <RotateCwIcon />
@@ -201,7 +207,7 @@ function AgentsPage() {
           title="Registered agents"
           count={agentsPending ? undefined : agents.length}
         />
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2 lg:grid-cols-3">
           {agentsPending && (
             <>
               <DashboardCardSkeleton lines={2} />

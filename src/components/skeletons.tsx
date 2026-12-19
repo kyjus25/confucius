@@ -98,7 +98,7 @@ export function TicketDetailSkeleton() {
   // TicketDetailContent: chips, title, buttons, summary. Rail labels
   // are static, so they render as real text.
   return (
-    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]" aria-hidden>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]" aria-hidden>
       <div className="min-w-0 space-y-6">
         <header className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">

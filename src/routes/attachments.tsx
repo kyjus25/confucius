@@ -98,7 +98,7 @@ function AttachmentsPage() {
             <TableHeader className="bg-muted/50">
               <TableRow>
                 <TableHead className="h-9 text-xs">File</TableHead>
-                <TableHead className="h-9 text-xs">Ticket</TableHead>
+                <TableHead className="hidden h-9 text-xs sm:table-cell">Ticket</TableHead>
                 <TableHead className="hidden h-9 text-xs sm:table-cell">From</TableHead>
                 <TableHead className="hidden h-9 text-xs md:table-cell">Added</TableHead>
                 <TableHead className="h-9 text-right text-xs">Actions</TableHead>
@@ -117,7 +117,7 @@ function AttachmentsPage() {
                         </div>
                       </div>
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="hidden sm:table-cell">
                       <Skeleton className="h-4 w-48 max-w-full" />
                     </TableCell>
                     <TableCell className="hidden sm:table-cell">
@@ -139,15 +139,16 @@ function AttachmentsPage() {
                           <f.icon className="size-4" />
                         </span>
                         <div className="min-w-0">
-                          <p className="truncate text-sm font-medium">{r.attachment.name}</p>
+                          <p className="max-w-[10.5rem] truncate text-sm font-medium sm:max-w-none">{r.attachment.name}</p>
                           <p className="text-xs text-muted-foreground">
                             {f.label} · {r.attachment.size}
                             {r.source === "thread" ? " · in thread" : ""}
                           </p>
+                          <p className="max-w-[10.5rem] truncate text-xs text-muted-foreground sm:hidden">{r.ticket.title}</p>
                         </div>
                       </div>
                     </TableCell>
-                    <TableCell className="max-w-xs">
+                    <TableCell className="hidden max-w-xs sm:table-cell">
                       <Link
                         to="/tickets/$ticketId"
                         params={{ ticketId: r.ticket.id }}

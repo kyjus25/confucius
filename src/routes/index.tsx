@@ -90,7 +90,7 @@ function Home() {
           <AlertTitle>{urgent.length === 1 ? "One ticket can't wait" : `${urgent.length} tickets can't wait`}</AlertTitle>
           <AlertDescription className="flex flex-wrap items-center gap-x-3">
             {urgent.map((c) => (
-              <button key={c.id} onClick={() => setDrawerId(c.id)} className="font-medium text-foreground underline-offset-4 hover:underline">
+              <button key={c.id} onClick={() => setDrawerId(c.id)} className="text-left font-medium text-foreground underline-offset-4 hover:underline">
                 {c.title}
               </button>
             ))}
@@ -99,7 +99,7 @@ function Home() {
       )}
 
       {/* Stats */}
-      <section className="mb-10 grid grid-cols-2 gap-3 lg:grid-cols-4 *:data-[slot=ticket]:gap-2 *:data-[slot=ticket]:py-4 *:data-[slot=ticket]:shadow-none">
+      <section className="mb-10 grid grid-cols-[repeat(2,minmax(0,1fr))] gap-3 lg:grid-cols-4 *:data-[slot=ticket]:gap-2 *:data-[slot=ticket]:py-4 *:data-[slot=ticket]:shadow-none">
         <Card>
           <CardHeader className="px-4">
             <CardDescription>Open decisions</CardDescription>
@@ -161,7 +161,7 @@ function Home() {
       </section>
 
       {/* Needs decision + life */}
-      <section className="mb-10 grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <section className="mb-10 grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div>
           <SectionHeading
             title="Needs your decision"
@@ -202,7 +202,7 @@ function Home() {
       {/* Dashboard */}
       <section>
         <SectionHeading title="Dashboard" />
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2">
           {isPending ? (
             <>
               <DashboardCardSkeleton />

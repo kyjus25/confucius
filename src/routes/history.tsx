@@ -87,7 +87,7 @@ function HistoryPage() {
           onValueChange={(v) => setResolution(v || "all")}
           variant="outline"
           size="sm"
-          className="flex-wrap"
+          className="max-w-full flex-nowrap overflow-x-auto"
         >
           <ToggleGroupItem value="all">All ({isPending ? "\u00a0" : counts.all})</ToggleGroupItem>
           <ToggleGroupItem value="Done">Done ({isPending ? "\u00a0" : counts.Done})</ToggleGroupItem>

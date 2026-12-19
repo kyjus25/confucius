@@ -69,7 +69,7 @@ export function Page({
           </Button>
         </div>
       </header>
-      <main className={cn("mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8", className)}>{children}</main>
+      <main className={cn("mx-auto w-full max-w-6xl min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8", className)}>{children}</main>
     </>
   )
 }

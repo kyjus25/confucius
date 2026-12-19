@@ -125,7 +125,7 @@ function CalendarPage() {
         </ToggleGroup>
       </PageTitle>
 
-      <div className="grid gap-8 lg:grid-cols-[auto_minmax(0,1fr)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[auto_minmax(0,1fr)]">
         <div className="space-y-3">
           <UiCard className="w-fit py-3 shadow-none">
             <CardContent className="px-3">

@@ -290,9 +290,9 @@ function InboxPage() {
   }
 
   const renderBoard = () => (
-    <div className="flex gap-3 overflow-x-auto pb-2">
+    <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 sm:snap-none">
       {boardColumns.map((col) => (
-        <section key={col.id} className="min-w-64 flex-1 rounded-xl border bg-muted/25 p-2">
+        <section key={col.id} className="w-[85%] max-w-80 shrink-0 snap-start rounded-xl border bg-muted/25 p-2 sm:w-auto sm:max-w-none sm:min-w-64 sm:flex-1">
           <h2 className="flex items-center gap-2 px-2 py-1 text-sm font-semibold">
             {col.title}
             <span className="min-w-5 rounded-full bg-muted px-1.5 py-px text-center text-xs font-medium text-muted-foreground tabular">

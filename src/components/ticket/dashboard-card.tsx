@@ -22,7 +22,7 @@ export function DashboardCard({ ticket, className, onOpen }: { ticket: Ticket; c
 
   return (
     <Card
-      className={cn("h-full gap-4 py-5 shadow-none", onOpen && "cursor-pointer", className)}
+      className={cn("h-full min-w-0 gap-4 py-5 shadow-none", onOpen && "cursor-pointer", className)}
       onClick={
         onOpen
           ? (e) => {
@@ -98,7 +98,7 @@ export function DashboardCard({ ticket, className, onOpen }: { ticket: Ticket; c
           </div>
         </CardAction>
       </CardHeader>
-      <CardContent className="flex min-h-0 flex-1 flex-col px-4">
+      <CardContent className="flex min-h-0 min-w-0 flex-1 flex-col px-4">
         <Blocks
           blocks={ticket.components}
           className="min-h-0 flex-1"

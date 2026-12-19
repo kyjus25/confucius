@@ -102,7 +102,7 @@ function Sparkline({ data, className }: { data: number[]; className?: string }) 
   const h = 20
   const pts = data.map((d, i) => `${(i / (data.length - 1)) * w},${h - ((d - min) / (max - min || 1)) * h}`).join(" ")
   return (
-    <svg viewBox={`-2 -2 ${w + 4} ${h + 4}`} className={cn("h-5 w-16 overflow-visible", className)} aria-hidden>
+    <svg viewBox={`-2 -2 ${w + 4} ${h + 4}`} className={cn("h-5 w-12 shrink-0 overflow-visible sm:w-16", className)} aria-hidden>
       <polygon points={`${pts} ${w},${h} 0,${h}`} fill="currentColor" opacity={0.15} stroke="none" />
       <polyline points={pts} fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" />
     </svg>
@@ -111,9 +111,9 @@ function Sparkline({ data, className }: { data: number[]; className?: string }) 
 
 function StatRow({ stats }: Extract<Block, { type: "stat_row" }>) {
   return (
-    <div className="grid grid-cols-2 overflow-hidden rounded-lg border sm:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]">
+    <div className="grid grid-cols-[repeat(2,minmax(0,1fr))] overflow-hidden rounded-lg border sm:grid-cols-[repeat(auto-fit,minmax(min(9rem,100%),1fr))]">
       {stats.map((s, i) => (
-        <div key={i} className="flex flex-col gap-1 border-b border-r p-4 last:border-r-0 sm:border-b-0 [&:nth-child(2n)]:border-r-0 sm:[&:nth-child(2n)]:border-r sm:last:border-r-0">
+        <div key={i} className={cn("flex min-w-0 flex-col gap-1 border-b border-r p-3 last:border-r-0 sm:p-4 sm:border-b-0 [&:nth-child(2n)]:border-r-0 sm:[&:nth-child(2n)]:border-r sm:last:border-r-0", stats.length % 2 === 1 && i === stats.length - 1 && "col-span-2 border-r-0 sm:col-span-1")}>
           <span className="text-xs text-muted-foreground">{s.label}</span>
           <div className="flex flex-wrap items-end justify-between gap-x-2 gap-y-1">
             <span className="tabular text-xl font-semibold tracking-tight">{s.value}</span>
@@ -141,8 +141,8 @@ function TableBlock({ columns, rows, caption }: Extract<Block, { type: "table" }
     })
   }, [rows, sort])
   return (
-    <div className="overflow-hidden rounded-lg border">
-      <Table className={columns.length > 2 ? "min-w-[28rem]" : undefined}>
+    <div className="min-w-0 overflow-hidden rounded-lg border">
+      <Table className={columns.length > 2 ? "sm:min-w-[28rem]" : undefined}>
         {caption && <TableCaption className="mt-0 border-t py-2 text-xs">{caption}</TableCaption>}
         <TableHeader className="bg-muted/50">
           <TableRow>
@@ -150,7 +150,7 @@ function TableBlock({ columns, rows, caption }: Extract<Block, { type: "table" }
               const active = sort?.key === col.key
               const Icon = !active ? ArrowUpDownIcon : sort.dir === 1 ? ArrowUpIcon : ArrowDownIcon
               return (
-                <TableHead key={col.key} className={cn("h-9 text-xs", col.align === "right" && "text-right")}>
+                <TableHead key={col.key} className={cn("h-9 text-xs whitespace-normal", col.align === "right" && "text-right")}>
                   <button
                     className={cn("inline-flex items-center gap-1 hover:text-foreground", active && "text-foreground")}
                     onClick={() => setSort((s) => (s?.key === col.key ? (s.dir === 1 ? { key: col.key, dir: -1 } : null) : { key: col.key, dir: 1 }))}
@@ -170,7 +170,7 @@ function TableBlock({ columns, rows, caption }: Extract<Block, { type: "table" }
                 const c = row[col.key]
                 const tone = typeof c === "object" ? c.tone : undefined
                 return (
-                  <TableCell key={col.key} className={cn("whitespace-normal text-sm", col.align === "right" && "tabular text-right", tone && cn(toneText[tone], "font-medium"))}>
+                  <TableCell key={col.key} className={cn("whitespace-normal text-sm break-words", col.align === "right" && "tabular text-right", tone && cn(toneText[tone], "font-medium"))}>
                     {cellValue(c)}
                   </TableCell>
                 )
@@ -404,16 +404,16 @@ function ComparisonBlock({ columns, rows, context }: Extract<Block, { type: "com
     context?.onPickOption?.(p.option.id, p.value)
   }
   return (
-    <div>
+    <div className="min-w-0">
       <div className="overflow-hidden rounded-lg border">
-        <Table>
+        <Table className="table-fixed sm:table-auto">
           <TableHeader className="bg-muted/50">
             <TableRow>
-              <TableHead className="h-auto w-24 align-top whitespace-normal">
+              <TableHead className="h-auto w-[22%] align-top whitespace-normal sm:w-24">
                 <span className="text-xs text-muted-foreground">Criterion</span>
               </TableHead>
               {columns.map((col) => (
-                <TableHead key={col.optionId} className={cn("h-auto min-w-36 align-top whitespace-normal p-2", col.recommended && "bg-primary/[0.04]")}>
+                <TableHead key={col.optionId} className={cn("h-auto min-w-0 align-top whitespace-normal p-2 sm:min-w-36", col.recommended && "bg-primary/[0.04]")}>
                   <button
                     type="button"
                     data-option-id={col.optionId}
@@ -428,7 +428,7 @@ function ComparisonBlock({ columns, rows, context }: Extract<Block, { type: "com
                   >
                     {col.image && (
                       <span className="flex flex-col gap-1">
-                        <img src={col.image.src} alt={col.image.alt} className="h-20 w-full rounded-md border bg-muted object-cover" />
+                        <img src={col.image.src} alt={col.image.alt} className="h-16 w-full rounded-md border bg-muted object-cover sm:h-20" />
                         {col.image.caption && <span className="text-[11px] font-normal text-muted-foreground">{col.image.caption}</span>}
                       </span>
                     )}
@@ -449,7 +449,7 @@ function ComparisonBlock({ columns, rows, context }: Extract<Block, { type: "com
               <TableRow key={row.criterion}>
                 <TableCell className="font-medium whitespace-normal">{row.criterion}</TableCell>
                 {columns.map((col) => (
-                  <TableCell key={col.optionId} className={cn("min-w-36 text-sm whitespace-normal", col.recommended && "bg-primary/[0.03]")}>
+                  <TableCell key={col.optionId} className={cn("min-w-0 text-sm whitespace-normal break-words sm:min-w-36", col.recommended && "bg-primary/[0.03]")}>
                     <ComparisonCell cell={row.cells[col.optionId]} />
                   </TableCell>
                 ))}
@@ -502,7 +502,7 @@ function CodeBlock({ code, language, title, lineNumbers, highlightLines, maxLine
           return (
             <span key={i} className={cn("-mx-1 flex gap-3 rounded-[3px] px-1", highlightLines?.includes(n) && "bg-warning/15")}>
               {lineNumbers && <span className="w-6 shrink-0 text-right text-muted-foreground/60 tabular select-none">{n}</span>}
-              <code className={cn("whitespace-pre", cls)}>{line || " "}</code>
+              <code className={cn("min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] sm:whitespace-pre", cls)}>{line || " "}</code>
             </span>
           )
         })}
@@ -659,7 +659,7 @@ function FileBlock({ attachment_id, context }: Extract<Block, { type: "file" }> 
           <span className="block h-1.5 w-3/5 rounded-full bg-muted-foreground/15" />
         </span>
       </div>
-      <div className="flex items-center gap-3 px-4 py-2.5">
+      <div className="flex flex-wrap items-center gap-3 px-4 py-2.5">
         <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-md", a.mime === "text/csv" ? "bg-success/10 text-success" : "bg-muted text-muted-foreground")}>
           <Icon className="size-4" />
         </span>
@@ -692,7 +692,7 @@ function ChartBlock({ variant, series, data, x, goal, unit }: Extract<Block, { t
   const axes = (
     <>
       <CartesianGrid vertical={false} strokeDasharray="3 3" />
-      <XAxis dataKey={x} tickLine={false} axisLine={false} tickMargin={8} fontSize={11} />
+      <XAxis dataKey={x} tickLine={false} axisLine={false} tickMargin={8} fontSize={11} interval="preserveStartEnd" minTickGap={16} />
       <YAxis tickLine={false} axisLine={false} width={44} fontSize={11} domain={domain} />
       <ChartTooltip cursor={variant === "bar" ? { fill: "var(--muted)" } : true} content={<ChartTooltipContent indicator={variant === "bar" ? "dot" : "line"} />} />
       {goal !== undefined && (
@@ -715,7 +715,7 @@ function ChartBlock({ variant, series, data, x, goal, unit }: Extract<Block, { t
     </>
   )
   return (
-    <ChartContainer config={config} className="aspect-auto h-full min-h-48 w-full flex-1">
+    <ChartContainer config={config} className="aspect-auto h-full min-h-48 w-full min-w-0 max-w-full flex-1 overflow-hidden">
       {variant === "bar" ? (
         <BarChart {...common}>
           {axes}
@@ -801,7 +801,7 @@ export function Blocks({ blocks, className, context }: { blocks: Block[]; classN
     else groups.push([b])
   }
   return (
-    <div className={cn("flex flex-col gap-5", className)}>
+    <div className={cn("flex min-w-0 flex-col gap-5", className)}>
       {groups.map((g, i) =>
         g.length > 1 ? (
           <div key={i} className={cn("grid gap-3", g.length === 2 ? "sm:grid-cols-2" : "sm:grid-cols-3")}>
@@ -811,7 +811,7 @@ export function Blocks({ blocks, className, context }: { blocks: Block[]; classN
           // A lone chart fills whatever height its ticket gives the blocks
           // area (flex-1 chain from DashboardCard), instead of sitting at a
           // fixed short height in a tall ticket.
-          <div key={i} className="flex min-h-0 flex-1 flex-col">
+          <div key={i} className="flex min-h-0 min-w-0 flex-1 flex-col">
             <BlockView block={g[0]} context={context} />
           </div>
         ) : (
