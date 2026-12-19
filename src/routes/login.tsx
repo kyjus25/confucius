@@ -134,7 +134,7 @@ function SetupWizard() {
 
       {step === 1 && (
         <div className="space-y-4">
-          <p className="text-sm text-muted-foreground">Agents push tickets and get woken when you answer. Wake URL and token are optional; agents can also poll for decisions. Leave the name blank to skip agents for now; you can add or edit agents later in Settings, or hand an agent an enrollment token to sign itself up.</p>
+          <p className="text-sm text-muted-foreground">Agents push tickets and get woken when you answer. Wake URL and secret are optional; agents can also poll for decisions. Leave the name blank to skip agents for now; you can add or edit agents later in Settings, or hand an agent an enrollment token to sign itself up.</p>
           {agents.map((a, i) => (
             <fieldset key={i} className="space-y-3 rounded-xl border p-4">
               <div className="flex items-center justify-between">
@@ -146,7 +146,7 @@ function SetupWizard() {
                 <Input value={a.name} onChange={(e) => setAgents(agents.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} /></div>
               <div className="space-y-2"><Label>Wake URL</Label>
                 <Input placeholder="https://…/wake" value={a.wakeUrl} onChange={(e) => setAgents(agents.map((x, j) => j === i ? { ...x, wakeUrl: e.target.value } : x))} /></div>
-              <div className="space-y-2"><Label>Wake token</Label>
+              <div className="space-y-2"><Label>Wake secret</Label>
                 <Input type="password" autoComplete="off" value={a.wakeToken} onChange={(e) => setAgents(agents.map((x, j) => j === i ? { ...x, wakeToken: e.target.value } : x))} /></div>
             </fieldset>
           ))}

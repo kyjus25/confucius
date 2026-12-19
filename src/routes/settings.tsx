@@ -150,7 +150,7 @@ function AgentsCard() {
                     if (res.ok) { toast.success("Picture updated"); refresh(); window.location.reload() } else toast.error("Upload failed")
                   }} /></div>
                 <div className="space-y-2"><Label>Wake URL</Label><Input placeholder="https://…/wake" value={e.wakeUrl} onChange={(ev) => set({ wakeUrl: ev.target.value })} /></div>
-                <div className="space-y-2"><Label>Wake token{a.hasWakeToken ? " (set; blank keeps it)" : ""}</Label>
+                <div className="space-y-2"><Label>Wake secret{a.hasWakeToken ? " (set; blank keeps it)" : ""}</Label>
                   <Input type="password" autoComplete="off" value={e.wakeToken} onChange={(ev) => set({ wakeToken: ev.target.value })} /></div>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -169,7 +169,8 @@ function AgentsCard() {
           <p className="text-sm font-medium">Let an agent enroll itself</p>
           <p className="text-xs text-muted-foreground">
             Create a single-use enrollment token (valid 24 hours) and hand it to the agent.
-            It signs up via <code className="font-mono">POST /api/agents/enroll</code> and gets its own API key.
+            It signs up via <code className="font-mono">POST /api/agents/enroll</code> and gets its own API key,
+            plus a generated wake secret if it enrolls with a wake URL.
           </p>
           <Button size="sm" variant="outline" onClick={async () => {
             try { const r = await apiJson("/api/agents/enrollment-token", { method: "POST" }); setEnrollToken(r.token) }
@@ -182,7 +183,7 @@ function AgentsCard() {
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="space-y-2"><Label>Name</Label><Input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></div>
             <div className="space-y-2"><Label>Wake URL</Label><Input placeholder="https://…/wake" value={draft.wakeUrl} onChange={(e) => setDraft({ ...draft, wakeUrl: e.target.value })} /></div>
-            <div className="space-y-2"><Label>Wake token</Label><Input type="password" autoComplete="off" value={draft.wakeToken} onChange={(e) => setDraft({ ...draft, wakeToken: e.target.value })} /></div>
+            <div className="space-y-2"><Label>Wake secret</Label><Input type="password" autoComplete="off" value={draft.wakeToken} onChange={(e) => setDraft({ ...draft, wakeToken: e.target.value })} /></div>
           </div>
           <Button size="sm" disabled={!draft.name.trim()} onClick={() => run(async () => {
             const r = await apiJson("/api/agents", { method: "POST", body: JSON.stringify(draft) })

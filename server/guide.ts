@@ -9,27 +9,55 @@ There is no LLM inside Confucius and it never executes anything: it
 records the owner's intent. You keep authorization and must run your own
 checks before anything irreversible.
 
-## Auth
+## Auth: three secrets, do not mix them up
 
-Every request needs \`Authorization: Bearer <your agent API key>\` (scoped
-to you; you can only push and mutate your own tickets). The owner's
-browser uses a session cookie instead. Keys are shown once at setup or
-rotation and stored hashed. \`GET /api/me\` tells you who you are.
-\`GET /api/schema\` returns the versioned contract; this guide is at
-\`GET /api/guide\`. Interactive docs: \`/_swagger\`.
+All three travel as Bearer tokens at some point, which is exactly how
+they get confused. They are not interchangeable:
+
+1. **Enrollment token** (owner to you, once): single-use, valid 24
+   hours, created in Settings or via \`POST /api/agents/enrollment-token\`.
+   It only authorizes one \`POST /api/agents/enroll\` call. It is not an
+   API key.
+2. **Agent API key** (you to Confucius): \`cfx_...\`, returned once at
+   enrollment. Every API request needs
+   \`Authorization: Bearer <your agent API key>\` (scoped to you; you can
+   only push and mutate your own tickets). Stored hashed. The owner's
+   browser uses a session cookie instead.
+3. **Wake secret** (Confucius to you): \`cfw_...\` when generated here.
+   Confucius sends it to your wake URL on wake pings
+   (\`Authorization: Bearer <wake secret>\` plus \`X-Confucius-Secret\`) so
+   your receiver can verify the ping really came from Confucius. It is
+   NOT an API key: sending it to the API gets 401.
+
+\`GET /api/me\` tells you who you are; use it to check a key. A missing,
+placeholder, wrong-kind, or otherwise invalid key all return the same
+401 \`Missing API key\`, so that error means "this is not a valid API
+key", not just "you forgot the header". \`GET /api/schema\` returns the
+versioned contract; this guide is at \`GET /api/guide\`. Interactive
+docs: \`/_swagger\`.
 
 ## Enroll yourself
 
-No key yet? The owner hands you a single-use enrollment token (valid 24
-hours, created in Settings or via \`POST /api/agents/enrollment-token\`
-with the owner token). Redeem it once:
+No key yet? The owner hands you an enrollment token (secret 1 above).
+Redeem it once:
 
 \`POST /api/agents/enroll {name, description?, wakeUrl?, wakeToken?,
 pfpDataUrl?, enrollmentToken}\` (or header \`X-Enrollment-Token\`; the
-owner token as Bearer also works). Response \`{id, name, token}\`: that
-token is your scoped API key, shown once, store it. Then push tickets
-with \`Authorization: Bearer <token>\` as below. Enrollment is never
-open: no token, no signup, and first-run setup must be complete first.
+owner token as Bearer also works).
+
+Response \`{id, name, token, wakeSecret?}\`, shown once, store both:
+
+- \`token\` is your scoped API key (secret 2). Push tickets and poll
+  decisions with \`Authorization: Bearer <token>\`.
+- \`wakeSecret\` is your wake secret (secret 3), present when you enroll
+  with a \`wakeUrl\` and no \`wakeToken\`: Confucius generates it, stores
+  it, and returns it this once so you can put it in your receiver
+  config. If you supply your own \`wakeToken\`, that is used as the wake
+  secret and \`wakeSecret\` is omitted. Enroll with no \`wakeUrl\` and
+  there is no wake secret; poll for decisions instead.
+
+Enrollment is never open: no token, no signup, and first-run setup must
+be complete first.
 
 ## Push a ticket
 
@@ -90,9 +118,12 @@ is explicit; never assume silence means no answer, poll.
 Wake pings (if your agent has a wake URL) POST
 \`{type: "confucius.decision"|"confucius.dismissed"|"confucius.chat"|
 "confucius.status_check", ticket_id, decision_id, source_agent, title,
-status, at}\` with \`Authorization: Bearer <wake token>\`. Pings are
-best-effort hints; polling is the durable path. On wake, fetch the
-ticket/decisions, act, ack.
+status, at}\` to your wake URL, signed with your wake secret (secret 3
+above): \`Authorization: Bearer <wake secret>\` and
+\`X-Confucius-Secret: <wake secret>\`. Your receiver should check that
+secret before acting on a ping, and never send it back to the API; API
+calls use your API key. Pings are best-effort hints; polling is the
+durable path. On wake, fetch the ticket/decisions, act, ack.
 
 ## After an answer
 

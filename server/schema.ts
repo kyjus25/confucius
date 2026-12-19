@@ -9,7 +9,7 @@ export const schemaDocument = {
   ticket: {
     required: ["dedupe_key", "title", "summary"],
     fields: {
-      source_agent: "agent id (inferred from bearer key for agents)",
+      source_agent: "agent id (inferred from the agent API key for agents)",
       kind: ["decision", "attention", "fyi", "dashboard"],
       title: "string, one line",
       short_title: "string, about 40 chars, board view",
@@ -37,5 +37,5 @@ export const schemaDocument = {
   },
   blocks: BLOCK_TYPES,
   statuses: ["open", "responded", "done", "dismissed", "snoozed", "resolved", "withdrawn", "acknowledged"],
-  auth: "Bearer API key per agent (owner key for the human). Browser uses httpOnly session cookie.",
+  auth: "Authorization: Bearer <agent API key> (cfx_..., one scoped key per agent; owner key for the human). Browser uses httpOnly session cookie. Two other secrets also travel as Bearer tokens and are not API keys: the single-use enrollment token (only POST /api/agents/enroll) and the wake secret (cfw_..., Confucius to your wake URL on pings). Either one here, like a placeholder or invalid key, gets 401 Missing API key. See GET /api/guide.",
 }

@@ -8,7 +8,7 @@ defineRouteMeta({ openAPI: { summary: "Create or update a ticket by dedupe_key (
   requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/TicketPush" } } } },
   responses: { "200": { description: "Ticket", content: { "application/json": { schema: { $ref: "#/components/schemas/Ticket" } } } }, "400": { description: "Validation error" }, "401": { description: "Unauthorized" }, "403": { description: "Forbidden" }, "409": { description: "Frozen ticket" } },
   $global: { components: {
-    securitySchemes: { bearerAuth: { type: "http", scheme: "bearer", description: "Per-agent API key, or owner key. Browser session cookie also works." } },
+    securitySchemes: { bearerAuth: { type: "http", scheme: "bearer", description: "Agent API key (cfx_...), or owner key. Browser session cookie also works. Not the wake secret (cfw_...) and not an enrollment token; both get 401 Missing API key here, the same error as an invalid or placeholder key." } },
     schemas: {
       Me: { type: "object", properties: { id: { type: "string" }, name: { type: "string" }, role: { type: "string", enum: ["owner", "agent"] } }, required: ["id", "name", "role"] },
       SetupStatus: { type: "object", properties: { setupComplete: { type: "boolean" }, demoSeedAvailable: { type: "boolean" } } },
@@ -17,7 +17,8 @@ defineRouteMeta({ openAPI: { summary: "Create or update a ticket by dedupe_key (
       SessionRequest: { type: "object", required: ["key"], properties: { key: { type: "string" } } },
       Agent: { type: "object", properties: { id: { type: "string" }, name: { type: "string" }, description: { type: "string" }, owner: { type: "string" }, keyPrefix: { type: "string" }, lastSeen: { type: "string" }, online: { type: "boolean" } } },
       AgentList: { type: "array", items: { $ref: "#/components/schemas/Agent" } },
-      AgentKey: { type: "object", properties: { agentId: { type: "string" }, token: { type: "string" } } },
+      AgentKey: { type: "object", properties: { agentId: { type: "string" }, token: { type: "string", description: "Agent API key (cfx_...), shown once. Send as Authorization: Bearer on API calls." } } },
+      EnrollResult: { type: "object", required: ["id", "name", "token"], properties: { id: { type: "string" }, name: { type: "string" }, token: { type: "string", description: "Agent API key (cfx_...), shown once. Agent to Confucius: Authorization: Bearer on API calls." }, wakeSecret: { type: "string", description: "Generated wake secret (cfw_...), shown once, only when enrolling with wakeUrl and no wakeToken. Confucius to agent: sent on wake pings for the receiver to verify. Not an API key." } } },
       Link: { type: "object", required: ["label", "href"], properties: { label: { type: "string" }, href: { type: "string" }, kind: { type: "string" } } },
       Option: { type: "object", required: ["id", "label"], properties: { id: { type: "string" }, label: { type: "string" }, detail: { type: "string" }, recommended: { type: "boolean" }, destructive: { type: "boolean" }, allow_note: { type: "boolean" }, input: { type: "object", properties: { type: { type: "string", enum: ["number", "date", "time", "text"] }, unit: { type: "string" } } } } },
       Question: { type: "object", required: ["id", "prompt", "options"], properties: { id: { type: "string" }, prompt: { type: "string" }, options: { type: "array", items: { $ref: "#/components/schemas/Option" } } } },
@@ -37,7 +38,7 @@ defineRouteMeta({ openAPI: { summary: "Create or update a ticket by dedupe_key (
       Attachment: { type: "object", properties: { id: { type: "string" }, name: { type: "string" }, size: { type: "string" }, mime: { type: "string" }, from: { type: "string" } } },
       WakeTarget: { type: "object", properties: { id: { type: "string" }, label: { type: "string" }, url: { type: "string" }, hasSecret: { type: "boolean" } } },
       WakeTargetList: { type: "array", items: { $ref: "#/components/schemas/WakeTarget" } },
-      WakeTargetRequest: { type: "object", required: ["url"], properties: { label: { type: "string" }, url: { type: "string", format: "uri" }, secret: { type: "string" } } },
+      WakeTargetRequest: { type: "object", required: ["url"], properties: { label: { type: "string" }, url: { type: "string", format: "uri" }, secret: { type: "string", description: "Wake secret for this target, sent on wake pings as Authorization: Bearer plus X-Confucius-Secret. Not an API key." } } },
       SchemaDocument: { type: "object", additionalProperties: true }
     }
   } }

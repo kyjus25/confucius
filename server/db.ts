@@ -201,6 +201,17 @@ function generateKey(principalId: string): string {
   return `cfx_${slug}_${body}`
 }
 
+/** Wake secret: the opposite direction from an API key. Confucius sends
+ * it to the agent's wake URL (Bearer + X-Confucius-Secret) so the agent's
+ * receiver can verify pings; it never authenticates API calls. The cfw_
+ * prefix keeps it visually distinct from cfx_ API keys. Stored plaintext
+ * in agents.wake_token because the server must present it on every ping. */
+function generateWakeSecret(name: string): string {
+  const slug = name.replace(/[^a-z0-9]+/gi, "").toLowerCase() || "agent"
+  const body = randomBytes(18).toString("base64").replace(/[^A-Za-z0-9]/g, "").slice(0, 24)
+  return `cfw_${slug}_${body}`
+}
+
 /** Parse CONFUCIUS_AGENT_KEYS="sage=cfx_a...,atlas=cfx_b..." (creation-time override). */
 function envAgentKeys(): Record<string, string> {
   const out: Record<string, string> = {}
@@ -294,23 +305,32 @@ export function slugifyAgentId(name: string): string {
   while (db.prepare("SELECT 1 FROM agents WHERE id=?").get(id)) id=`${base}-${n++}`
   return id
 }
-export function createAgent(input: AgentInput): {id:string;name:string;token:string} {
+export interface CreatedAgent { id: string; name: string; token: string; wakeSecret?: string }
+/** Create an agent and its scoped API key (token, shown once).
+ * opts.generateWakeSecret (self-enrollment only): when a wakeUrl is given
+ * but no wakeToken, generate the wake secret, store it as wake_token, and
+ * return it once as wakeSecret so the agent can configure its receiver.
+ * Owner-created agents (Settings, wizard) do not generate one: a secret
+ * nobody was shown would sign pings the receiver cannot verify. */
+export function createAgent(input: AgentInput, opts?: { generateWakeSecret?: boolean }): CreatedAgent {
   const db=ensureMigrated(); const name=input.name?.trim(); if(!name) throw Object.assign(new Error("Agent name is required"),{status:400})
   if (input.wakeUrl) { try{new URL(input.wakeUrl)}catch{throw Object.assign(new Error("Wake URL must be a valid URL"),{status:400})} }
   const base=name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"agent"
+  const suppliedWake=input.wakeToken?.trim()||undefined
+  const wakeSecret=opts?.generateWakeSecret && input.wakeUrl?.trim() && !suppliedWake ? generateWakeSecret(name) : undefined
   const existing=db.prepare("SELECT id FROM agents WHERE id=?").get(base) as any
   if (existing && !hasKey(db,"agent",base)) {
     // Reuse an existing keyless agent row instead of duplicating it.
-    updateAgent(base, input)
+    updateAgent(base, {...input, wakeToken: suppliedWake ?? wakeSecret})
     const token=generateKey(base); insertKey(db,"agent",base,token,new Date().toISOString())
-    return {id:base,name,token}
+    return wakeSecret ? {id:base,name,token,wakeSecret} : {id:base,name,token}
   }
   const id=slugifyAgentId(name); const now=new Date().toISOString()
   const pfp=input.pfpDataUrl ? saveAvatarDataUrl("agent",id,input.pfpDataUrl) : null
   db.prepare("INSERT INTO agents(id,name,description,owner,key_prefix,pfp_path,wake_url,wake_token,last_seen,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)")
-    .run(id,name,input.description??"",null,"",pfp,input.wakeUrl?.trim()||null,input.wakeToken?.trim()||null,now,now)
+    .run(id,name,input.description??"",null,"",pfp,input.wakeUrl?.trim()||null,suppliedWake ?? wakeSecret ?? null,now,now)
   const token=generateKey(id); insertKey(db,"agent",id,token,now)
-  return {id,name,token}
+  return wakeSecret ? {id,name,token,wakeSecret} : {id,name,token}
 }
 export function updateAgent(id: string, input: Partial<AgentInput>): AgentRow {
   const db=ensureMigrated(); const row=db.prepare("SELECT * FROM agents WHERE id=?").get(id) as any
@@ -496,6 +516,8 @@ export function listAgents(): AgentRow[] {
 
 /** Single-use enrollment token (24h): owner generates in Settings and
  * hands it to an agent, which redeems it at POST /api/agents/enroll.
+ * It is neither an API key nor a wake secret; it only authorizes that
+ * one enrollment, after which the agent holds its own cfx_ API key.
  * Stored hashed, like API keys. */
 export function createEnrollmentToken(): { token: string; expiresAt: string } {
   const db = ensureMigrated()
