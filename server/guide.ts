@@ -1,6 +1,6 @@
-// Agent guide: served at GET /api/guide and embedded as the OpenAPI
-// info.description, so an agent reading only /_openapi.json can use the
-// system correctly. Keep in sync with docs/PRD.md and src/lib/types.ts.
+// Agent guide: served at GET /api/guide. The OpenAPI info.description
+// only points here, so this is the full manual. Keep in sync with
+// docs/PRD.md and src/lib/types.ts.
 export const AGENT_GUIDE = `# Confucius agent guide
 
 Confucius is a decision inbox. You push tickets; the owner answers in one

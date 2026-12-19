@@ -1,6 +1,5 @@
 import path from "node:path"
 import { defineConfig } from "vite"
-import { AGENT_GUIDE } from "./server/guide"
 import react from "@vitejs/plugin-react"
 import tailwindcss from "@tailwindcss/vite"
 import { tanstackStart } from "@tanstack/react-start/plugin/vite"
@@ -22,7 +21,7 @@ export default defineConfig({
       experimental: { openAPI: true },
       openAPI: {
         production: "runtime",
-        meta: { title: "Confucius API", description: AGENT_GUIDE, version: "1.0.0" },
+        meta: { title: "Confucius API", description: "Agents: read GET /api/guide first. It is the full manual.", version: "1.0.0" },
       },
     }),
     react(),
