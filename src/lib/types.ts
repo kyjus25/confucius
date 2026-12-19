@@ -76,6 +76,10 @@ export interface Answer {
   prompt: string
   optionId: string
   optionLabel: string
+  /** Human-readable answer, custom text included. Read this, not the raw
+   * optionLabel: a Custom answer's optionLabel is just "Custom" and the
+   * owner's actual message is here (and in value). */
+  displayLabel?: string
   value?: string // note text (Custom / allow_note) or typed input value
 }
 

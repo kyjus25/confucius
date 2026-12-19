@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router"
 import { BellIcon, DatabaseIcon, KeyboardIcon, MonitorIcon, MoonIcon, ServerIcon, SunIcon } from "lucide-react"
 import { useTheme } from "next-themes"
 import { toast } from "@/lib/toast"
+import { copyText } from "@/lib/copy"
 import { useAgents, useMe, useRetryDelivery, useTickets, queryKeys } from "@/lib/queries"
 import { useQueryClient } from "@tanstack/react-query"
 import { Input } from "@/components/ui/input"
@@ -66,7 +67,10 @@ function TokenReveal({ label, token }: { label: string; token: string }) {
       <p className="text-xs font-medium">{label} — save it now, it will not be shown again.</p>
       <div className="flex gap-2">
         <Input readOnly value={token} className="font-mono text-xs" onFocus={(e) => e.target.select()} />
-        <Button size="sm" variant="outline" onClick={() => navigator.clipboard.writeText(token).then(() => toast.success("Copied"))}>Copy</Button>
+        <Button size="sm" variant="outline" onClick={async () => {
+          if (await copyText(token)) toast.success("Copied")
+          else toast.error("Copy failed, select the token and copy manually")
+        }}>Copy</Button>
       </div>
     </div>
   )

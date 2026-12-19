@@ -6,6 +6,7 @@
 // the UI types declare (src/lib/types.ts).
 
 import { ensureMigrated, type AgentRow } from "./db"
+import { answerSummary, withDisplayLabels } from "../src/lib/response"
 import type {
   Answer,
   Attachment,
@@ -50,17 +51,20 @@ const attachmentFromRow = (r: AttachmentRow): Attachment => ({
 })
 
 function responseFromRow(r: Row): ResponseRound {
+  const answers = withDisplayLabels(parseJson<Answer[]>(r.answers, []))
   return {
     id: String(r.id),
     round: Number(r.round),
     at: String(r.at),
     optionId: str(r.option_id),
-    optionLabel: str(r.option_label),
+    // Read-time summary so rounds recorded before displayLabel existed
+    // still surface custom text instead of a bare "Custom".
+    optionLabel: answers.length ? answerSummary(answers) : str(r.option_label),
     note: str(r.note),
     delivery: String(r.delivery) as ResponseRound["delivery"],
     attempts: Number(r.attempts),
     lastAttemptAt: str(r.last_attempt_at),
-    answers: parseJson<Answer[]>(r.answers, []),
+    answers,
   }
 }
 

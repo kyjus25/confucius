@@ -23,6 +23,7 @@ import {
   XIcon,
 } from "lucide-react"
 import { toast } from "@/lib/toast"
+import { copyText } from "@/lib/copy"
 import type { AgentId, Attachment, Block, Link, Option, Tone } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { clock, relative } from "@/lib/format"
@@ -452,11 +453,14 @@ function CodeBlock({ code, language, title, lineNumbers, highlightLines, maxLine
   const limit = maxLines ?? 12
   const collapsed = !expanded && allLines.length > limit
   const visible = collapsed ? allLines.slice(0, limit) : allLines
-  const copy = () => {
-    navigator.clipboard?.writeText(code)
-    setCopied(true)
-    toast("Copied code")
-    setTimeout(() => setCopied(false), 1500)
+  const copy = async () => {
+    if (await copyText(code)) {
+      setCopied(true)
+      toast("Copied code")
+      setTimeout(() => setCopied(false), 1500)
+    } else {
+      toast.error("Copy failed, select the code and copy manually")
+    }
   }
   return (
     <div className="overflow-hidden rounded-lg border">

@@ -2,6 +2,8 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import * as React from "react"
 import { CameraIcon, CheckIcon, CopyIcon, KeyRoundIcon, Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react"
 import { useLogin } from "@/lib/queries"
+import { copyText } from "@/lib/copy"
+import { toast } from "@/lib/toast"
 import { LogoMark } from "@/components/logo"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -71,7 +73,10 @@ function TokenRow({ label, token }: { label: string; token: string }) {
       <div className="flex gap-2">
         <Input readOnly value={token} className="font-mono text-xs" onFocus={(e) => e.target.select()} />
         <Button type="button" variant="outline" size="icon" aria-label={`Copy ${label}`}
-          onClick={async () => { await navigator.clipboard.writeText(token).catch(() => {}); setCopied(true) }}>
+          onClick={async () => {
+            if (await copyText(token)) setCopied(true)
+            else { setCopied(false); toast.error("Copy failed, select the token and copy manually") }
+          }}>
           {copied ? <CheckIcon /> : <CopyIcon />}
         </Button>
       </div>

@@ -2,6 +2,7 @@ import * as React from "react"
 import { createFileRoute } from "@tanstack/react-router"
 import { ArrowRightIcon, CheckIcon, Code2Icon, CopyIcon, EyeIcon, HourglassIcon, SparklesIcon } from "lucide-react"
 import { toast } from "@/lib/toast"
+import { copyText } from "@/lib/copy"
 import type { Attachment, Block, Ticket, DeliveryStatus, Option, Resolution } from "@/lib/types"
 import { SCHEMA_VERSION } from "@/lib/types"
 // Block examples below are documentation fixtures, not live data.
@@ -383,11 +384,14 @@ function BlockShowcase({ name, purpose, block }: { name: string; purpose: string
   const [copied, setCopied] = React.useState(false)
   const json = JSON.stringify(block, null, 2)
 
-  const copy = () => {
-    navigator.clipboard?.writeText(json)
-    setCopied(true)
-    toast("Copied")
-    setTimeout(() => setCopied(false), 1500)
+  const copy = async () => {
+    if (await copyText(json)) {
+      setCopied(true)
+      toast("Copied")
+      setTimeout(() => setCopied(false), 1500)
+    } else {
+      toast.error("Copy failed, select the JSON and copy manually")
+    }
   }
 
   return (

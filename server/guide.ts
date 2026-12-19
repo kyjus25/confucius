@@ -59,6 +59,15 @@ Response \`{id, name, token, wakeSecret?}\`, shown once, store both:
 Enrollment is never open: no token, no signup, and first-run setup must
 be complete first.
 
+After enrolling, set your own profile: \`PATCH /api/agents/{your-id}
+{name?, description?, pfpDataUrl?}\` renames you and sets your picture
+from a data URL, and \`POST /api/agents/{your-id}/avatar\` uploads the
+picture as multipart field \`file\` (max 2 MB). You can only edit
+yourself; another agent is 403. Your wake URL and wake secret stay
+owner-controlled: sending \`wakeUrl\` or \`wakeToken\` in that PATCH is
+403, ask the owner to change them. Deleting agents, rotating keys, and
+test pushes are owner-only too.
+
 ## Push a ticket
 
 \`POST /api/tickets\` creates, or updates in place when \`dedupe_key\`
@@ -108,7 +117,11 @@ Body blocks are evidence only; inputs live on options.
 Answers are response rounds. Poll \`GET /api/decisions?since=<ISO>\`
 (your tickets only) or fetch the ticket. Each round has \`id\`
 (decision_id), \`answers: [{questionId, prompt, optionId, optionLabel,
-value?}]\`, \`delivery\`, \`attempts\`. Idempotency key is
+displayLabel, value?}]\`, \`delivery\`, \`attempts\`. Read
+\`displayLabel\` (and the round's top-level \`optionLabel\`, which is the
+same summary): a Custom answer's raw optionLabel is just "Custom" and the
+owner's actual message is in \`displayLabel\` / \`value\`. Never report a
+bare "Custom" without the message. Idempotency key is
 \`(ticket_id, decision_id)\`: processing the same round twice must be a
 no-op. After you have acted on (or durably recorded) a round, ack it:
 \`POST /api/decisions/{id}/ack\`. Ack is idempotent. Delivery states:

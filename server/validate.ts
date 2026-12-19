@@ -4,6 +4,7 @@
 // broken tickets.
 
 import { badRequest } from "./errors"
+import { answerDisplayLabel } from "../src/lib/response"
 import { isKnownAgent } from "./db"
 import { SCHEMA_VERSION, type Answer, type Attachment, type Block, type Question, type Ticket } from "../src/lib/types"
 
@@ -248,6 +249,7 @@ export function validateAnswers(ticket: Ticket, raw: unknown): Answer[] {
       if (opt.input?.type === "number" && value !== undefined && Number.isNaN(Number(value)))
         throw badRequest(`answers[${i}]: input value must be a number`)
     }
-    return { questionId: a.questionId, prompt: typeof a.prompt === "string" ? a.prompt : q.prompt, optionId: a.optionId, optionLabel: a.optionLabel, value }
+    const answer = { questionId: a.questionId, prompt: typeof a.prompt === "string" ? a.prompt : q.prompt, optionId: a.optionId, optionLabel: a.optionLabel, value }
+    return { ...answer, displayLabel: answerDisplayLabel(answer) }
   })
 }
