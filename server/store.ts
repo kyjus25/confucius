@@ -1,0 +1,375 @@
+// Ticket repository over bun:sqlite.
+// Scalar ticket fields are columns; tags/links/components/questions/
+// provenance/history_summary/resolution are JSON text columns. History,
+// response rounds, chat and attachments are their own tables (append-mostly,
+// queried for poll delivery) and are reassembled into the exact Ticket shape
+// the UI types declare (src/lib/types.ts).
+
+import { ensureMigrated, type AgentRow } from "./db"
+import type {
+  Answer,
+  Attachment,
+  ChatMessage,
+  Decision,
+  HistoryEntry,
+  ResponseRound,
+  Ticket,
+} from "../src/lib/types"
+
+type Row = Record<string, unknown>
+
+const parseJson = <T,>(text: unknown, fallback: T): T => {
+  if (text == null) return fallback
+  try {
+    return JSON.parse(String(text)) as T
+  } catch {
+    return fallback
+  }
+}
+
+const str = (v: unknown): string | undefined => (v == null ? undefined : String(v))
+
+interface AttachmentRow extends Row {
+  id: string
+  ticket_id: string
+  chat_message_id: string | null
+  name: string
+  size: string
+  mime: string
+  from_principal: string
+  storage_path: string | null
+  bytes: number | null
+}
+
+const attachmentFromRow = (r: AttachmentRow): Attachment => ({
+  id: r.id,
+  name: r.name,
+  size: r.size,
+  mime: r.mime as Attachment["mime"],
+  from: r.from_principal as Attachment["from"],
+})
+
+function responseFromRow(r: Row): ResponseRound {
+  return {
+    id: String(r.id),
+    round: Number(r.round),
+    at: String(r.at),
+    optionId: str(r.option_id),
+    optionLabel: str(r.option_label),
+    note: str(r.note),
+    delivery: String(r.delivery) as ResponseRound["delivery"],
+    attempts: Number(r.attempts),
+    lastAttemptAt: str(r.last_attempt_at),
+    answers: parseJson<Answer[]>(r.answers, []),
+  }
+}
+
+function ticketFromRow(r: Row, rel: RelatedMaps, ticketId: string): Ticket {
+  const responses = rel.responses.get(ticketId) ?? []
+  const status = String(r.status)
+  const latest = ["responded", "done", "dismissed"].includes(status) ? responses[responses.length - 1] : undefined
+  const decision: Decision | undefined = latest
+    ? {
+        id: latest.id,
+        at: latest.at,
+        optionId: latest.optionId,
+        optionLabel: latest.optionLabel,
+        note: latest.note,
+        delivery: latest.delivery,
+        attempts: latest.attempts,
+        lastAttemptAt: latest.lastAttemptAt,
+      }
+    : undefined
+  // Dismissals record a decision row too (see service.dismiss); its note is
+  // the reason and it is also the ticket.decision the agents page renders.
+  return {
+    id: ticketId,
+    schema_version: Number(r.schema_version),
+    created_at: String(r.created_at),
+    updated_at: String(r.updated_at),
+    expires_at: str(r.expires_at),
+    source_agent: String(r.source_agent) as Ticket["source_agent"],
+    kind: String(r.kind) as Ticket["kind"],
+    title: String(r.title),
+    short_title: str(r.short_title),
+    summary: String(r.summary),
+    recommendation: str(r.recommendation),
+    waiting_on: str(r.waiting_on),
+    urgency: String(r.urgency) as Ticket["urgency"],
+    tags: parseJson<string[]>(r.tags, []),
+    status: String(r.status) as Ticket["status"],
+    snoozed_until: str(r.snoozed_until),
+    dedupe_key: String(r.dedupe_key),
+    change_note: str(r.change_note),
+    links: parseJson(r.links, []),
+    relates_to: parseJson(r.relates_to, []),
+    components: parseJson(r.components, []),
+    questions: parseJson(r.questions, []),
+    responses,
+    provenance: parseJson(r.provenance, { basis: "", infoAge: String(r.created_at) }),
+    history: rel.history.get(ticketId) ?? [],
+    history_summary: parseJson<string[]>(r.history_summary, []),
+    chat: rel.chat.get(ticketId) ?? [],
+    attachments: rel.attachments.get(ticketId) ?? [],
+    decision,
+    resolution: parseJson(r.resolution, undefined) as Ticket["resolution"],
+  }
+}
+
+interface RelatedMaps {
+  history: Map<string, HistoryEntry[]>
+  responses: Map<string, ResponseRound[]>
+  chat: Map<string, ChatMessage[]>
+  attachments: Map<string, Attachment[]>
+}
+
+function pushTo<K, V>(map: Map<K, V[]>, key: K, value: V) {
+  const arr = map.get(key)
+  if (arr) arr.push(value)
+  else map.set(key, [value])
+}
+
+function loadRelated(ids: string[]): RelatedMaps {
+  const rel: RelatedMaps = { history: new Map(), responses: new Map(), chat: new Map(), attachments: new Map() }
+  if (ids.length === 0) return rel
+  const db = ensureMigrated()
+  const ph = ids.map(() => "?").join(",")
+  const chatAttachments = new Map<string, Attachment[]>()
+
+  const hist = db.prepare(`SELECT * FROM ticket_history WHERE ticket_id IN (${ph}) ORDER BY ticket_id, id`).all(...ids) as Row[]
+  for (const h of hist)
+    pushTo(rel.history, String(h.ticket_id), {
+      at: String(h.at),
+      who: String(h.who) as HistoryEntry["who"],
+      kind: String(h.kind) as HistoryEntry["kind"],
+      note: String(h.note),
+    })
+
+  const resps = db.prepare(`SELECT * FROM ticket_responses WHERE ticket_id IN (${ph}) ORDER BY ticket_id, round`).all(...ids) as Row[]
+  for (const r of resps) pushTo(rel.responses, String(r.ticket_id), responseFromRow(r))
+
+  const chats = db.prepare(`SELECT * FROM chat_messages WHERE ticket_id IN (${ph}) ORDER BY ticket_id, at, rowid`).all(...ids) as Row[]
+  for (const c of chats) {
+    pushTo(rel.chat, String(c.ticket_id), {
+      id: String(c.id),
+      at: String(c.at),
+      from: String(c.from_principal) as ChatMessage["from"],
+      body: String(c.body),
+      suggestion: parseJson(c.suggestion, undefined) as ChatMessage["suggestion"],
+      pending: Number(c.pending) === 1 ? true : undefined,
+      attachments: chatAttachments.get(String(c.id)),
+    })
+  }
+
+  const atts = db
+    .prepare(`SELECT * FROM attachments WHERE ticket_id IN (${ph}) ORDER BY ticket_id, created_at, rowid`)
+    .all(...ids) as AttachmentRow[]
+  for (const a of atts) {
+    if (a.chat_message_id) {
+      pushTo(chatAttachments, a.chat_message_id, attachmentFromRow(a))
+    } else {
+      pushTo(rel.attachments, a.ticket_id, attachmentFromRow(a))
+    }
+  }
+  // Chat rows were built before their attachments were loaded; patch in place.
+  for (const msgs of rel.chat.values()) {
+    for (const m of msgs) {
+      const list = chatAttachments.get(m.id)
+      if (list) m.attachments = list
+    }
+  }
+  return rel
+}
+
+export interface TicketFilters {
+  status?: string
+  kind?: string
+  sourceAgent?: string
+  tag?: string
+}
+
+export function listTickets(filters: TicketFilters = {}): Ticket[] {
+  const db = ensureMigrated()
+  const where: string[] = []
+  const params: (string | number | null)[] = []
+  if (filters.status) {
+    where.push("status = ?")
+    params.push(filters.status)
+  }
+  if (filters.kind) {
+    where.push("kind = ?")
+    params.push(filters.kind)
+  }
+  if (filters.sourceAgent) {
+    where.push("source_agent = ?")
+    params.push(filters.sourceAgent)
+  }
+  const sql = `SELECT * FROM tickets${where.length ? ` WHERE ${where.join(" AND ")}` : ""} ORDER BY updated_at DESC, created_at DESC`
+  const rows = db.prepare(sql).all(...params) as Row[]
+  const rel = loadRelated(rows.map((r) => String(r.id)))
+  const tickets = rows.map((r) => ticketFromRow(r, rel, String(r.id)))
+  return filters.tag ? tickets.filter((t) => t.tags.includes(filters.tag!)) : tickets
+}
+
+export function getTicket(id: string): Ticket | null {
+  return getTicketDirect(id)
+}
+
+function getTicketDirect(id: string): Ticket | null {
+  const db = ensureMigrated()
+  const row = db.prepare("SELECT * FROM tickets WHERE id = ?").get(id) as Row | null
+  if (!row) return null
+  return ticketFromRow(row, loadRelated([id]), id)
+}
+
+export function getTicketByDedupe(sourceAgent: string, dedupeKey: string): Ticket | null {
+  const db = ensureMigrated()
+  const row = db.prepare("SELECT * FROM tickets WHERE source_agent = ? AND dedupe_key = ?").get(sourceAgent, dedupeKey) as Row | null
+  return row ? getTicketDirect(String(row.id)) : null
+}
+
+export function findTicketsByDedupe(dedupeKey: string): Ticket[] {
+  const db = ensureMigrated()
+  const rows = db.prepare("SELECT id FROM tickets WHERE dedupe_key = ?").all(dedupeKey) as Row[]
+  return rows.map((r) => getTicketDirect(String(r.id))).filter((t): t is Ticket => !!t)
+}
+
+// --- Persistence -----------------------------------------------------------
+
+const TICKET_COLS = [
+  "schema_version", "created_at", "updated_at", "expires_at", "source_agent", "kind", "title", "short_title",
+  "summary", "recommendation", "waiting_on", "urgency", "tags", "status", "snoozed_until", "dedupe_key",
+  "change_note", "links", "relates_to", "components", "questions", "provenance", "history_summary", "resolution",
+] as const
+
+function ticketParams(t: Ticket): (string | number | null)[] {
+  return [
+    t.schema_version, t.created_at, t.updated_at, t.expires_at ?? null, t.source_agent, t.kind, t.title,
+    t.short_title ?? null, t.summary, t.recommendation ?? null, t.waiting_on ?? null, t.urgency,
+    JSON.stringify(t.tags), t.status, t.snoozed_until ?? null, t.dedupe_key, t.change_note ?? null,
+    JSON.stringify(t.links), JSON.stringify(t.relates_to), JSON.stringify(t.components),
+    JSON.stringify(t.questions), JSON.stringify(t.provenance), JSON.stringify(t.history_summary),
+    t.resolution ? JSON.stringify(t.resolution) : null,
+  ]
+}
+
+/** Upsert a whole Ticket (row + history/responses/chat/attachments) atomically. */
+export function persistTicket(t: Ticket): Ticket {
+  const db = ensureMigrated()
+  // Preserve on-disk attachment paths/metadata that the Ticket shape doesn't carry.
+  const existingPaths = new Map(
+    (db.prepare("SELECT id, storage_path, bytes FROM attachments WHERE ticket_id = ?").all(t.id) as AttachmentRow[]).map(
+      (a) => [a.id, a],
+    ),
+  )
+  const tx = db.transaction(() => {
+    const cols = TICKET_COLS.join(", ")
+    const ph = TICKET_COLS.map(() => "?").join(", ")
+    const updates = TICKET_COLS.map((c) => `${c} = excluded.${c}`).join(", ")
+    db.prepare(`INSERT INTO tickets (id, ${cols}) VALUES (?, ${ph}) ON CONFLICT(id) DO UPDATE SET ${updates}`)
+      .run(t.id, ...ticketParams(t))
+
+    db.prepare("DELETE FROM ticket_history WHERE ticket_id = ?").run(t.id)
+    const hist = db.prepare("INSERT INTO ticket_history (ticket_id, at, who, kind, note) VALUES (?, ?, ?, ?, ?)")
+    for (const h of t.history) hist.run(t.id, h.at, h.who, h.kind, h.note)
+
+    db.prepare("DELETE FROM ticket_responses WHERE ticket_id = ?").run(t.id)
+    const resp = db.prepare(
+      "INSERT INTO ticket_responses (id, ticket_id, round, at, option_id, option_label, note, delivery, attempts, last_attempt_at, answers) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    for (const r of t.responses)
+      resp.run(r.id, t.id, r.round, r.at, r.optionId ?? null, r.optionLabel ?? null, r.note ?? null, r.delivery, r.attempts, r.lastAttemptAt ?? null, JSON.stringify(r.answers))
+
+    // Attachments first (chat rows cascade them; reinsert after chat).
+    db.prepare("DELETE FROM attachments WHERE ticket_id = ?").run(t.id)
+    db.prepare("DELETE FROM chat_messages WHERE ticket_id = ?").run(t.id)
+    const chat = db.prepare("INSERT INTO chat_messages (id, ticket_id, at, from_principal, body, suggestion, pending) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    for (const m of t.chat)
+      chat.run(m.id, t.id, m.at, m.from, m.body, m.suggestion ? JSON.stringify(m.suggestion) : null, m.pending ? 1 : 0)
+
+    const att = db.prepare(
+      "INSERT INTO attachments (id, ticket_id, chat_message_id, name, size, mime, from_principal, storage_path, bytes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    const insertAtt = (a: Attachment, chatId: string | null) => {
+      const prev = existingPaths.get(a.id)
+      att.run(a.id, t.id, chatId, a.name, a.size, a.mime, a.from, prev?.storage_path ?? null, prev?.bytes ?? null, t.created_at)
+    }
+    for (const a of t.attachments) insertAtt(a, null)
+    for (const m of t.chat) for (const a of m.attachments ?? []) insertAtt(a, m.id)
+  })
+  tx()
+  return getTicketDirect(t.id) ?? t
+}
+
+export interface StoredAttachment extends Attachment {
+  storage_path: string | null
+  bytes: number | null
+  ticket_id: string
+}
+
+export function getAttachment(id: string): StoredAttachment | null {
+  const db = ensureMigrated()
+  const r = db.prepare("SELECT * FROM attachments WHERE id = ?").get(id) as AttachmentRow | null
+  if (!r) return null
+  return { ...attachmentFromRow(r), storage_path: r.storage_path, bytes: r.bytes, ticket_id: r.ticket_id }
+}
+
+/** Response-round lookup for the decisions poll / ack endpoints. */
+export interface StoredResponse extends ResponseRound {
+  ticket_id: string
+  ticket_title: string
+  source_agent: string
+}
+
+export function getResponse(id: string): StoredResponse | null {
+  const db = ensureMigrated()
+  const r = db
+    .prepare(
+      `SELECT r.*, t.title AS ticket_title, t.source_agent FROM ticket_responses r
+         JOIN tickets t ON t.id = r.ticket_id WHERE r.id = ?`,
+    )
+    .get(id) as Row | null
+  if (!r) return null
+  return { ...responseFromRow(r), ticket_id: String(r.ticket_id), ticket_title: String(r.ticket_title), source_agent: String(r.source_agent) }
+}
+
+export interface DecisionPollRow extends StoredResponse {}
+
+export function pollResponses(sinceIso: string | undefined, sourceAgent: string | undefined): DecisionPollRow[] {
+  const db = ensureMigrated()
+  const where: string[] = []
+  const params: (string | number | null)[] = []
+  if (sourceAgent) {
+    where.push("t.source_agent = ?")
+    params.push(sourceAgent)
+  }
+  if (sinceIso) {
+    where.push("r.at > ?")
+    params.push(sinceIso)
+  }
+  const rows = db
+    .prepare(
+      `SELECT r.*, t.title AS ticket_title, t.source_agent FROM ticket_responses r
+         JOIN tickets t ON t.id = r.ticket_id
+        ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
+        ORDER BY r.at ASC`,
+    )
+    .all(...params) as Row[]
+  return rows.map((r) => ({
+    ...responseFromRow(r),
+    ticket_id: String(r.ticket_id),
+    ticket_title: String(r.ticket_title),
+    source_agent: String(r.source_agent),
+  }))
+}
+
+export function deleteAllTickets(): void {
+  const db = ensureMigrated()
+  db.exec("DELETE FROM tickets")
+}
+
+export type { AgentRow }
+
+export function setAttachmentStorage(id: string, storagePath: string, bytes: number): void {
+  ensureMigrated().prepare("UPDATE attachments SET storage_path=?, bytes=? WHERE id=?").run(storagePath, bytes, id)
+}

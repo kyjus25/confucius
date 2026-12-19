@@ -1,0 +1,487 @@
+// SQLite via Bun's native `bun:sqlite` — no driver dependency.
+// Path: $CONFUCIUS_DB_PATH, else $DATA_DIR/confucius.db (Docker sets
+// DATA_DIR=/data), else ./data/confucius.db. WAL mode (PRD section 11).
+
+import { Database } from "bun:sqlite"
+import { createHash, randomBytes } from "node:crypto"
+import { mkdirSync, writeFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+
+export const DB_SCHEMA_VERSION = 1
+
+const g = globalThis as typeof globalThis & { __confuciusDb?: Database; __confuciusMigrated?: boolean }
+
+export function dbPath(): string {
+  if (process.env.CONFUCIUS_DB_PATH) return process.env.CONFUCIUS_DB_PATH
+  return join(process.env.DATA_DIR || "data", "confucius.db")
+}
+
+export function getDb(): Database {
+  if (g.__confuciusDb) return g.__confuciusDb
+  const path = dbPath()
+  if (path !== ":memory:") mkdirSync(dirname(path) || ".", { recursive: true })
+  const db = new Database(path, { create: true })
+  db.exec("PRAGMA journal_mode = WAL")
+  db.exec("PRAGMA foreign_keys = ON")
+  db.exec("PRAGMA busy_timeout = 5000")
+  db.exec("PRAGMA synchronous = NORMAL")
+  g.__confuciusDb = db
+  return db
+}
+
+// ---------------------------------------------------------------------------
+// Schema (idempotent; applied on first use)
+// ---------------------------------------------------------------------------
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS meta (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS agents (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  owner TEXT,
+  key_prefix TEXT NOT NULL DEFAULT '',
+  pfp_path TEXT,
+  wake_url TEXT,
+  wake_token TEXT,
+  last_seen TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS api_keys (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  principal_type TEXT NOT NULL CHECK (principal_type IN ('owner','agent')),
+  principal_id TEXT NOT NULL,
+  key_prefix TEXT NOT NULL,
+  key_hash TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL,
+  last_used_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_api_keys_hash ON api_keys(key_hash);
+CREATE TABLE IF NOT EXISTS tickets (
+  id TEXT PRIMARY KEY,
+  schema_version INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  expires_at TEXT,
+  source_agent TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  title TEXT NOT NULL,
+  short_title TEXT,
+  summary TEXT NOT NULL,
+  recommendation TEXT,
+  waiting_on TEXT,
+  urgency TEXT NOT NULL DEFAULT 'today',
+  tags TEXT NOT NULL DEFAULT '[]',
+  status TEXT NOT NULL DEFAULT 'open',
+  snoozed_until TEXT,
+  dedupe_key TEXT NOT NULL,
+  change_note TEXT,
+  links TEXT NOT NULL DEFAULT '[]',
+  relates_to TEXT NOT NULL DEFAULT '[]',
+  components TEXT NOT NULL DEFAULT '[]',
+  questions TEXT NOT NULL DEFAULT '[]',
+  provenance TEXT NOT NULL DEFAULT '{}',
+  history_summary TEXT NOT NULL DEFAULT '[]',
+  resolution TEXT,
+  UNIQUE (source_agent, dedupe_key)
+);
+CREATE INDEX IF NOT EXISTS idx_tickets_status ON tickets(status);
+CREATE INDEX IF NOT EXISTS idx_tickets_agent ON tickets(source_agent);
+CREATE INDEX IF NOT EXISTS idx_tickets_kind ON tickets(kind);
+CREATE INDEX IF NOT EXISTS idx_tickets_created ON tickets(created_at);
+CREATE TABLE IF NOT EXISTS ticket_history (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ticket_id TEXT NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+  at TEXT NOT NULL,
+  who TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  note TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_history_ticket ON ticket_history(ticket_id, id);
+CREATE TABLE IF NOT EXISTS ticket_responses (
+  id TEXT PRIMARY KEY,
+  ticket_id TEXT NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+  round INTEGER NOT NULL,
+  at TEXT NOT NULL,
+  option_id TEXT,
+  option_label TEXT,
+  note TEXT,
+  delivery TEXT NOT NULL DEFAULT 'recorded',
+  attempts INTEGER NOT NULL DEFAULT 1,
+  last_attempt_at TEXT,
+  answers TEXT NOT NULL DEFAULT '[]',
+  UNIQUE (ticket_id, round)
+);
+CREATE INDEX IF NOT EXISTS idx_responses_ticket ON ticket_responses(ticket_id, round);
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id TEXT PRIMARY KEY,
+  ticket_id TEXT NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+  at TEXT NOT NULL,
+  from_principal TEXT NOT NULL,
+  body TEXT NOT NULL DEFAULT '',
+  suggestion TEXT,
+  pending INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_chat_ticket ON chat_messages(ticket_id, at);
+CREATE TABLE IF NOT EXISTS attachments (
+  id TEXT PRIMARY KEY,
+  ticket_id TEXT NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+  chat_message_id TEXT REFERENCES chat_messages(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  size TEXT NOT NULL DEFAULT '',
+  mime TEXT NOT NULL,
+  from_principal TEXT NOT NULL,
+  storage_path TEXT,
+  bytes INTEGER,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_attachments_ticket ON attachments(ticket_id);
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  first_name TEXT NOT NULL DEFAULT '',
+  last_name TEXT NOT NULL DEFAULT '',
+  pfp_path TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS wake_targets (
+  id TEXT PRIMARY KEY,
+  label TEXT NOT NULL DEFAULT '',
+  url TEXT NOT NULL,
+  secret TEXT,
+  created_at TEXT NOT NULL
+);
+`
+
+export interface AgentSeed {
+  id: string
+  name: string
+  description: string
+  owner?: string
+}
+
+// Mirrors src/lib/agents.ts (static roster). Keys themselves live in api_keys.
+export const AGENT_SEEDS: AgentSeed[] = [
+  { id: "sage", name: "Sage", description: "Primary agent." },
+  { id: "pm-check", name: "Ledger", description: "Work-log time checks.", owner: "sage" },
+  { id: "pr-watcher", name: "Scout", description: "GitHub reviews.", owner: "sage" },
+  { id: "e2e-watcher", name: "Runner", description: "E2E dashboards.", owner: "sage" },
+  { id: "atlas", name: "Atlas", description: "Reviewer." },
+  { id: "wren", name: "Wren", description: "Reviewer." },
+  { id: "orin", name: "Orin", description: "Reviewer. Suggests only." },
+]
+
+export const OWNER_ID = "owner"
+export const ownerName = () => {
+  if (process.env.CONFUCIUS_OWNER_NAME?.trim()) return process.env.CONFUCIUS_OWNER_NAME.trim()
+  try {
+    const u = getDb().prepare("SELECT first_name,last_name FROM users WHERE id='owner'").get() as any
+    if (u && (u.first_name||u.last_name)) return `${u.first_name} ${u.last_name}`.trim()
+    const row = getDb().prepare("SELECT value FROM meta WHERE key = 'owner_name'").get() as { value: string } | null
+    if (row?.value) return row.value
+  } catch {}
+  return "Alex Rivers"
+}
+
+export const hashKey = (key: string) => createHash("sha256").update(key).digest("hex")
+export const keyPrefixOf = (key: string) => key.slice(0, 12)
+
+function generateKey(principalId: string): string {
+  const slug = principalId.replace(/[^a-z0-9]+/gi, "").toLowerCase() || "key"
+  // ~24 chars of base62 — style only, entropy is randomBytes.
+  const body = randomBytes(18).toString("base64").replace(/[^A-Za-z0-9]/g, "").slice(0, 24)
+  return `cfx_${slug}_${body}`
+}
+
+/** Parse CONFUCIUS_AGENT_KEYS="sage=cfx_a...,atlas=cfx_b..." (creation-time override). */
+function envAgentKeys(): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const pair of (process.env.CONFUCIUS_AGENT_KEYS ?? "").split(",")) {
+    const [id, key] = pair.split("=").map((s) => s.trim())
+    if (id && key) out[id] = key
+  }
+  return out
+}
+
+function insertKey(db: Database, principalType: "owner" | "agent", principalId: string, key: string, now: string) {
+  db.prepare(
+    "INSERT INTO api_keys (principal_type, principal_id, key_prefix, key_hash, created_at) VALUES (?, ?, ?, ?, ?)",
+  ).run(principalType, principalId, keyPrefixOf(key), hashKey(key), now)
+  if (principalType === "agent") {
+    db.prepare("UPDATE agents SET key_prefix = ? WHERE id = ?").run(keyPrefixOf(key), principalId)
+  }
+}
+
+export interface WakeTarget { id: string; label: string; url: string; secret?: string; created_at: string }
+
+export function listWakeTargets(): WakeTarget[] {
+  const db = ensureMigrated()
+  return (db.prepare("SELECT * FROM wake_targets ORDER BY created_at").all() as any[]).map(r=>({id:r.id,label:r.label,url:r.url,secret:r.secret??undefined,created_at:r.created_at}))
+}
+export function addWakeTarget(label: string, url: string, secret?: string): WakeTarget {
+  const db = ensureMigrated(); const t: WakeTarget={id:crypto.randomUUID(),label,url,secret,created_at:new Date().toISOString()}
+  db.prepare("INSERT INTO wake_targets (id,label,url,secret,created_at) VALUES (?,?,?,?,?)").run(t.id,t.label,t.url,t.secret??null,t.created_at); return t
+}
+export function deleteWakeTarget(id: string): boolean {
+  const db=ensureMigrated(); return db.prepare("DELETE FROM wake_targets WHERE id=?").run(id).changes>0
+}
+
+function seedAgentRoster(db: Database) {
+  const now = new Date().toISOString()
+  for (const a of AGENT_SEEDS) {
+    db.prepare("INSERT OR IGNORE INTO agents (id, name, description, owner, last_seen, created_at) VALUES (?, ?, ?, ?, ?, ?)").run(a.id,a.name,a.description,a.owner ?? null,now,now)
+  }
+}
+const hasKey=(db:Database,type:string,id:string)=>!!db.prepare("SELECT 1 FROM api_keys WHERE principal_type=? AND principal_id=?").get(type,id)
+export function isSetupComplete(): boolean { const db=ensureMigrated(); return hasKey(db,"owner",OWNER_ID) }
+export function setupStatus() { return { setupComplete: isSetupComplete(), demoSeedAvailable: true } }
+
+
+export interface AgentInput { name: string; description?: string; wakeUrl?: string; wakeToken?: string; pfpDataUrl?: string }
+export interface SetupResult { ownerToken: string; agentToken: string; agentId: string; agents: {id:string;name:string;token:string}[]; demo: boolean }
+
+export function avatarDir() { return join(process.env.DATA_DIR || "data", "avatars") }
+const AVATAR_MIMES: Record<string,string> = { "image/png":"png", "image/jpeg":"jpg", "image/webp":"webp", "image/gif":"gif" }
+export function saveAvatarDataUrl(kind: string, id: string, dataUrl: string): string {
+  const m = /^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl.trim())
+  if (!m) throw Object.assign(new Error("Profile picture must be a PNG, JPEG, WebP or GIF image"), {status:400})
+  const bytes = Buffer.from(m[2], "base64")
+  if (bytes.length > 2*1024*1024) throw Object.assign(new Error("Profile picture must be under 2 MB"), {status:400})
+  const dir = avatarDir(); mkdirSync(dir, {recursive:true})
+  const path = join(dir, `${kind}-${id}.${AVATAR_MIMES[m[1]]}`)
+  writeFileSync(path, bytes); return path
+}
+export function saveAvatarBytes(kind: string, id: string, mime: string, bytes: Uint8Array): string {
+  const ext = AVATAR_MIMES[mime]
+  if (!ext) throw Object.assign(new Error("Profile picture must be a PNG, JPEG, WebP or GIF image"), {status:400})
+  if (bytes.length > 2*1024*1024) throw Object.assign(new Error("Profile picture must be under 2 MB"), {status:400})
+  const dir = avatarDir(); mkdirSync(dir, {recursive:true})
+  const path = join(dir, `${kind}-${id}.${ext}`); writeFileSync(path, bytes); return path
+}
+export function avatarPath(kind: string, id: string): string | null {
+  const db=ensureMigrated()
+  const row = kind==="owner"
+    ? db.prepare("SELECT pfp_path FROM users WHERE id='owner'").get() as any
+    : db.prepare("SELECT pfp_path FROM agents WHERE id=?").get(id) as any
+  return row?.pfp_path ?? null
+}
+export function setAvatarPath(kind: string, id: string, path: string) {
+  const db=ensureMigrated()
+  if (kind==="owner") db.prepare("UPDATE users SET pfp_path=? WHERE id='owner'").run(path)
+  else db.prepare("UPDATE agents SET pfp_path=? WHERE id=?").run(path,id)
+}
+export function getOwnerProfile() {
+  const db=ensureMigrated(); const u=db.prepare("SELECT * FROM users WHERE id='owner'").get() as any
+  const name=ownerName(); const parts=name.split(" ")
+  return { id: OWNER_ID, name, firstName: u?.first_name ?? parts[0] ?? "", lastName: u?.last_name ?? parts.slice(1).join(" "), pfpUrl: u?.pfp_path ? "/api/avatars/owner/owner" : undefined, role: "owner" as const }
+}
+export function updateOwnerProfile(firstName: string, lastName: string) {
+  const db=ensureMigrated(); const now=new Date().toISOString()
+  db.prepare("INSERT INTO users(id,first_name,last_name,created_at) VALUES('owner',?,?,?) ON CONFLICT(id) DO UPDATE SET first_name=excluded.first_name,last_name=excluded.last_name").run(firstName.trim(),lastName.trim(),now)
+  return getOwnerProfile()
+}
+export function slugifyAgentId(name: string): string {
+  const db=ensureMigrated(); let base=name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"agent"; let id=base; let n=2
+  while (db.prepare("SELECT 1 FROM agents WHERE id=?").get(id)) id=`${base}-${n++}`
+  return id
+}
+export function createAgent(input: AgentInput): {id:string;name:string;token:string} {
+  const db=ensureMigrated(); const name=input.name?.trim(); if(!name) throw Object.assign(new Error("Agent name is required"),{status:400})
+  if (input.wakeUrl) { try{new URL(input.wakeUrl)}catch{throw Object.assign(new Error("Wake URL must be a valid URL"),{status:400})} }
+  const base=name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"agent"
+  const existing=db.prepare("SELECT id FROM agents WHERE id=?").get(base) as any
+  if (existing && !hasKey(db,"agent",base)) {
+    // Reuse a seeded roster agent (e.g. Sage) instead of duplicating it.
+    updateAgent(base, input)
+    const token=generateKey(base); insertKey(db,"agent",base,token,new Date().toISOString())
+    return {id:base,name,token}
+  }
+  const id=slugifyAgentId(name); const now=new Date().toISOString()
+  const pfp=input.pfpDataUrl ? saveAvatarDataUrl("agent",id,input.pfpDataUrl) : null
+  db.prepare("INSERT INTO agents(id,name,description,owner,key_prefix,pfp_path,wake_url,wake_token,last_seen,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)")
+    .run(id,name,input.description??"",null,"",pfp,input.wakeUrl?.trim()||null,input.wakeToken?.trim()||null,now,now)
+  const token=generateKey(id); insertKey(db,"agent",id,token,now)
+  return {id,name,token}
+}
+export function updateAgent(id: string, input: Partial<AgentInput>): AgentRow {
+  const db=ensureMigrated(); const row=db.prepare("SELECT * FROM agents WHERE id=?").get(id) as any
+  if(!row) throw Object.assign(new Error("Agent not found"),{status:404})
+  if (input.wakeUrl) { try{new URL(input.wakeUrl)}catch{throw Object.assign(new Error("Wake URL must be a valid URL"),{status:400})} }
+  const pfp=input.pfpDataUrl ? saveAvatarDataUrl("agent",id,input.pfpDataUrl) : row.pfp_path
+  db.prepare("UPDATE agents SET name=?,description=?,pfp_path=?,wake_url=?,wake_token=? WHERE id=?").run(
+    input.name?.trim()||row.name, input.description??row.description, pfp,
+    input.wakeUrl!==undefined?(input.wakeUrl.trim()||null):row.wake_url,
+    input.wakeToken!==undefined?(input.wakeToken.trim()||null):row.wake_token, id)
+  return listAgents().find(a=>a.id===id)!
+}
+export function deleteAgent(id: string): void {
+  const db=ensureMigrated()
+  const n=(db.prepare("SELECT COUNT(*) AS n FROM tickets WHERE source_agent=?").get(id) as any).n
+  if(n>0) throw Object.assign(new Error("Agent has tickets and cannot be removed"),{status:409})
+  db.prepare("DELETE FROM api_keys WHERE principal_type='agent' AND principal_id=?").run(id)
+  const r=db.prepare("DELETE FROM agents WHERE id=?").run(id)
+  if(!r.changes) throw Object.assign(new Error("Agent not found"),{status:404})
+}
+export function agentWake(id: string): {url:string;secret?:string}|null {
+  const db=ensureMigrated(); const r=db.prepare("SELECT wake_url,wake_token FROM agents WHERE id=?").get(id) as any
+  return r?.wake_url ? {url:r.wake_url, secret:r.wake_token??undefined} : null
+}
+
+/** First-run setup (login-page wizard). Creates user + owner token + agents
+ * (each with scoped key), optionally seeds demo tickets + cfx_demo alias. */
+export function completeSetup(input:{firstName:string;lastName?:string;name?:string;pfpDataUrl?:string;agents?:AgentInput[];wakeTargets?:{label?:string;url:string;secret?:string}[];loadSample?:boolean}): SetupResult {
+  const db=ensureMigrated()
+  if (hasKey(db,"owner",OWNER_ID)) throw Object.assign(new Error("Setup already complete"),{status:409})
+  const first=(input.firstName||input.name||"").trim(); const last=(input.lastName||"").trim()
+  if(!first) throw Object.assign(new Error("First name is required"),{status:400})
+  const now=new Date().toISOString(); const ownerToken=generateKey(OWNER_ID)
+  const pfp=input.pfpDataUrl ? saveAvatarDataUrl("owner",OWNER_ID,input.pfpDataUrl) : null
+  const tx=db.transaction(()=>{
+    db.prepare("INSERT INTO users(id,first_name,last_name,pfp_path,created_at) VALUES('owner',?,?,?,?) ON CONFLICT(id) DO UPDATE SET first_name=excluded.first_name,last_name=excluded.last_name,pfp_path=excluded.pfp_path").run(first,last,pfp,now)
+    insertKey(db,"owner",OWNER_ID,ownerToken,now)
+    if(input.loadSample) insertKey(db,"owner",OWNER_ID,"cfx_demo",now)
+    for(const w of input.wakeTargets??[]){ if(w.url?.trim()) db.prepare("INSERT INTO wake_targets(id,label,url,secret,created_at) VALUES(?,?,?,?,?)").run(crypto.randomUUID(),w.label?.trim()||"",w.url.trim(),w.secret?.trim()||null,now) }
+  }); tx()
+  const wanted=(input.agents??[]).filter(a=>a.name?.trim())
+  const created = wanted.length ? wanted.map(a=>createAgent(a)) : [createAgent({name:"Sage",description:"Primary agent."})]
+  // Reuse seeded roster id when the default Sage was created as sage-2 etc is fine; first agent is default.
+  return {ownerToken,agentToken:created[0].token,agentId:created[0].id,agents:created,demo:!!input.loadSample}
+}
+/** Owner-only: create/rotate an agent key, returned once. */
+export function rotateAgentKey(agentId:string): string {
+  const db=ensureMigrated(); if(!db.prepare("SELECT 1 FROM agents WHERE id=?").get(agentId)) throw Object.assign(new Error("Unknown agent"),{status:404})
+  const key=generateKey(agentId); const now=new Date().toISOString()
+  db.prepare("DELETE FROM api_keys WHERE principal_type='agent' AND principal_id=?").run(agentId); insertKey(db,"agent",agentId,key,now); return key
+}
+export function rotateOwnerKey(): string {
+  const db=ensureMigrated(); const key=generateKey(OWNER_ID); const now=new Date().toISOString()
+  db.prepare("DELETE FROM api_keys WHERE principal_type='owner' AND principal_id=?").run(OWNER_ID); insertKey(db,"owner",OWNER_ID,key,now); return key
+}
+
+function envBootstrap(db: Database) {
+  // Env-provided keys count as setup (headless installs skip the wizard).
+  const now=new Date().toISOString(); const ownerEnv=process.env.CONFUCIUS_OWNER_KEY?.trim()
+  if(ownerEnv && !hasKey(db,"owner",OWNER_ID)) insertKey(db,"owner",OWNER_ID,ownerEnv,now)
+  for(const [id,key] of Object.entries(envAgentKeys())) if(isKnownAgent(id)&&!hasKey(db,"agent",id)) insertKey(db,"agent",id,key,now)
+  // Demo/dev mode: cfx_demo owner + seeded tickets, no wizard.
+  const demo = process.env.CONFUCIUS_SEED_DEMO==="1"
+  if(demo && !hasKey(db,"owner",OWNER_ID)){
+    db.prepare("INSERT OR IGNORE INTO users(id,first_name,last_name,created_at) VALUES('owner','Alex','Rivers',?)").run(now)
+    insertKey(db,"owner",OWNER_ID,"cfx_demo",now)
+    if(!hasKey(db,"agent","sage")) insertKey(db,"agent","sage","cfx_sage_demo",now)
+    const count=db.prepare("SELECT COUNT(*) AS n FROM tickets").get() as {n:number}
+    if(count.n===0) void import("./seed").then(m=>m.seedDemoTickets()).catch(e=>console.error("[confucius] demo seed failed",e))
+  }
+}
+
+export function ensureMigrated(): Database {
+  const db = getDb()
+  if (g.__confuciusMigrated) return db
+  db.exec(SCHEMA)
+  for (const [col, type] of [["pfp_path","TEXT"],["wake_url","TEXT"],["wake_token","TEXT"]] as const) {
+    const cols = db.prepare("PRAGMA table_info(agents)").all() as {name:string}[]
+    if (!cols.some(c=>c.name===col)) db.exec(`ALTER TABLE agents ADD COLUMN ${col} ${type}`)
+  }
+  db.prepare("INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', ?)").run(String(DB_SCHEMA_VERSION))
+  seedAgentRoster(db)
+  g.__confuciusMigrated = true
+  envBootstrap(db)
+  return db
+}
+
+// ---------------------------------------------------------------------------
+// API keys / agents
+// ---------------------------------------------------------------------------
+
+export interface Me {
+  id: string
+  name: string
+  role: "owner" | "agent"
+}
+
+export interface Principal extends Me {
+  /** Agent id when role === "agent"; "owner" for the human. */
+  agentId: string
+}
+
+interface KeyRow {
+  principal_type: "owner" | "agent"
+  principal_id: string
+  name: string | null
+}
+
+/** Validate a plaintext key against api_keys. Returns the principal or null. */
+export function meForKey(key: string | undefined | null): Principal | null {
+  const trimmed = key?.trim()
+  if (!trimmed) return null
+  const db = ensureMigrated()
+  const row = db
+    .prepare(
+      `SELECT k.principal_type, k.principal_id, a.name
+         FROM api_keys k LEFT JOIN agents a ON a.id = k.principal_id
+        WHERE k.key_hash = ?`,
+    )
+    .get(hashKey(trimmed)) as KeyRow | null
+  if (!row) return null
+  const now = new Date().toISOString()
+  db.prepare("UPDATE api_keys SET last_used_at = ? WHERE key_hash = ?").run(now, hashKey(trimmed))
+  if (row.principal_type === "owner") {
+    return { id: OWNER_ID, name: ownerName(), role: "owner", agentId: OWNER_ID }
+  }
+  db.prepare("UPDATE agents SET last_seen = ? WHERE id = ?").run(now, row.principal_id)
+  return { id: row.principal_id, name: row.name ?? row.principal_id, role: "agent", agentId: row.principal_id }
+}
+
+export interface AgentRow {
+  id: string
+  name: string
+  description: string
+  owner: string | null
+  keyPrefix: string
+  lastSeen: string
+  online: boolean
+  pfpUrl?: string
+  wakeUrl?: string
+  hasWakeToken?: boolean
+}
+
+const ONLINE_WINDOW_MS = 5 * 60_000
+
+export function listAgents(): AgentRow[] {
+  const db = ensureMigrated()
+  const rows = db.prepare("SELECT id, name, description, owner, key_prefix, pfp_path, wake_url, wake_token, last_seen, created_at FROM agents ORDER BY name").all() as {
+    id: string
+    name: string
+    description: string
+    owner: string | null
+    key_prefix: string
+    pfp_path: string | null
+    wake_url: string | null
+    wake_token: string | null
+    last_seen: string | null
+    created_at: string
+  }[]
+  const now = Date.now()
+  return rows.map((r) => {
+    const lastSeen = r.last_seen ?? r.created_at
+    return {
+      id: r.id,
+      name: r.name,
+      description: r.description,
+      owner: r.owner,
+      keyPrefix: r.key_prefix,
+      lastSeen,
+      online: now - new Date(lastSeen).getTime() < ONLINE_WINDOW_MS,
+      pfpUrl: r.pfp_path ? `/api/avatars/agent/${r.id}` : undefined,
+      wakeUrl: r.wake_url ?? undefined,
+      hasWakeToken: !!r.wake_token,
+    }
+  })
+}
+
+/** Is `id` a registered agent? (Seeded roster; source_agent validation.) */
+export function isKnownAgent(id: string): boolean {
+  try { return !!ensureMigrated().prepare("SELECT 1 FROM agents WHERE id=?").get(id) } catch { return AGENT_SEEDS.some((a) => a.id === id) }
+}
