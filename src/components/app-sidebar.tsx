@@ -2,18 +2,15 @@ import * as React from "react"
 import { Link, useRouterState } from "@tanstack/react-router"
 import {
   BlocksIcon,
-  BotIcon,
   CalendarIcon,
   ChevronsUpDownIcon,
   HistoryIcon,
   HomeIcon,
   InboxIcon,
   PaperclipIcon,
-  SettingsIcon,
 } from "lucide-react"
 import { groupInbox, needsAnswerCount } from "@/lib/selectors"
-import { useTickets, useMe } from "@/lib/queries"
-import { AGENTS } from "@/lib/agents"
+import { useAgents, useTickets, useMe } from "@/lib/queries"
 import {
   Sidebar,
   SidebarContent,
@@ -43,6 +40,7 @@ export function AppSidebar() {
   const [userMenu, setUserMenu] = React.useState<{ mounted: boolean; open: boolean }>({ mounted: false, open: false })
   const { data: tickets = [], isPending: ticketsPending } = useTickets()
   const { data: me } = useMe()
+  const { data: agents = [] } = useAgents()
   const path = useRouterState({ select: (s) => s.location.pathname })
   const hash = useRouterState({ select: (s) => s.location.hash.replace(/^#/, "") })
   const g = groupInbox(tickets)
@@ -61,7 +59,7 @@ export function AppSidebar() {
   ] as const
 
   const isActive = (to: string) => (to === "/" ? path === "/" : path.startsWith(to))
-  const perAgent = Object.values(AGENTS)
+  const perAgent = agents
     .map((a) => ({ a, n: tickets.filter((c) => c.source_agent === a.id && c.status === "open" && c.kind !== "dashboard").length }))
     .filter((x) => x.n > 0)
 
@@ -186,9 +184,7 @@ export function AppSidebar() {
           <SidebarGroupContent>
             <SidebarMenu>
               {[
-                { to: "/agents", label: "Agents & delivery", icon: BotIcon },
                 { to: "/components", label: "Component library", icon: BlocksIcon },
-                { to: "/settings", label: "Settings", icon: SettingsIcon },
               ].map((n) => (
                 <SidebarMenuItem key={n.to}>
                   <SidebarMenuButton asChild isActive={isActive(n.to)} tooltip={n.label}>
@@ -220,10 +216,10 @@ export function AppSidebar() {
               >
                 <Avatar className="size-8 rounded-lg">
                   {me?.pfpUrl ? <AvatarImage src={me.pfpUrl} alt="" /> : null}
-                  <AvatarFallback className="rounded-lg bg-foreground text-xs font-semibold text-background">{(me?.name ?? "Alex Rivers").split(" ").map((w) => w[0]).slice(0, 2).join("")}</AvatarFallback>
+                  <AvatarFallback className="rounded-lg bg-foreground text-xs font-semibold text-background">{(me?.name ?? "Owner").split(" ").map((w) => w[0]).slice(0, 2).join("")}</AvatarFallback>
                 </Avatar>
                 <div className="grid flex-1 text-left text-sm leading-tight">
-                  <span className="truncate font-medium">{me?.name ?? "Alex Rivers"}</span>
+                  <span className="truncate font-medium">{me?.name ?? "Owner"}</span>
                   <span className="truncate text-xs text-muted-foreground">confucius.example.com</span>
                 </div>
                 <ChevronsUpDownIcon className="ml-auto size-4" />

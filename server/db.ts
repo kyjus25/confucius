@@ -182,7 +182,7 @@ export const ownerName = () => {
     const row = getDb().prepare("SELECT value FROM meta WHERE key = 'owner_name'").get() as { value: string } | null
     if (row?.value) return row.value
   } catch {}
-  return "Alex Rivers"
+  return "Owner"
 }
 
 export const hashKey = (key: string) => createHash("sha256").update(key).digest("hex")
@@ -236,11 +236,12 @@ function seedAgentRoster(db: Database) {
 }
 const hasKey=(db:Database,type:string,id:string)=>!!db.prepare("SELECT 1 FROM api_keys WHERE principal_type=? AND principal_id=?").get(type,id)
 export function isSetupComplete(): boolean { const db=ensureMigrated(); return hasKey(db,"owner",OWNER_ID) }
-export function setupStatus() { return { setupComplete: isSetupComplete(), demoSeedAvailable: true } }
+export const demoMode = () => process.env.CONFUCIUS_SEED_DEMO === "1"
+export function setupStatus() { return { setupComplete: isSetupComplete(), demoSeedAvailable: demoMode() } }
 
 
 export interface AgentInput { name: string; description?: string; wakeUrl?: string; wakeToken?: string; pfpDataUrl?: string }
-export interface SetupResult { ownerToken: string; agentToken: string; agentId: string; agents: {id:string;name:string;token:string}[]; demo: boolean }
+export interface SetupResult { ownerToken: string; agentToken: string; agentId: string; agents: {id:string;name:string;token:string}[] }
 
 export function avatarDir() { return join(process.env.DATA_DIR || "data", "avatars") }
 const AVATAR_MIMES: Record<string,string> = { "image/png":"png", "image/jpeg":"jpg", "image/webp":"webp", "image/gif":"gif" }
@@ -293,7 +294,7 @@ export function createAgent(input: AgentInput): {id:string;name:string;token:str
   const base=name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"agent"
   const existing=db.prepare("SELECT id FROM agents WHERE id=?").get(base) as any
   if (existing && !hasKey(db,"agent",base)) {
-    // Reuse a seeded roster agent (e.g. Sage) instead of duplicating it.
+    // Reuse an existing keyless agent row instead of duplicating it.
     updateAgent(base, input)
     const token=generateKey(base); insertKey(db,"agent",base,token,new Date().toISOString())
     return {id:base,name,token}
@@ -329,9 +330,9 @@ export function agentWake(id: string): {url:string;secret?:string}|null {
   return r?.wake_url ? {url:r.wake_url, secret:r.wake_token??undefined} : null
 }
 
-/** First-run setup (login-page wizard). Creates user + owner token + agents
- * (each with scoped key), optionally seeds demo tickets + cfx_demo alias. */
-export function completeSetup(input:{firstName:string;lastName?:string;name?:string;pfpDataUrl?:string;agents?:AgentInput[];wakeTargets?:{label?:string;url:string;secret?:string}[];loadSample?:boolean}): SetupResult {
+/** First-run setup (login-page wizard). Creates user + owner token +
+ * agents, each with a scoped key. No sample data, no demo keys. */
+export function completeSetup(input:{firstName:string;lastName?:string;name?:string;pfpDataUrl?:string;agents?:AgentInput[];wakeTargets?:{label?:string;url:string;secret?:string}[]}): SetupResult {
   const db=ensureMigrated()
   if (hasKey(db,"owner",OWNER_ID)) throw Object.assign(new Error("Setup already complete"),{status:409})
   const first=(input.firstName||input.name||"").trim(); const last=(input.lastName||"").trim()
@@ -341,13 +342,12 @@ export function completeSetup(input:{firstName:string;lastName?:string;name?:str
   const tx=db.transaction(()=>{
     db.prepare("INSERT INTO users(id,first_name,last_name,pfp_path,created_at) VALUES('owner',?,?,?,?) ON CONFLICT(id) DO UPDATE SET first_name=excluded.first_name,last_name=excluded.last_name,pfp_path=excluded.pfp_path").run(first,last,pfp,now)
     insertKey(db,"owner",OWNER_ID,ownerToken,now)
-    if(input.loadSample) insertKey(db,"owner",OWNER_ID,"cfx_demo",now)
     for(const w of input.wakeTargets??[]){ if(w.url?.trim()) db.prepare("INSERT INTO wake_targets(id,label,url,secret,created_at) VALUES(?,?,?,?,?)").run(crypto.randomUUID(),w.label?.trim()||"",w.url.trim(),w.secret?.trim()||null,now) }
   }); tx()
   const wanted=(input.agents??[]).filter(a=>a.name?.trim())
   const created = wanted.length ? wanted.map(a=>createAgent(a)) : [createAgent({name:"Sage",description:"Primary agent."})]
   // Reuse seeded roster id when the default Sage was created as sage-2 etc is fine; first agent is default.
-  return {ownerToken,agentToken:created[0].token,agentId:created[0].id,agents:created,demo:!!input.loadSample}
+  return {ownerToken,agentToken:created[0].token,agentId:created[0].id,agents:created}
 }
 /** Owner-only: create/rotate an agent key, returned once. */
 export function rotateAgentKey(agentId:string): string {
@@ -364,7 +364,11 @@ function envBootstrap(db: Database) {
   // Env-provided keys count as setup (headless installs skip the wizard).
   const now=new Date().toISOString(); const ownerEnv=process.env.CONFUCIUS_OWNER_KEY?.trim()
   if(ownerEnv && !hasKey(db,"owner",OWNER_ID)) insertKey(db,"owner",OWNER_ID,ownerEnv,now)
-  for(const [id,key] of Object.entries(envAgentKeys())) if(isKnownAgent(id)&&!hasKey(db,"agent",id)) insertKey(db,"agent",id,key,now)
+  for(const [id,key] of Object.entries(envAgentKeys())) {
+    if(hasKey(db,"agent",id)) continue
+    db.prepare("INSERT OR IGNORE INTO agents (id, name, description, created_at) VALUES (?, ?, '', ?)").run(id, id, now)
+    insertKey(db,"agent",id,key,now)
+  }
   // Demo/dev mode: cfx_demo owner + seeded tickets, no wizard.
   const demo = process.env.CONFUCIUS_SEED_DEMO==="1"
   if(demo && !hasKey(db,"owner",OWNER_ID)){
@@ -385,7 +389,9 @@ export function ensureMigrated(): Database {
     if (!cols.some(c=>c.name===col)) db.exec(`ALTER TABLE agents ADD COLUMN ${col} ${type}`)
   }
   db.prepare("INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', ?)").run(String(DB_SCHEMA_VERSION))
-  seedAgentRoster(db)
+  // The sample roster exists only on demo installs; real installs
+  // start with exactly the agents created in setup/Settings.
+  if (demoMode()) seedAgentRoster(db)
   g.__confuciusMigrated = true
   envBootstrap(db)
   return db
@@ -481,7 +487,7 @@ export function listAgents(): AgentRow[] {
   })
 }
 
-/** Is `id` a registered agent? (Seeded roster; source_agent validation.) */
+/** Is `id` a registered agent? (source_agent validation.) */
 export function isKnownAgent(id: string): boolean {
   try { return !!ensureMigrated().prepare("SELECT 1 FROM agents WHERE id=?").get(id) } catch { return AGENT_SEEDS.some((a) => a.id === id) }
 }

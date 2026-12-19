@@ -2,9 +2,8 @@ import * as React from "react"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { BotIcon, HistoryIcon, RotateCwIcon } from "lucide-react"
 import { isClosed } from "@/lib/selectors"
-import { useTickets, useRetryDelivery } from "@/lib/queries"
+import { useAgents, useTickets, useRetryDelivery } from "@/lib/queries"
 import type { AgentId, Ticket, Resolution } from "@/lib/types"
-import { AGENTS } from "@/lib/agents"
 import { clock, dayLabel } from "@/lib/format"
 import { Page, PageTitle, SectionHeading } from "@/components/page"
 import { AgentAvatar, AgentChip, DeliveryBadge, KindBadge, ResolutionBadge } from "@/components/ticket/meta"
@@ -21,6 +20,7 @@ export const Route = createFileRoute("/history")({
 function HistoryPage() {
   const { data: tickets = [], isPending } = useTickets()
   const retryDelivery = useRetryDelivery()
+  const { data: agents = [] } = useAgents()
   const [resolution, setResolution] = React.useState<string>("all")
   const [agent, setAgent] = React.useState<string>("all")
 
@@ -68,7 +68,7 @@ function HistoryPage() {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All agents</SelectItem>
-            {Object.values(AGENTS).map((a) => (
+            {agents.map((a) => (
               <SelectItem key={a.id} value={a.id}>
                 <span className="inline-flex items-center gap-2">
                   <AgentAvatar id={a.id as AgentId} className="size-5 text-[9px]" />

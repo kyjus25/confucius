@@ -1,7 +1,6 @@
 import type { Answer, ResponseRound } from "./types"
 
-/** Pure helpers shared by the optimistic UI (initial bundle) and the
- * mock API (lazy chunk), so neither drags the other in. */
+/** Pure helpers for the optimistic UI. */
 export function buildResponseRound(
   answers: Answer[],
   round: number,

@@ -10,15 +10,14 @@ import {
   FilterIcon,
   HourglassIcon,
   ListIcon,
-  RotateCcwIcon,
   SparklesIcon,
   TagIcon,
   XIcon,
 } from "lucide-react"
 import { groupInbox } from "@/lib/selectors"
-import { useTickets, useCheckStatus, useResetMock, useSnooze, useUnsnooze } from "@/lib/queries"
+import { useAgents, useTickets, useCheckStatus, useSnooze, useUnsnooze } from "@/lib/queries"
 import type { AgentId, Ticket, TicketKind, Urgency } from "@/lib/types"
-import { AGENTS, agentName } from "@/lib/agents"
+import { agentName } from "@/lib/agents"
 import { relative } from "@/lib/format"
 import { Page, PageTitle, SectionHeading } from "@/components/page"
 import { TicketRow } from "@/components/ticket/ticket-row"
@@ -48,10 +47,10 @@ export const Route = createFileRoute("/inbox")({
 
 function InboxPage() {
   const { data: tickets = [], isPending } = useTickets()
+  const { data: agents = [] } = useAgents()
   const snooze = useSnooze()
   const unsnooze = useUnsnooze()
   const statusCheck = useCheckStatus()
-  const reset = useResetMock()
   const search = Route.useSearch()
   const navigate = useNavigate()
   // Sidebar section links use the hash (today/review/stale/fyi/responded/snoozed).
@@ -364,7 +363,7 @@ function InboxPage() {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All agents</SelectItem>
-              {Object.values(AGENTS).map((a) => (
+              {agents.map((a) => (
                 <SelectItem key={a.id} value={a.id}>
                   <span className="inline-flex items-center gap-2">
                     <AgentAvatar id={a.id} className="size-5 text-[9px]" />
@@ -451,14 +450,9 @@ function InboxPage() {
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
-            {hasFilters ? (
+            {hasFilters && (
               <Button variant="outline" size="sm" onClick={clearAllFilters}>
                 Clear filters
-              </Button>
-            ) : (
-              <Button variant="outline" size="sm" onClick={() => reset.mutate()}>
-                <RotateCcwIcon />
-                Restore mock tickets
               </Button>
             )}
           </EmptyContent>

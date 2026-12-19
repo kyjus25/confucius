@@ -1,6 +1,5 @@
 // Confucius ticket schema: mirrors docs/PRD.md sections 5 and 6.
-// This is the contract the mock UI is built against; the real API should
-// return exactly these shapes so the UI can swap mock data for fetches.
+// This is the contract the API returns and the UI is built against.
 
 export const SCHEMA_VERSION = 1
 

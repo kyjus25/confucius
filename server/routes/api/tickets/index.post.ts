@@ -12,8 +12,8 @@ defineRouteMeta({ openAPI: { summary: "Create or update a ticket by dedupe_key (
     schemas: {
       Me: { type: "object", properties: { id: { type: "string" }, name: { type: "string" }, role: { type: "string", enum: ["owner", "agent"] } }, required: ["id", "name", "role"] },
       SetupStatus: { type: "object", properties: { setupComplete: { type: "boolean" }, demoSeedAvailable: { type: "boolean" } } },
-      SetupRequest: { type: "object", required: ["name"], properties: { name: { type: "string" }, loadSample: { type: "boolean" }, wakeTargets: { type: "array", items: { type: "object", required: ["url"], properties: { label: { type: "string" }, url: { type: "string", format: "uri" }, secret: { type: "string" } } } } } },
-      SetupResult: { type: "object", properties: { ownerToken: { type: "string" }, agentToken: { type: "string" }, agentId: { type: "string" }, demo: { type: "boolean" } } },
+      SetupRequest: { type: "object", required: ["name"], properties: { name: { type: "string" }, wakeTargets: { type: "array", items: { type: "object", required: ["url"], properties: { label: { type: "string" }, url: { type: "string", format: "uri" }, secret: { type: "string" } } } } } },
+      SetupResult: { type: "object", properties: { ownerToken: { type: "string" }, agentToken: { type: "string" }, agentId: { type: "string" } } },
       SessionRequest: { type: "object", required: ["key"], properties: { key: { type: "string" } } },
       Agent: { type: "object", properties: { id: { type: "string" }, name: { type: "string" }, description: { type: "string" }, owner: { type: "string" }, keyPrefix: { type: "string" }, lastSeen: { type: "string" }, online: { type: "boolean" } } },
       AgentList: { type: "array", items: { $ref: "#/components/schemas/Agent" } },

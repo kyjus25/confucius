@@ -45,8 +45,10 @@ function Home() {
       .join(", ") || (openDecisions ? "Nothing due today" : "All clear")
   const needs = [...g.today, ...g.review].filter((c) => c.kind !== "fyi").slice(0, 4)
   const dash = tickets.filter((c) => c.kind === "dashboard" && c.status === "open")
-  const life = dash.find((c) => c.id === "4a23efa5-a787-4baa-a35d-a9fee8e793a1")
-  const otherDash = dash.filter((c) => c.id !== "4a23efa5-a787-4baa-a35d-a9fee8e793a1")
+  // The "Your day" card is whichever dashboard card the agent keeps
+  // under dedupe_key "today" (or tags "life"); no hardcoded ids.
+  const life = dash.find((c) => c.dedupe_key === "today" || c.tags.includes("life"))
+  const otherDash = dash.filter((c) => c !== life)
   const pending = tickets.filter((c) => c.decision && ["retrying", "failed"].includes(c.decision.delivery))
 
   return (
@@ -179,6 +181,11 @@ function Home() {
             <TicketRowsSkeleton count={4} />
           ) : (
             <div className="space-y-2">
+              {needs.length === 0 && (
+                <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
+                  Nothing needs your decision. Agents push tickets here when they do.
+                </p>
+              )}
               {needs.map((c) => (
                 <TicketRow key={c.id} ticket={c} onToggle={() => setDrawerId(c.id)} />
               ))}
@@ -211,6 +218,10 @@ function Home() {
               <DashboardCardSkeleton lines={4} />
               <DashboardCardSkeleton />
             </>
+          ) : otherDash.length === 0 ? (
+            <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground md:col-span-2">
+              No dashboard cards yet. Agents keep standing summaries here by pushing kind "dashboard" tickets.
+            </p>
           ) : (
             otherDash.map((c) => <DashboardCard key={c.id} ticket={c} onOpen={() => setDrawerId(c.id)} />)
           )}

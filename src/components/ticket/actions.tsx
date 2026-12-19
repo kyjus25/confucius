@@ -1,8 +1,8 @@
 import * as React from "react"
-import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, BellOffIcon, CalendarIcon, ChevronDownIcon, InfoIcon, PencilLineIcon, RefreshCwIcon, SparklesIcon, XIcon } from "lucide-react"
+import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, BellOffIcon, CalendarIcon, ChevronDownIcon, InfoIcon, PencilLineIcon, RefreshCwIcon, RotateCwIcon, SparklesIcon, XIcon } from "lucide-react"
 import { addDays, addHours, format, nextMonday, set } from "date-fns"
 import type { Answer, Ticket, Option, Question } from "@/lib/types"
-import { useCheckStatus, useMarkDone, useRespond, useRetryDelivery, useSimulateFollowUp, useSnooze } from "@/lib/queries"
+import { useCheckStatus, useRespond, useRetryDelivery, useSnooze } from "@/lib/queries"
 import { agentName } from "@/lib/agents"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -553,8 +553,6 @@ export function DismissButton({ ticket, size = "sm", variant = "ghost", onDone, 
 
 // ───────────── Responded ─────────────
 export function RespondedPanel({ ticket }: { ticket: Ticket }) {
-  const markDone = useMarkDone()
-  const simulateFollowUp = useSimulateFollowUp()
   const retryDelivery = useRetryDelivery()
   if (ticket.status !== "responded" && !(ticket.status === "done" && ticket.responses.length > 0)) return null
   return (
@@ -579,21 +577,13 @@ export function RespondedPanel({ ticket }: { ticket: Ticket }) {
           </ul>
         </div>
       ))}
-      {ticket.status === "responded" && (
-      <div className="flex flex-wrap items-center gap-2 border-t border-success/15 pt-3">
-        <span className="text-[11px] text-muted-foreground">Simulate agent:</span>
-        <Button size="xs" variant="outline" onClick={() => simulateFollowUp.mutate({ id: ticket.id })}>
-          Follow-up questions
-        </Button>
-        <Button size="xs" variant="outline" onClick={() => markDone.mutate({ id: ticket.id })}>
-          Mark Done
-        </Button>
-        {ticket.decision && ["retrying", "failed"].includes(ticket.decision.delivery) && (
+      {ticket.status === "responded" && ticket.decision && ["retrying", "failed"].includes(ticket.decision.delivery) && (
+        <div className="flex flex-wrap items-center gap-2 border-t border-success/15 pt-3">
           <Button size="xs" variant="outline" onClick={() => retryDelivery.mutate({ id: ticket.id })}>
-            Retry
+            <RotateCwIcon />
+            Retry delivery
           </Button>
-        )}
-      </div>
+        </div>
       )}
     </div>
   )

@@ -1,6 +1,6 @@
-// Demo seed: the neutral mock tickets, persisted once. Only runs when
-// explicitly chosen in setup or CONFUCIUS_SEED_DEMO=1.
-import { MOCK_TICKETS } from "../src/lib/mock-data"
+// Demo seed: neutral sample tickets, persisted once. Only runs on
+// CONFUCIUS_SEED_DEMO=1 installs (see db.ts envBootstrap).
+import { MOCK_TICKETS } from "./demo-data"
 import { ensureMigrated } from "./db"
 import { persistTicket } from "./store"
 

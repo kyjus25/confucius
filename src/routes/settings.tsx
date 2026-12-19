@@ -1,13 +1,14 @@
 import * as React from "react"
 import { createFileRoute } from "@tanstack/react-router"
-import { BellIcon, DatabaseIcon, KeyboardIcon, MonitorIcon, MoonIcon, RotateCcwIcon, ServerIcon, SunIcon } from "lucide-react"
+import { BellIcon, DatabaseIcon, KeyboardIcon, MonitorIcon, MoonIcon, ServerIcon, SunIcon } from "lucide-react"
 import { useTheme } from "next-themes"
 import { toast } from "@/lib/toast"
-import { useAgents, useMe, useResetMock, queryKeys } from "@/lib/queries"
+import { useAgents, useMe, useRetryDelivery, useTickets, queryKeys } from "@/lib/queries"
 import { useQueryClient } from "@tanstack/react-query"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { AgentAvatar } from "@/components/ticket/meta"
+import { AgentAvatar, DeliveryBadge } from "@/components/ticket/meta"
+import { relative } from "@/lib/format"
 import { SCHEMA_VERSION } from "@/lib/types"
 import { Page, PageTitle } from "@/components/page"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -87,8 +88,9 @@ function ProfileCard() {
     <Card className="py-5 shadow-none">
       <CardHeader className="px-4"><CardTitle className="text-sm">Your profile</CardTitle></CardHeader>
       <CardContent className="space-y-4 px-4">
-        <div className="flex items-center gap-3">
-          <AgentAvatar id="owner" className="size-12 text-sm" />
+        <div className="flex flex-col items-center gap-2 text-center">
+          <AgentAvatar id="owner" className="size-20 rounded-2xl text-2xl" />
+          <p className="text-base font-medium">{me?.name ?? "Owner"}</p>
           <div className="space-y-1"><Label htmlFor="pfp">Profile picture</Label>
             <Input id="pfp" type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="max-w-56"
               onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f) }} /></div>
@@ -124,11 +126,13 @@ function AgentsCard() {
           const set = (patch: Partial<typeof e>) => setEdits({ ...edits, [a.id]: { ...e, ...patch } })
           return (
             <fieldset key={a.id} className="space-y-3 rounded-xl border p-4">
-              <div className="flex items-center gap-2">
-                <AgentAvatar id={a.id} className="size-8" />
-                <span className="text-sm font-medium">{a.name}</span>
-                <span className="font-mono text-xs text-muted-foreground">{a.id} · {a.keyPrefix || "no key"}</span>
-                <Button size="sm" variant="ghost" className="ml-auto text-destructive"
+              <div className="relative flex flex-col items-center gap-2 text-center">
+                <AgentAvatar id={a.id} className="size-20 rounded-2xl text-2xl" />
+                <div className="min-w-0">
+                  <p className="truncate text-base font-medium">{a.name}</p>
+                  <p className="font-mono text-xs text-muted-foreground">{a.id} · {a.keyPrefix || "no key"}</p>
+                </div>
+                <Button size="sm" variant="ghost" className="absolute top-0 right-0 text-destructive"
                   onClick={() => run(async () => { await apiJson(`/api/agents/${a.id}`, { method: "DELETE" }); toast.success("Agent removed") })}>Remove</Button>
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -147,6 +151,11 @@ function AgentsCard() {
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" onClick={() => run(async () => { await apiJson(`/api/agents/${a.id}`, { method: "PATCH", body: JSON.stringify({ name: e.name, wakeUrl: e.wakeUrl, ...(e.wakeToken ? { wakeToken: e.wakeToken } : {}) }) }); toast.success("Agent saved") })}>Save</Button>
                 <Button size="sm" variant="outline" onClick={() => run(async () => { const r = await apiJson(`/api/agents/${a.id}/key`, { method: "POST" }); setToken({ label: `${a.name} API key`, token: r.token }) })}>Regenerate API key</Button>
+                <Button size="sm" variant="outline" onClick={() => run(async () => {
+                  const r = await apiJson(`/api/agents/${a.id}/test-push`, { method: "POST" })
+                  qc.invalidateQueries({ queryKey: queryKeys.tickets })
+                  toast.success("Test ticket pushed", { description: r.wake === "sent" ? "Wake ping sent." : r.wake === "failed" ? "Wake ping failed; agent can still poll." : "No wake URL; agent polls for decisions." })
+                })}>Test push</Button>
               </div>
             </fieldset>
           )
@@ -168,9 +177,45 @@ function AgentsCard() {
   )
 }
 
+
+function DeliveryCard() {
+  const { data: tickets = [], isPending } = useTickets()
+  const retryDelivery = useRetryDelivery()
+  const decisions = tickets
+    .filter((c) => c.decision)
+    .sort((a, b) => +new Date(b.decision!.at) - +new Date(a.decision!.at))
+    .slice(0, 10)
+  return (
+    <Card className="py-5 shadow-none">
+      <CardHeader className="px-4"><CardTitle className="text-sm">Decision delivery</CardTitle></CardHeader>
+      <CardContent className="space-y-2 px-4">
+        {isPending ? (
+          <p className="text-xs text-muted-foreground">Loading…</p>
+        ) : decisions.length === 0 ? (
+          <p className="text-xs text-muted-foreground">No decisions yet. Answers you give in the inbox show up here with their delivery state.</p>
+        ) : (
+          decisions.map((c) => {
+            const d = c.decision!
+            const needsRetry = d.delivery === "retrying" || d.delivery === "failed"
+            return (
+              <div key={d.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                <span className="min-w-0 flex-1 truncate font-medium">{c.title}</span>
+                <span className="text-muted-foreground">{d.optionLabel ?? "Dismissed"} · {relative(d.at)}</span>
+                <DeliveryBadge status={d.delivery} attempts={d.attempts} />
+                {needsRetry && (
+                  <Button size="xs" variant="outline" onClick={() => retryDelivery.mutate({ id: c.id })}>Retry</Button>
+                )}
+              </div>
+            )
+          })
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
 function SettingsPage() {
   const { theme, setTheme } = useTheme()
-  const reset = useResetMock()
   const [staleDays, setStaleDays] = React.useState("7")
   const [pushNow, setPushNow] = React.useState(true)
   const [offlineDigest, setOfflineDigest] = React.useState(true)
@@ -182,6 +227,7 @@ function SettingsPage() {
       <div className="max-w-3xl space-y-6">
         <ProfileCard />
         <AgentsCard />
+        <DeliveryCard />
         {/* Appearance */}
         <Card className="py-5 shadow-none">
           <CardHeader className="px-4">
@@ -335,23 +381,6 @@ function SettingsPage() {
           </CardContent>
         </Card>
 
-        {/* Reset demo state */}
-        <div className="flex items-center justify-between rounded-xl border border-dashed p-4">
-          <div className="space-y-0.5">
-            <p className="text-sm font-medium">Demo data</p>
-            <p className="text-xs text-muted-foreground">Restore seed data.</p>
-          </div>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              reset.mutate(undefined, { onSuccess: () => toast.success("Demo data reset") })
-            }}
-          >
-            <RotateCcwIcon />
-            Reset
-          </Button>
-        </div>
       </div>
     </Page>
   )

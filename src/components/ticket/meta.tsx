@@ -15,7 +15,7 @@ import {
   ZapIcon,
 } from "lucide-react"
 import type { AgentId, Ticket, TicketKind, DeliveryStatus, Resolution, Urgency } from "@/lib/types"
-import { AGENTS, agentInitials, agentName } from "@/lib/agents"
+import { agentInitials, agentName } from "@/lib/agents"
 import { cn } from "@/lib/utils"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { useAgents, useMe } from "@/lib/queries"
@@ -48,7 +48,8 @@ export function AgentAvatar({ id, className }: { id: AgentId | "owner"; classNam
 }
 
 export function AgentChip({ id }: { id: AgentId }) {
-  const a = AGENTS[id]
+  const { data: agents } = useAgents()
+  const a = agents?.find((x) => x.id === id)
   return (
     <Tooltip>
       <TooltipTrigger asChild>

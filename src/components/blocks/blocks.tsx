@@ -173,7 +173,7 @@ function TimelineBlock({ events }: Extract<Block, { type: "timeline" }>) {
           <span className={cn("absolute top-1.5 -left-5 size-[11px] rounded-full border-2 border-background", e.tone ? toneBg[e.tone] : i === 0 ? "bg-primary" : "bg-muted-foreground/30")} />
           <div className="flex flex-wrap items-baseline justify-between gap-x-3">
             <p className="text-sm font-medium">{e.title}</p>
-            <time className="text-xs text-muted-foreground tabular" title={new Date(e.at).toLocaleString()}>
+            <time suppressHydrationWarning className="text-xs text-muted-foreground tabular" title={new Date(e.at).toLocaleString()}>
               {relative(e.at)}
             </time>
           </div>
@@ -603,7 +603,7 @@ function AgendaBlock({ items }: Extract<Block, { type: "agenda" }>) {
               <span className={cn("mt-px shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium", agendaStatusMeta[status].badge)}>{agendaStatusMeta[status].label}</span>
             </div>
             <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-              <time dateTime={item.at} title={new Date(item.at).toLocaleString()} className="tabular">
+              <time suppressHydrationWarning dateTime={item.at} title={new Date(item.at).toLocaleString()} className="tabular">
                 <span className="font-medium whitespace-nowrap text-foreground/80">{clockRange(item.at, item.end)}</span>
                 {" · "}
                 {day}

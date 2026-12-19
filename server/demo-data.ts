@@ -1,9 +1,11 @@
-import type { Ticket } from "./types"
-import { SCHEMA_VERSION } from "./types"
-import { ago, daysAgo, fromNow, hoursAgo } from "./format"
+// Demo tickets for CONFUCIUS_SEED_DEMO=1 installs only. Server-side:
+// never imported by the client bundle, never seeded on real installs.
+import type { Ticket } from "../src/lib/types"
+import { SCHEMA_VERSION } from "../src/lib/types"
+import { ago, daysAgo, fromNow, hoursAgo } from "../src/lib/format"
 
 // Small inline SVG "screenshots" so image blocks have something to show.
-export function mockShot(label: string, hue = 48, variant: "ui" | "chart" | "list" = "ui") {
+function mockShot(label: string, hue = 48, variant: "ui" | "chart" | "list" = "ui") {
   const bg = `oklch(0.97 0.02 ${hue})`
   const fg = `oklch(0.68 0.16 ${hue})`
   const ink = `oklch(0.35 0.04 268)`
@@ -21,6 +23,7 @@ export function mockShot(label: string, hue = 48, variant: "ui" | "chart" | "lis
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="260" viewBox="0 0 600 260"><rect width="600" height="260" fill="${bg}"/><rect x="0" y="0" width="600" height="34" fill="${ink}" opacity="0.06"/><circle cx="20" cy="17" r="5" fill="${ink}" opacity="0.2"/><circle cx="38" cy="17" r="5" fill="${ink}" opacity="0.2"/><circle cx="56" cy="17" r="5" fill="${ink}" opacity="0.2"/><text x="580" y="22" text-anchor="end" font-family="sans-serif" font-size="12" fill="${ink}" opacity="0.55">${label}</text>${body}</svg>`
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`
 }
+
 
 type Seed = Partial<Ticket> & Pick<Ticket, "id" | "title" | "summary" | "kind" | "source_agent">
 
@@ -647,6 +650,7 @@ export const MOCK_TICKETS: Ticket[] = [
     source_agent: "sage",
     title: "Today",
     short_title: "Today",
+    dedupe_key: "today",
     summary: "Three things to do, two follow-ups, one event tonight.",
     urgency: "whenever",
     tags: ["life"],

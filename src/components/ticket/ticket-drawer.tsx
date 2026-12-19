@@ -23,6 +23,9 @@ export function TicketDrawer({
 }) {
   const [everOpened, setEverOpened] = React.useState(!!ticket)
   if (ticket && !everOpened) setEverOpened(true)
+  React.useEffect(() => {
+    if (ticket) window.dispatchEvent(new Event("confucius:drawer-open"))
+  }, [ticket?.id])
   if (!everOpened) return null
   return (
     <React.Suspense fallback={null}>

@@ -16,7 +16,7 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import { AppSidebar } from "@/components/app-sidebar"
 import { LazyDevtools, LazyOverlays, LazyToaster } from "@/components/lazy-overlays"
 import { getSessionMe, type Me } from "@/lib/session"
-import { queryKeys, useMe, useMockChangeSync } from "@/lib/queries"
+import { queryKeys, useMe, useTicketSync } from "@/lib/queries"
 import appCss from "../styles.css?url"
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
@@ -84,7 +84,7 @@ function RootLayout() {
   })
   const navigate = useNavigate()
   const me = useMe()
-  useMockChangeSync(me.isSuccess)
+  useTicketSync(me.isSuccess)
 
   const unauthed = me.isError
 

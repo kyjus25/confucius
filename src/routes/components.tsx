@@ -4,7 +4,27 @@ import { ArrowRightIcon, CheckIcon, Code2Icon, CopyIcon, EyeIcon, HourglassIcon,
 import { toast } from "@/lib/toast"
 import type { Attachment, Block, Ticket, DeliveryStatus, Option, Resolution } from "@/lib/types"
 import { SCHEMA_VERSION } from "@/lib/types"
-import { mockShot } from "@/lib/mock-data"
+// Block examples below are documentation fixtures, not live data.
+// Small inline SVG "screenshots" so image blocks have something to show.
+function exampleShot(label: string, hue = 48, variant: "ui" | "chart" | "list" = "ui") {
+  const bg = `oklch(0.97 0.02 ${hue})`
+  const fg = `oklch(0.68 0.16 ${hue})`
+  const ink = `oklch(0.35 0.04 268)`
+  const body =
+    variant === "chart"
+      ? `<polyline points="40,210 110,170 180,186 250,120 320,140 390,80 460,96 540,60" fill="none" stroke="${fg}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`
+      : variant === "list"
+        ? [0, 1, 2, 3]
+            .map(
+              (i) =>
+                `<rect x="40" y="${70 + i * 44}" width="22" height="22" rx="6" fill="${i < 2 ? fg : "none"}" stroke="${fg}" stroke-width="2"/><rect x="76" y="${76 + i * 44}" width="${260 - i * 30}" height="10" rx="5" fill="${ink}" opacity="0.25"/>`,
+            )
+            .join("")
+        : `<rect x="40" y="64" width="200" height="150" rx="14" fill="white" stroke="${fg}" stroke-opacity="0.4"/><rect x="260" y="64" width="300" height="20" rx="6" fill="${ink}" opacity="0.2"/><rect x="260" y="98" width="240" height="12" rx="6" fill="${ink}" opacity="0.12"/><rect x="260" y="122" width="270" height="12" rx="6" fill="${ink}" opacity="0.12"/><rect x="260" y="174" width="110" height="38" rx="10" fill="${fg}"/><circle cx="140" cy="139" r="34" fill="${fg}" opacity="0.35"/>`
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="260" viewBox="0 0 600 260"><rect width="600" height="260" fill="${bg}"/><rect x="0" y="0" width="600" height="34" fill="${ink}" opacity="0.06"/><circle cx="20" cy="17" r="5" fill="${ink}" opacity="0.2"/><circle cx="38" cy="17" r="5" fill="${ink}" opacity="0.2"/><circle cx="56" cy="17" r="5" fill="${ink}" opacity="0.2"/><text x="580" y="22" text-anchor="end" font-family="sans-serif" font-size="12" fill="${ink}" opacity="0.55">${label}</text>${body}</svg>`
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`
+}
+
 import { useTickets } from "@/lib/queries"
 import { ago, daysAgo, fromNow, hoursAgo } from "@/lib/format"
 import { Page, PageTitle, SectionHeading } from "@/components/page"
@@ -136,8 +156,8 @@ const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
     purpose: "Image with caption.",
     block: {
       type: "image",
-      src: mockShot("PR #75 · before / after", 48, "ui"),
-      alt: "UI mockup",
+      src: exampleShot("PR #75 · before / after", 48, "ui"),
+      alt: "Example image",
       caption: "B: question first",
     },
   },
@@ -191,9 +211,9 @@ const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
     block: {
       type: "comparison",
       columns: [
-        { optionId: "a", label: "A · Stacked", image: { src: mockShot("A · stacked tickets", 250), alt: "Layout A mockup", caption: "One question per screen" } },
-        { optionId: "b", label: "B · Question first", recommended: true, image: { src: mockShot("B · question first", 48), alt: "Layout B mockup", caption: "Yesterday one tap away" } },
-        { optionId: "c", label: "C · Checklist", image: { src: mockShot("C · checklist", 155, "list"), alt: "Layout C mockup", caption: "Single checklist" } },
+        { optionId: "a", label: "A · Stacked", image: { src: exampleShot("A · stacked tickets", 250), alt: "Example layout A", caption: "One question per screen" } },
+        { optionId: "b", label: "B · Question first", recommended: true, image: { src: exampleShot("B · question first", 48), alt: "Example layout B", caption: "Yesterday one tap away" } },
+        { optionId: "c", label: "C · Checklist", image: { src: exampleShot("C · checklist", 155, "list"), alt: "Example layout C", caption: "Single checklist" } },
       ],
       rows: [
         { criterion: "Effort", cells: { a: "Small: reorder existing tickets", b: "**Medium**: new drawer for yesterday", c: "Small: collapse to one list" } },

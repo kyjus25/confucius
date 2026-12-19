@@ -1,18 +1,18 @@
 // TanStack Query hooks over the real API (src/lib/api.ts).
-// Components consume these; nothing reads the mock DB directly.
 
 import * as React from "react"
 import { QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "@/lib/toast"
 import { buildResponseRound } from "./response"
 import { getSessionMe, type Me } from "./session"
+import { setAgentRegistry, setOwnerName } from "./agents"
 
-// The mock API (and its seed data) is a lazy chunk: the shell paints
-// from SSR + skeletons, then this loads alongside the first query.
-// Auth stays light: session checks and login/logout are plain fetches
-// against /api/session, no mock DB needed, so /login stays tiny.
+// The API client is a lazy chunk: the shell paints from SSR +
+// skeletons, then this loads alongside the first query. Auth stays
+// light: session checks and login/logout are plain fetches against
+// /api/session, so /login stays tiny.
 const loadApi = () => import("./api").then((m) => m.api)
-import type { Answer, Attachment, Ticket, Question } from "./types"
+import type { Answer, Attachment, Ticket } from "./types"
 
 export const queryKeys = {
   me: ["me"] as const,
@@ -36,7 +36,7 @@ export function createQueryClient() {
 
 /** Change sync is polling against the real backend: agent pushes, chat
  * replies and delivery transitions appear without a manual refresh. */
-export function useMockChangeSync(enabled = true) {
+export function useTicketSync(enabled = true) {
   const qc = useQueryClient()
   React.useEffect(() => {
     if (!enabled) return
@@ -51,6 +51,7 @@ export function useMe() {
     queryFn: async (): Promise<Me> => {
       const me = await getSessionMe()
       if (!me) throw new Error("Missing API key")
+      setOwnerName(me.name)
       return me
     },
     retry: false,
@@ -117,7 +118,15 @@ export function useTicket(id: string) {
 }
 
 export function useAgents() {
-  return useQuery({ queryKey: queryKeys.agents, queryFn: async () => (await loadApi()).listAgents(), enabled: typeof window !== "undefined" })
+  return useQuery({
+    queryKey: queryKeys.agents,
+    queryFn: async () => {
+      const agents = await (await loadApi()).listAgents()
+      setAgentRegistry(agents)
+      return agents
+    },
+    enabled: typeof window !== "undefined",
+  })
 }
 
 // ---- Mutations ----
@@ -175,26 +184,6 @@ export function useRespond() {
   )
 }
 
-export function useMarkDone() {
-  return useTicketMutation(async ({ id, detail }: { id: string; detail?: string }) => (await loadApi()).markDone(id, detail), {
-    optimistic: (c) => ({ ...c, status: "done" }),
-    onSuccess: () => toast.success("Marked Done"),
-  })
-}
-
-export function useAddQuestionRound() {
-  return useTicketMutation(
-    async ({ id, questions, note }: { id: string; questions: Question[]; note?: string }) => (await loadApi()).addQuestionRound(id, questions, note),
-    { onSuccess: (c) => toast.info(c.change_note ?? "Follow-up questions", { description: c.title }) },
-  )
-}
-
-export function useSimulateFollowUp() {
-  return useTicketMutation(async ({ id }: { id: string }) => (await loadApi()).simulateFollowUp(id), {
-    onSuccess: (c) => toast.info(c.change_note ?? "Follow-up questions", { description: c.title }),
-  })
-}
-
 export function useDismiss() {
   return useTicketMutation(async ({ id, reason }: { id: string; reason: string }) => (await loadApi()).dismiss(id, reason), {
     optimistic: (c, { reason }) => ({
@@ -250,37 +239,3 @@ export function useRetryDelivery() {
   })
 }
 
-export function useSimulatePush() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: async (ticket: Ticket) => (await loadApi()).simulatePush(ticket),
-    onSuccess: (ticket) => {
-      qc.invalidateQueries({ queryKey: queryKeys.tickets })
-      toast.success("New ticket", { description: ticket.title })
-    },
-  })
-}
-
-export function useSimulateUpdateInPlace() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: async ({ dedupeKey, changeNote, patch }: { dedupeKey: string; changeNote: string; patch?: Partial<Ticket> }) =>
-      (await loadApi()).simulateUpdateInPlace(dedupeKey, changeNote, patch),
-    onSuccess: (_c, { changeNote }) => {
-      qc.invalidateQueries({ queryKey: queryKeys.tickets })
-      toast.info("Updated", { description: changeNote })
-    },
-    onError: () => toast.error("No matching ticket"),
-  })
-}
-
-export function useResetMock() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: async () => (await loadApi()).reset(),
-    onSuccess: (tickets) => {
-      qc.setQueryData(queryKeys.tickets, tickets)
-      qc.invalidateQueries({ queryKey: queryKeys.tickets })
-    },
-  })
-}

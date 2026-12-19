@@ -9,6 +9,26 @@ import type { Ticket } from "../src/lib/types"
 
 export type WakeEvent = "decision" | "dismissed" | "chat" | "status_check"
 
+/** One-off wake ping for the Settings test push. */
+export async function sendTestWake(agentId: string, ticketId: string): Promise<"sent" | "failed" | "none"> {
+  const own = agentWake(agentId)
+  if (!own) return "none"
+  try {
+    const res = await fetch(own.url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(own.secret ? { Authorization: `Bearer ${own.secret}`, "X-Confucius-Secret": own.secret } : {}),
+      },
+      body: JSON.stringify({ type: "confucius.test", ticket_id: ticketId, source_agent: agentId, at: new Date().toISOString() }),
+      signal: AbortSignal.timeout(5000),
+    })
+    return res.ok ? "sent" : "failed"
+  } catch {
+    return "failed"
+  }
+}
+
 export function scheduleWake(ticket: Ticket, event: WakeEvent): void {
   const own = agentWake(ticket.source_agent)
   const targets = [...(own ? [{ id: "agent", label: ticket.source_agent, url: own.url, secret: own.secret, created_at: "" }] : []), ...listWakeTargets()]

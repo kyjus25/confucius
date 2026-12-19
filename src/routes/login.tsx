@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label"
 export const Route = createFileRoute("/login")({ component: LoginPage })
 
 interface AgentDraft { name: string; wakeUrl: string; wakeToken: string; pfpDataUrl?: string; pfpName?: string }
-interface SetupResult { ownerToken: string; agents: { id: string; name: string; token: string }[]; demo: boolean }
+interface SetupResult { ownerToken: string; agents: { id: string; name: string; token: string }[] }
 
 function readFile(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -58,7 +58,6 @@ function SetupWizard() {
   const [firstName, setFirstName] = React.useState("")
   const [lastName, setLastName] = React.useState("")
   const [pfp, setPfp] = React.useState<string>()
-  const [loadSample, setLoadSample] = React.useState(false)
   const [agents, setAgents] = React.useState<AgentDraft[]>([{ name: "Sage", wakeUrl: "", wakeToken: "" }])
   const [result, setResult] = React.useState<SetupResult>()
   const [error, setError] = React.useState<string>()
@@ -69,7 +68,7 @@ function SetupWizard() {
     try {
       const res = await fetch("/api/setup", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ firstName, lastName, pfpDataUrl: pfp, loadSample,
+        body: JSON.stringify({ firstName, lastName, pfpDataUrl: pfp,
           agents: agents.filter((a) => a.name.trim()).map((a) => ({ name: a.name, wakeUrl: a.wakeUrl || undefined, wakeToken: a.wakeToken || undefined, pfpDataUrl: a.pfpDataUrl })) }),
       })
       const body = await res.json().catch(() => null)
@@ -102,10 +101,6 @@ function SetupWizard() {
               <Input id="last" value={lastName} onChange={(e) => setLastName(e.target.value)} /></div>
           </div>
           <PfpPicker label="Profile picture" value={pfp} onChange={setPfp} />
-          <label className="flex items-start gap-2 text-sm">
-            <input type="checkbox" className="mt-1" checked={loadSample} onChange={(e) => setLoadSample(e.target.checked)} />
-            <span>Load sample tickets<span className="block text-xs text-muted-foreground">Demo data to explore with. Also enables the cfx_demo key. Leave off for a real install.</span></span>
-          </label>
           <Button className="w-full" disabled={!firstName.trim()} onClick={() => setStep(1)}>Continue</Button>
         </div>
       )}
@@ -142,7 +137,6 @@ function SetupWizard() {
           <p className="text-sm text-muted-foreground">Save these tokens now. They are stored hashed and will not be shown again. You are already signed in on this browser.</p>
           <TokenRow label="Your API token" token={result.ownerToken} />
           {result.agents.map((a) => <TokenRow key={a.id} label={`${a.name} agent key`} token={a.token} />)}
-          {result.demo && <p className="text-xs text-muted-foreground">Sample data loaded. The demo key cfx_demo also works.</p>}
           <Button className="w-full" onClick={() => navigate({ to: "/" })}>Open Confucius</Button>
         </div>
       )}
