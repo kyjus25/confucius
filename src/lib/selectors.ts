@@ -22,7 +22,13 @@ export function groupInbox(tickets: Ticket[]) {
   const review = fresh.filter((c) => c.urgency === "whenever").sort(byUrgencyThenTime)
   const snoozed = tickets.filter((c) => c.status === "snoozed").sort(byUrgencyThenTime)
   const responded = tickets.filter((c) => c.kind !== "dashboard" && c.status === "responded").sort(byUrgencyThenTime)
-  return { today, review, stale, fyi, snoozed, responded, total: open.length }
+  // Done encompasses every terminal status: done, resolved,
+  // dismissed, acknowledged, withdrawn. Responded is not done;
+  // it is awaiting the agent. Matches the board Done column.
+  const done = tickets
+    .filter((c) => c.kind !== "dashboard" && isClosed(c))
+    .sort((a, b) => +new Date(b.updated_at) - +new Date(a.updated_at))
+  return { today, review, stale, fyi, snoozed, responded, done, total: open.length }
 }
 
 export function needsAnswerCount(tickets: Ticket[]) {

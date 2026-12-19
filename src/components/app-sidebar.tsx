@@ -31,10 +31,51 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Skeleton } from "@/components/ui/skeleton"
 import { LogoMark } from "./logo"
-import { AgentAvatar } from "./ticket/meta"
+import { AgentAvatar, LiveStatusDot } from "./ticket/meta"
 
 const loadUserMenu = () => import("./app-sidebar-user-menu")
 const AppSidebarUserMenu = React.lazy(() => loadUserMenu().then((m) => ({ default: m.AppSidebarUserMenu })))
+
+// Visually identical stand-in for the lazy user menu's trigger.
+// Used before first mount AND as the Suspense fallback while the
+// chunk loads, so the account button never blips away on first
+// open; the menu itself appears as soon as the chunk arrives.
+function UserMenuPlaceholder({
+  me,
+  busy = false,
+  onActivate,
+}: {
+  me?: { name?: string; pfpUrl?: string | null } | null
+  busy?: boolean
+  onActivate?: () => void
+}) {
+  const name = me?.name ?? "Owner"
+  return (
+    <SidebarMenuButton
+      size="lg"
+      aria-busy={busy || undefined}
+      data-state={busy ? "open" : undefined}
+      className={busy ? "bg-sidebar-accent" : undefined}
+      onMouseEnter={() => void loadUserMenu()}
+      onFocus={() => void loadUserMenu()}
+      onPointerDown={() => void loadUserMenu()}
+      onClick={onActivate}
+    >
+      <span className="relative shrink-0">
+        <Avatar className="size-8 rounded-lg">
+          {me?.pfpUrl ? <AvatarImage src={me.pfpUrl} alt="" /> : null}
+          <AvatarFallback className="rounded-lg bg-foreground text-xs font-semibold text-background">{name.split(" ").map((w) => w[0]).slice(0, 2).join("")}</AvatarFallback>
+        </Avatar>
+        <LiveStatusDot />
+      </span>
+      <div className="grid flex-1 text-left text-sm leading-tight">
+        <span className="truncate font-medium">{name}</span>
+        <span className="truncate text-xs text-muted-foreground">confucius.example.com</span>
+      </div>
+      <ChevronsUpDownIcon className="ml-auto size-4" />
+    </SidebarMenuButton>
+  )
+}
 
 export function AppSidebar() {
   const [userMenu, setUserMenu] = React.useState<{ mounted: boolean; open: boolean }>({ mounted: false, open: false })
@@ -43,6 +84,7 @@ export function AppSidebar() {
   const { data: agents = [] } = useAgents()
   const path = useRouterState({ select: (s) => s.location.pathname })
   const hash = useRouterState({ select: (s) => s.location.hash.replace(/^#/, "") })
+  const doneFilter = useRouterState({ select: (s) => s.location.searchStr.includes("status=done") })
   const g = groupInbox(tickets)
 
   const attachmentCount = tickets.reduce(
@@ -113,16 +155,22 @@ export function AppSidebar() {
                   {n.to === "/inbox" && (
                     <SidebarMenuSub>
                       {[
-                        { label: "Today", n: g.today.length, hash: "today" },
-                        { label: "Needs review", n: g.review.length, hash: "review" },
-                        { label: "Stale", n: g.stale.length, hash: "stale" },
-                        { label: "FYI", n: g.fyi.length, hash: "fyi" },
-                        { label: "Responded", n: g.responded.length, hash: "responded" },
-                        { label: "Snoozed", n: g.snoozed.length, hash: "snoozed" },
+                        { label: "Today", n: g.today.length, hash: "today", search: undefined },
+                        { label: "Needs review", n: g.review.length, hash: "review", search: undefined },
+                        { label: "Stale", n: g.stale.length, hash: "stale", search: undefined },
+                        { label: "FYI", n: g.fyi.length, hash: "fyi", search: undefined },
+                        // Done encompasses every terminal status
+                        // (done/resolved/dismissed/acknowledged/withdrawn);
+                        // Responded is awaiting the agent, not done.
+                        { label: "Done", n: g.done.length, hash: "done", search: { status: "done" as const } },
+                        { label: "Snoozed", n: g.snoozed.length, hash: "snoozed", search: undefined },
                       ].map((s) => (
                         <SidebarMenuSubItem key={s.label}>
-                          <SidebarMenuSubButton asChild isActive={path === "/inbox" && hash === s.hash}>
-                            <Link to="/inbox" hash={s.hash}>
+                          <SidebarMenuSubButton
+                            asChild
+                            isActive={path === "/inbox" && (s.label === "Done" ? doneFilter : hash === s.hash && !doneFilter)}
+                          >
+                            <Link to="/inbox" hash={s.hash} search={s.search}>
                               <span className="flex-1">{s.label}</span>
                               {ticketsPending ? (
                                 <span className="flex w-4 justify-end" aria-hidden="true">
@@ -204,26 +252,11 @@ export function AppSidebar() {
         <SidebarMenu>
           <SidebarMenuItem>
             {userMenu.mounted ? (
-              <React.Suspense fallback={null}>
+              <React.Suspense fallback={<UserMenuPlaceholder me={me} busy />}>
                 <AppSidebarUserMenu initialOpen={userMenu.open} />
               </React.Suspense>
             ) : (
-              <SidebarMenuButton
-                size="lg"
-                onMouseEnter={() => void loadUserMenu()}
-                onFocus={() => void loadUserMenu()}
-                onClick={() => setUserMenu({ mounted: true, open: true })}
-              >
-                <Avatar className="size-8 rounded-lg">
-                  {me?.pfpUrl ? <AvatarImage src={me.pfpUrl} alt="" /> : null}
-                  <AvatarFallback className="rounded-lg bg-foreground text-xs font-semibold text-background">{(me?.name ?? "Owner").split(" ").map((w) => w[0]).slice(0, 2).join("")}</AvatarFallback>
-                </Avatar>
-                <div className="grid flex-1 text-left text-sm leading-tight">
-                  <span className="truncate font-medium">{me?.name ?? "Owner"}</span>
-                  <span className="truncate text-xs text-muted-foreground">confucius.example.com</span>
-                </div>
-                <ChevronsUpDownIcon className="ml-auto size-4" />
-              </SidebarMenuButton>
+              <UserMenuPlaceholder me={me} onActivate={() => setUserMenu({ mounted: true, open: true })} />
             )}
           </SidebarMenuItem>
         </SidebarMenu>

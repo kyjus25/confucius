@@ -34,14 +34,121 @@ export function createQueryClient() {
   })
 }
 
-/** Change sync is polling against the real backend: agent pushes, chat
- * replies and delivery transitions appear without a manual refresh. */
-export function useTicketSync(enabled = true) {
+
+export type LiveStatus = "connecting" | "connected" | "reconnecting" | "disconnected"
+
+// Module-level live-stream status, shared by useLiveSync (writer) and
+// the account PFP dot (reader) without threading props through the shell.
+let liveStatus: LiveStatus = "disconnected"
+const liveStatusListeners = new Set<() => void>()
+function setLiveStatus(next: LiveStatus) {
+  if (liveStatus === next) return
+  liveStatus = next
+  for (const fn of liveStatusListeners) fn()
+}
+export function useLiveStatus(): LiveStatus {
+  return React.useSyncExternalStore(
+    (fn) => {
+      liveStatusListeners.add(fn)
+      return () => liveStatusListeners.delete(fn)
+    },
+    () => liveStatus,
+    () => "disconnected" as LiveStatus,
+  )
+}
+
+const TICKET_EVENTS = [
+  "ticket.created", "ticket.updated", "ticket.responded", "ticket.done",
+  "ticket.dismissed", "ticket.snoozed", "ticket.resolved",
+  "ticket.withdrawn", "ticket.acknowledged", "dashboard.updated",
+  "delivery.updated",
+]
+const AGENT_EVENTS = ["agent.created", "agent.updated", "agent.deleted"]
+
+/** Live sync over SSE (sse.js), mirroring no-carrier: one global stream
+ * for the session, named events are cache-invalidation hints, and a
+ * reconnect refetches everything (the stream has no replay, so events
+ * published while disconnected are recovered by that refetch). sse.js
+ * rides XHR, so the session cookie authenticates it; autoReconnect
+ * retries forever on the server's `retry: 3000` schedule. */
+export function useLiveSync(enabled = true) {
   const qc = useQueryClient()
   React.useEffect(() => {
-    if (!enabled) return
-    const t = setInterval(() => qc.invalidateQueries({ queryKey: queryKeys.tickets }), 15_000)
-    return () => clearInterval(t)
+    if (!enabled || typeof window === "undefined") {
+      setLiveStatus("disconnected")
+      return
+    }
+    setLiveStatus("connecting")
+    let cancelled = false
+    let client: { close: () => void } | undefined
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const pending = new Set<string>()
+    // Coalesce bursts (a push can emit ticket + dashboard frames) into
+    // one invalidation per query family.
+    const invalidate = (family: string) => {
+      pending.add(family)
+      if (timer) return
+      timer = setTimeout(() => {
+        timer = undefined
+        for (const f of pending) {
+          if (f === "tickets") qc.invalidateQueries({ queryKey: queryKeys.tickets })
+          else if (f === "agents") qc.invalidateQueries({ queryKey: queryKeys.agents })
+          else if (f === "me") qc.invalidateQueries({ queryKey: queryKeys.me })
+          else qc.invalidateQueries()
+        }
+        pending.clear()
+      }, 150)
+    }
+    void import("sse.js").then(({ SSE }) => {
+      if (cancelled) return
+      const sse = new SSE("/api/events", {
+        headers: { Accept: "text/event-stream" },
+        withCredentials: true,
+        autoReconnect: true,
+        reconnectDelay: 3000,
+        maxRetries: null,
+        useLastEventId: true,
+      })
+      client = sse
+      let openedOnce = false
+      sse.addEventListener("open", (ev: { responseCode?: number }) => {
+        // sse.js fires open on header receipt, before status checks: a
+        // 401 attempt must not count as a (re)connect.
+        if (typeof ev.responseCode === "number" && (ev.responseCode < 200 || ev.responseCode >= 300)) return
+        setLiveStatus("connected")
+        if (openedOnce) {
+          invalidate("tickets")
+          invalidate("agents")
+          invalidate("me")
+        }
+        openedOnce = true
+      })
+      sse.addEventListener("error", (ev: { responseCode?: number }) => {
+        // Dead session: stop retrying with it; the me query drives the
+        // redirect to /login, and signing back in remounts this hook.
+        if (ev.responseCode === 401) {
+          sse.close()
+          setLiveStatus("disconnected")
+          invalidate("me")
+        } else {
+          setLiveStatus(openedOnce ? "reconnecting" : "connecting")
+        }
+      })
+      for (const type of TICKET_EVENTS) sse.addEventListener(type, () => invalidate("tickets"))
+      for (const type of AGENT_EVENTS)
+        sse.addEventListener(type, () => {
+          invalidate("agents")
+          invalidate("tickets")
+        })
+      sse.addEventListener("profile.updated", () => invalidate("me"))
+      sse.addEventListener("instance.wiped", () => invalidate("all"))
+    })
+    return () => {
+      cancelled = true
+      if (timer) clearTimeout(timer)
+      client?.close()
+      setLiveStatus("disconnected")
+    }
   }, [qc, enabled])
 }
 
@@ -81,6 +188,7 @@ export function useLogin() {
       return me
     },
     onSuccess: (me: Me) => {
+      if (me.role === "owner") setOwnerName(me.name)
       qc.setQueryData(queryKeys.me, me)
       qc.invalidateQueries({ queryKey: queryKeys.tickets })
       qc.invalidateQueries({ queryKey: queryKeys.agents })
@@ -101,7 +209,6 @@ export function useTickets() {
     queryKey: queryKeys.tickets,
     queryFn: async () => (await loadApi()).listTickets(),
     enabled: typeof window !== "undefined",
-    refetchInterval: 30_000,
   })
 }
 
@@ -111,7 +218,6 @@ export function useTicket(id: string) {
     queryKey: queryKeys.ticket(id),
     queryFn: async () => (await loadApi()).getTicket(id),
     enabled: typeof window !== "undefined",
-    refetchInterval: 15_000,
     initialData: () => qc.getQueryData<Ticket[]>(queryKeys.tickets)?.find((c) => c.id === id),
     initialDataUpdatedAt: () => qc.getQueryState(queryKeys.tickets)?.dataUpdatedAt,
   })

@@ -138,6 +138,22 @@ export function validateSchemaVersion(raw: unknown): number {
   return SCHEMA_VERSION
 }
 
+/** Ticket date fields (deadline, event_at, event_end): ISO date
+ * (YYYY-MM-DD, that calendar day) or datetime. null clears the field;
+ * undefined leaves it alone on update. */
+export function optDateField(body: Record<string, unknown>, field: string): string | null | undefined {
+  const v = body[field]
+  if (v === undefined) return undefined
+  if (v === null) return null
+  if (typeof v !== "string" || !v.trim()) throw badRequest(`Field ${field} must be an ISO date/datetime string or null`)
+  const value = v.trim()
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value)
+  const parsed = dateOnly ? new Date(`${value}T12:00:00Z`) : new Date(value)
+  if (Number.isNaN(parsed.getTime()) || (dateOnly && parsed.toISOString().slice(0, 10) !== value))
+    throw badRequest(`Field ${field} must be an ISO date/datetime string or null`)
+  return value
+}
+
 export interface PushPayload {
   schema_version: number
   source_agent?: string
@@ -150,6 +166,9 @@ export interface PushPayload {
   urgency: Ticket["urgency"]
   tags: string[]
   expires_at?: string
+  deadline?: string | null
+  event_at?: string | null
+  event_end?: string | null
   dedupe_key: string
   change_note?: string
   links: Ticket["links"]
@@ -189,6 +208,9 @@ export function validatePush(body: Record<string, unknown>): PushPayload {
     urgency: enumField(body, "urgency", ["now", "today", "whenever"], "today"),
     tags: stringArray(body, "tags"),
     expires_at: optString(body, "expires_at"),
+    deadline: optDateField(body, "deadline"),
+    event_at: optDateField(body, "event_at"),
+    event_end: optDateField(body, "event_end"),
     dedupe_key,
     change_note: optString(body, "change_note"),
     links: linkArray(body, "links"),
@@ -218,6 +240,8 @@ export function validatePatch(body: Record<string, unknown>): Partial<PushPayloa
   if (body.relates_to !== undefined) maybe("relates_to", linkArray(body, "relates_to"))
   for (const f of ["short_title", "recommendation", "waiting_on", "expires_at"] as const)
     if (body[f] !== undefined) maybe(f, optString(body, f))
+  for (const f of ["deadline", "event_at", "event_end"] as const)
+    if (body[f] !== undefined) patch[f] = optDateField(body, f)
   if (body.provenance !== undefined) {
     const p = body.provenance
     if (!isRecord(p) || typeof p.basis !== "string" || typeof p.infoAge !== "string")

@@ -230,6 +230,13 @@ export interface Ticket {
   created_at: string
   updated_at: string
   expires_at?: string
+  // Due date (ISO date or datetime), shown on the calendar. Distinct
+  // from expires_at, which is when the decision itself lapses.
+  deadline?: string
+  // When the thing itself happens (concert, unload, appointment).
+  // event_end is optional; date-only means that calendar day.
+  event_at?: string
+  event_end?: string
   source_agent: AgentId
   kind: TicketKind
   title: string

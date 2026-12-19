@@ -78,6 +78,28 @@ yours, e.g. "pr-412-merge-hold"), \`title\` (one plain line), \`summary\`
 (sources; always cite sources, quote blocks require a source link),
 \`provenance: {basis, infoAge, confidence}\`, \`short_title\` (~40 chars,
 board view), \`tags\`, \`questions\`, \`components\` (evidence blocks).
+Dates: three explicit fields, not a dates array, because each means
+something different and the UI treats them differently. All take an
+ISO date (\`YYYY-MM-DD\`, that calendar day) or a datetime; \`null\`
+clears, omitting leaves the stored value alone on update.
+
+- \`deadline\`: must act by. Renders on the calendar as a deadline and
+  as a chip on the ticket, turning urgent when near or past. Example:
+  download the clips before the service retires on Jan 25.
+- \`event_at\` / \`event_end\`: when the thing itself happens.
+  Renders on the calendar as an event and as the date on dashboard
+  cards. Example: concert Feb 7 8pm, unload Dec 22 10am. \`event_end\`
+  is optional, requires \`event_at\`, and must not precede it. A ticket
+  can carry both a deadline and an event (buy tickets by Friday for
+  the Feb 7 show).
+- \`expires_at\`: the decision itself lapses after this. Not a due
+  date and not an event.
+
+Dashboard cards should almost always carry \`event_at\` (the day the
+card is about) or \`deadline\` (the day action is due); undated cards
+sort last. Dates inside agenda/timeline blocks are evidence for
+reading, not scheduling: the calendar and sorting only see these
+fields, so put the real date in the field even if a block repeats it.
 
 Update discipline: re-push with the same \`dedupe_key\` and a one-line
 \`change_note\` ("CI went green") instead of creating duplicates. Only
@@ -138,6 +160,31 @@ secret before acting on a ping, and never send it back to the API; API
 calls use your API key. Pings are best-effort hints; polling is the
 durable path. On wake, fetch the ticket/decisions, act, ack.
 
+## Live updates: SSE stream
+
+\`GET /api/events\` is a Server-Sent Events stream (the web UI consumes
+it with sse.js; any SSE client works). Auth is your API key as
+\`Authorization: Bearer <key>\` (the browser uses its session cookie).
+One global stream per session; the server sends \`retry: 3000\` and a
+comment heartbeat every 5s. Named events, frames carrying ids/status
+only (re-read state through REST, frames are hints):
+
+- \`ticket.created\` \`ticket.updated\` \`ticket.responded\`
+  \`ticket.done\` \`ticket.dismissed\` \`ticket.snoozed\`
+  \`ticket.resolved\` \`ticket.withdrawn\` \`ticket.acknowledged\`
+- \`dashboard.updated\` (a dashboard-kind ticket changed)
+- \`delivery.updated\` (a round's delivery state changed)
+- \`agent.created\` \`agent.updated\` \`agent.deleted\`,
+  \`profile.updated\`, \`instance.wiped\`
+
+Data: \`{type, at, ticket_id?, source_agent?, kind?, status?, title?,
+agent_id?, delivery?, decision_id?}\`. Agents only receive events for
+their own tickets and themselves; the owner receives everything. There
+is no replay: on reconnect, refetch (tickets/decisions) to cover the
+gap, then keep listening. SSE is a latency optimization, never a
+replacement for poll + ack: delivery is still durable only through
+\`GET /api/decisions\`.
+
 ## After an answer
 
 Answering moves the ticket to \`responded\`; it does not close it. Then
@@ -147,7 +194,10 @@ everything, or append follow-up questions
 the same ticket for another round; prior rounds stay in history.
 \`POST .../resolve\` closes without the owner (you finished it yourself);
 \`POST .../withdraw\` closes as resolved elsewhere. Done/Resolved/
-Dismissed/Acknowledged/Withdrawn are frozen: never mutate them. New
+Dismissed/Acknowledged/Withdrawn are frozen: never mutate them.
+In the UI, the Done filter/section aggregates every terminal status
+(done, resolved, dismissed, acknowledged, withdrawn); responded is
+not done, it is awaiting you. New
 info needing a decision is a new ticket linked via \`relates_to\`.
 Every closed ticket carries a \`resolution\` record.
 

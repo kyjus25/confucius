@@ -34,6 +34,8 @@ type InboxSearch = {
   agent?: AgentId
   tag?: string
   kind?: TicketKind
+  // Status filter; "done" is every terminal status (board Done column).
+  status?: "done"
 }
 
 export const Route = createFileRoute("/inbox")({
@@ -41,6 +43,7 @@ export const Route = createFileRoute("/inbox")({
     agent: typeof search.agent === "string" ? (search.agent as AgentId) : undefined,
     tag: typeof search.tag === "string" ? search.tag : undefined,
     kind: typeof search.kind === "string" ? (search.kind as TicketKind) : undefined,
+    status: search.status === "done" ? "done" : undefined,
   }),
   component: InboxPage,
 })
@@ -92,6 +95,7 @@ function InboxPage() {
         if (!next.agent) delete next.agent
         if (!next.tag) delete next.tag
         if (!next.kind) delete next.kind
+        if (!next.status) delete next.status
         return next
       },
       hash: true,
@@ -122,9 +126,10 @@ function InboxPage() {
       if (search.agent && c.source_agent !== search.agent) return false
       if (search.tag && !c.tags.includes(search.tag)) return false
       if (search.kind && c.kind !== search.kind) return false
+      if (search.status === "done" && !["done", "resolved", "dismissed", "acknowledged", "withdrawn"].includes(c.status)) return false
       return true
     })
-  }, [tickets, search.agent, search.tag, search.kind])
+  }, [tickets, search.agent, search.tag, search.kind, search.status])
 
   const g = groupInbox(filtered)
   const { today, review, stale, fyi, responded } = g
@@ -136,6 +141,7 @@ function InboxPage() {
     fyi: { label: "FYI", tickets: fyi },
     responded: { label: "Responded", tickets: responded },
     snoozed: { label: "Snoozed", tickets: g.snoozed },
+    done: { label: "Done", tickets: g.done },
   }
   const section = sections[hash]
   const sectionIds = section ? new Set(section.tickets.map((c) => c.id)) : null
@@ -163,8 +169,8 @@ function InboxPage() {
     () =>
       view === "board"
         ? boardColumns.flatMap((col) => col.tickets.map((c) => c.id))
-        : [...today, ...review, ...stale, ...fyi, ...responded, ...g.snoozed].map((c) => c.id),
-    [view, boardColumns, today, review, stale, fyi, responded, g.snoozed],
+        : [...today, ...review, ...stale, ...fyi, ...responded, ...g.snoozed, ...(search.status === "done" ? g.done : [])].map((c) => c.id),
+    [view, boardColumns, today, review, stale, fyi, responded, g.snoozed, g.done, search.status],
   )
 
   React.useEffect(() => {
@@ -220,7 +226,7 @@ function InboxPage() {
     return () => window.removeEventListener("keydown", onKey)
   }, [flatIds, activeId, filtered, snooze.mutate, statusCheck.mutate])
 
-  const hasFilters = !!(search.agent || search.tag || search.kind) || (view === "board" && !!section)
+  const hasFilters = !!(search.agent || search.tag || search.kind || search.status) || (view === "board" && !!section)
   const totalVisible = today.length + review.length + stale.length + fyi.length
 
   const renderGroup = (list: Ticket[]) => (
@@ -322,7 +328,15 @@ function InboxPage() {
     <Page crumbs={[{ label: "Inbox" }]}>
       <PageTitle
         title="Inbox"
-        description={isPending ? "\u00a0" : totalVisible === 0 ? "0 to review" : `${totalVisible} to review`}
+        description={
+          isPending
+            ? "\u00a0"
+            : search.status === "done"
+              ? `${g.done.length} done`
+              : totalVisible === 0
+                ? "0 to review"
+                : `${totalVisible} to review`
+        }
       >
         <div className="flex flex-wrap items-center gap-2">
           <ToggleGroup
@@ -345,8 +359,12 @@ function InboxPage() {
 
           <ToggleGroup
             type="single"
-            value={search.kind ?? "all"}
-            onValueChange={(v) => setFilter({ kind: v === "all" || !v ? undefined : (v as TicketKind) })}
+            value={search.status === "done" ? "done" : (search.kind ?? "all")}
+            onValueChange={(v) =>
+              v === "done"
+                ? setFilter({ status: "done", kind: undefined })
+                : setFilter({ status: undefined, kind: v === "all" || !v ? undefined : (v as TicketKind) })
+            }
             variant="outline"
             size="sm"
           >
@@ -354,6 +372,7 @@ function InboxPage() {
             <ToggleGroupItem value="decision">Decisions</ToggleGroupItem>
             <ToggleGroupItem value="attention">Attention</ToggleGroupItem>
             <ToggleGroupItem value="fyi">FYI</ToggleGroupItem>
+            <ToggleGroupItem value="done">Done</ToggleGroupItem>
           </ToggleGroup>
 
           <Select value={search.agent ?? "all"} onValueChange={(v) => setFilter({ agent: v === "all" ? undefined : (v as AgentId) })}>
@@ -410,6 +429,14 @@ function InboxPage() {
               </button>
             </Badge>
           )}
+          {search.status === "done" && (
+            <Badge variant="secondary" className="gap-1">
+              Done
+              <button onClick={() => setFilter({ status: undefined })} aria-label="Clear status">
+                <XIcon className="size-3" />
+              </button>
+            </Badge>
+          )}
           {search.agent && (
             <Badge variant="secondary" className="gap-1">
               {agentName(search.agent)}
@@ -438,13 +465,17 @@ function InboxPage() {
         renderBoard()
       ) : (view === "board"
         ? boardColumns.every((col) => col.tickets.length === 0)
-        : totalVisible === 0 && g.snoozed.length === 0 && responded.length === 0) ? (
+        : search.status === "done"
+          ? g.done.length === 0
+          : totalVisible === 0 && g.snoozed.length === 0 && responded.length === 0) ? (
         <Empty className="my-12 border">
           <EmptyHeader>
             <EmptyMedia variant="icon">
               {hasFilters ? <FilterIcon /> : <CheckCircle2Icon className="text-success" />}
             </EmptyMedia>
-            <EmptyTitle>{hasFilters ? "No tickets match those filters" : "Inbox zero"}</EmptyTitle>
+            <EmptyTitle>
+              {search.status === "done" && !search.agent && !search.tag ? "Nothing done yet" : hasFilters ? "No tickets match those filters" : "Inbox zero"}
+            </EmptyTitle>
             <EmptyDescription>
               {hasFilters ? "Clear a filter." : "Nothing waiting."}
             </EmptyDescription>
@@ -511,6 +542,13 @@ function InboxPage() {
                 count={responded.length}
               />
               {renderGroup(responded)}
+            </section>
+          )}
+
+          {search.status === "done" && g.done.length > 0 && (
+            <section>
+              <SectionHeading id="done" title="Done" count={g.done.length} />
+              {renderGroup(g.done)}
             </section>
           )}
 

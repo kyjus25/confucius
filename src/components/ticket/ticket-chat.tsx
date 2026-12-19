@@ -1,7 +1,7 @@
 import * as React from "react"
 import { ArrowUpIcon, DownloadIcon, FileSpreadsheetIcon, FileTextIcon, ImageIcon, LightbulbIcon, PaperclipIcon, XIcon } from "lucide-react"
 import type { Attachment, Ticket } from "@/lib/types"
-import { useSendChat } from "@/lib/queries"
+import { useMe, useSendChat } from "@/lib/queries"
 import { agentName } from "@/lib/agents"
 import { clock, relative } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -60,6 +60,8 @@ function Typing() {
 
 export function TicketChat({ ticket }: { ticket: Ticket }) {
   const sendChat = useSendChat()
+  const { data: me } = useMe()
+  const displayName = (from: string) => (from === "owner" && me?.name ? me.name : agentName(from))
   const [body, setBody] = React.useState("")
   const [files, setFiles] = React.useState<File[]>([])
   const fileInput = React.useRef<HTMLInputElement>(null)
@@ -118,7 +120,7 @@ export function TicketChat({ ticket }: { ticket: Ticket }) {
                 <AgentAvatar id={m.from} className="mt-0.5" />
                 <div className={cn("max-w-[85%] space-y-1.5", me && "items-end text-right")}>
                   <div className={cn("flex items-baseline gap-2 text-xs text-muted-foreground", me && "justify-end")}>
-                    <span className="font-medium text-foreground">{agentName(m.from)}</span>
+                    <span className="font-medium text-foreground">{displayName(m.from)}</span>
                     <Tooltip>
                       <TooltipTrigger className="tabular">{clock(m.at)}</TooltipTrigger>
                       <TooltipContent>{new Date(m.at).toLocaleString()}</TooltipContent>

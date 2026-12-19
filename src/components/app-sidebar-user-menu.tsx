@@ -19,6 +19,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { LiveStatusDot, liveStatusMeta } from "@/components/ticket/meta"
+import { useLiveStatus } from "@/lib/queries"
 
 export function AppSidebarUserMenu({ initialOpen = false }: { initialOpen?: boolean }) {
   const { data: me } = useMe()
@@ -28,11 +30,16 @@ export function AppSidebarUserMenu({ initialOpen = false }: { initialOpen?: bool
   const [open, setOpen] = React.useState(initialOpen)
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const name = me?.name ?? "Owner"
+  const liveStatus = useLiveStatus()
   // Close on route change and when a ticket drawer opens; Radix
   // handles outside click and Escape (wired explicitly below too).
-  const firstPath = React.useRef(true)
+  // Compare values, not a first-run flag: StrictMode double-runs
+  // effects in dev, and a flag flips on run one so run two would
+  // close a menu that just opened on first mount.
+  const prevPath = React.useRef(pathname)
   React.useEffect(() => {
-    if (firstPath.current) { firstPath.current = false; return }
+    if (prevPath.current === pathname) return
+    prevPath.current = pathname
     setOpen(false)
   }, [pathname])
   React.useEffect(() => {
@@ -44,10 +51,13 @@ export function AppSidebarUserMenu({ initialOpen = false }: { initialOpen?: bool
     <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
       <DropdownMenuTrigger asChild>
         <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent">
-          <Avatar className="size-8 rounded-lg">
-            {me?.pfpUrl ? <AvatarImage src={me.pfpUrl} alt="" /> : null}
-            <AvatarFallback className="rounded-lg bg-foreground text-xs font-semibold text-background">{name.split(" ").map((w) => w[0]).slice(0, 2).join("")}</AvatarFallback>
-          </Avatar>
+          <span className="relative shrink-0">
+            <Avatar className="size-8 rounded-lg">
+              {me?.pfpUrl ? <AvatarImage src={me.pfpUrl} alt="" /> : null}
+              <AvatarFallback className="rounded-lg bg-foreground text-xs font-semibold text-background">{name.split(" ").map((w) => w[0]).slice(0, 2).join("")}</AvatarFallback>
+            </Avatar>
+            <LiveStatusDot />
+          </span>
           <div className="grid flex-1 text-left text-sm leading-tight">
             <span className="truncate font-medium">{name}</span>
             <span className="truncate text-xs text-muted-foreground">confucius.example.com</span>
@@ -66,16 +76,28 @@ export function AppSidebarUserMenu({ initialOpen = false }: { initialOpen?: bool
         className="w-(--radix-dropdown-menu-trigger-width) min-w-56"
         onInteractOutside={() => setOpen(false)}
         onEscapeKeyDown={() => setOpen(false)}
-        onFocusOutside={() => setOpen(false)}
+        // No onFocusOutside: on first open this component mounts
+        // from a lazy chunk and the placeholder trigger unmounts,
+        // dropping focus to <body>, which can read as focus
+        // leaving the menu the instant it appears. Radix's
+        // default focus-outside dismissal still handles tabbing
+        // away once open (verified).
       >
         <div className="flex flex-col items-center gap-2 px-2 pt-3 pb-2 text-center">
-          <Avatar className="size-16 rounded-2xl">
-            {me?.pfpUrl ? <AvatarImage src={me.pfpUrl} alt="" /> : null}
-            <AvatarFallback className="rounded-2xl bg-foreground text-xl font-semibold text-background">{name.split(" ").map((w) => w[0]).slice(0, 2).join("")}</AvatarFallback>
-          </Avatar>
+          <span className="relative shrink-0">
+            <Avatar className="size-16 rounded-2xl">
+              {me?.pfpUrl ? <AvatarImage src={me.pfpUrl} alt="" /> : null}
+              <AvatarFallback className="rounded-2xl bg-foreground text-xl font-semibold text-background">{name.split(" ").map((w) => w[0]).slice(0, 2).join("")}</AvatarFallback>
+            </Avatar>
+            <LiveStatusDot className="size-3.5" />
+          </span>
           <div className="min-w-0">
             <p className="truncate text-sm font-medium">{name}</p>
             <p className="truncate text-xs text-muted-foreground">confucius.example.com</p>
+            <p className="mt-1 flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground">
+              <span aria-hidden className={`size-1.5 rounded-full ${liveStatusMeta[liveStatus].dot}`} />
+              {liveStatusMeta[liveStatus].label}
+            </p>
           </div>
         </div>
         <DropdownMenuSeparator />

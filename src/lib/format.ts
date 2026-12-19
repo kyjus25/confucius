@@ -67,3 +67,60 @@ export function isStale(iso: string, now = Date.now()) {
 export function ageMs(iso: string, now = Date.now()) {
   return now - new Date(iso).getTime()
 }
+
+/** Parse a ticket deadline: date-only means that calendar day (local),
+ * not UTC midnight, so it lands on the right calendar square. */
+export function parseDeadline(value: string): Date {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+  return new Date(value)
+}
+
+export function deadlineLabel(value: string, now = Date.now()): string {
+  const d = parseDeadline(value)
+  if (Number.isNaN(d.getTime())) return value
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value)
+  const when = d.toLocaleDateString([], { month: "short", day: "numeric", ...(d.getFullYear() !== new Date(now).getFullYear() ? { year: "numeric" } : {}) })
+  const suffix = dateOnly ? "" : ` ${clock(value)}`
+  // Day-granularity distance so "due today/tomorrow" reads naturally.
+  const startOf = (t: number) => { const x = new Date(t); x.setHours(0, 0, 0, 0); return x.getTime() }
+  const days = Math.round((startOf(d.getTime()) - startOf(now)) / DAY)
+  if (days < 0) return `Due ${when}${suffix} (${-days}d overdue)`
+  if (days === 0) return `Due today${suffix}`
+  if (days === 1) return `Due tomorrow${suffix}`
+  return `Due ${when}${suffix}`
+}
+
+export function deadlineTone(value: string, now = Date.now()): "overdue" | "near" | "later" {
+  const d = parseDeadline(value).getTime()
+  if (Number.isNaN(d)) return "later"
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value)
+  const due = dateOnly ? d + DAY - 1 : d
+  if (due < now) return "overdue"
+  if (due - now <= 3 * DAY) return "near"
+  return "later"
+}
+
+export function eventLabel(start: string, end?: string): string {
+  const d = parseDeadline(start)
+  if (Number.isNaN(d.getTime())) return start
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(start)
+  const day = d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric", ...(d.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) })
+  let out = dateOnly ? day : `${day} · ${clock(start)}`
+  if (end) {
+    const e = parseDeadline(end)
+    if (!Number.isNaN(e.getTime())) {
+      const endDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(end)
+      out += e.toDateString() === d.toDateString()
+        ? (endDateOnly ? "" : `–${clock(end)}`)
+        : ` – ${e.toLocaleDateString([], { month: "short", day: "numeric" })}${endDateOnly ? "" : ` ${clock(end)}`}`
+    }
+  }
+  return out
+}
+
+/** Nearest scheduling date on a ticket (event or deadline), for sorting. */
+export function ticketDateMs(t: { event_at?: string; deadline?: string }): number | null {
+  const times = [t.event_at, t.deadline].filter(Boolean).map((v) => parseDeadline(v as string).getTime()).filter((n) => !Number.isNaN(n))
+  return times.length ? Math.min(...times) : null
+}

@@ -1,0 +1,84 @@
+// Live-update event bus behind GET /api/events (SSE, sse.js client),
+// mirroring no-carrier's stream: one global stream per session, named
+// events, `retry: 3000`, comment heartbeats, no server replay (the
+// client refetches on reconnect). Events are hints, not payloads: they
+// carry ids/status so the client invalidates its query caches and
+// re-reads through the normal REST endpoints.
+//
+// Scoping matches ticket visibility: the owner sees everything, an
+// agent only sees events for its own tickets and itself.
+
+import type { Principal } from "./db"
+
+export type LiveEventType =
+  | "ticket.created"
+  | "ticket.updated"
+  | "ticket.responded"
+  | "ticket.done"
+  | "ticket.dismissed"
+  | "ticket.snoozed"
+  | "ticket.resolved"
+  | "ticket.withdrawn"
+  | "ticket.acknowledged"
+  | "dashboard.updated"
+  | "agent.created"
+  | "agent.updated"
+  | "agent.deleted"
+  | "profile.updated"
+  | "delivery.updated"
+  | "instance.wiped"
+
+export interface LiveEvent {
+  type: LiveEventType
+  at: string
+  ticket_id?: string
+  source_agent?: string
+  kind?: string
+  status?: string
+  title?: string
+  agent_id?: string
+  delivery?: string
+  decision_id?: string
+}
+
+interface Subscriber {
+  principal: Principal
+  send: (frame: string) => void
+}
+
+// Module state must survive Nitro/Vite HMR module reloads in dev, the
+// same reason db.ts parks its handle on globalThis: a reloaded module
+// with a fresh subscriber set would silently drop every open stream.
+const g = globalThis as typeof globalThis & {
+  __confuciusSubscribers?: Set<Subscriber>
+  __confuciusEventSeq?: number
+}
+const subscribers = (g.__confuciusSubscribers ??= new Set<Subscriber>())
+
+function visibleTo(event: LiveEvent, p: Principal): boolean {
+  if (p.role === "owner") return true
+  if (event.source_agent) return event.source_agent === p.agentId
+  if (event.agent_id) return event.agent_id === p.agentId
+  return false
+}
+
+export function publishLive(event: Omit<LiveEvent, "at">): void {
+  if (subscribers.size === 0) return
+  const full: LiveEvent = { ...event, at: new Date().toISOString() }
+  const id = (g.__confuciusEventSeq = (g.__confuciusEventSeq ?? 0) + 1)
+  const frame = `id: ${id}\nevent: ${full.type}\ndata: ${JSON.stringify(full)}\n\n`
+  for (const sub of subscribers) {
+    if (!visibleTo(full, sub.principal)) continue
+    try {
+      sub.send(frame)
+    } catch {
+      subscribers.delete(sub)
+    }
+  }
+}
+
+export function subscribeLive(principal: Principal, send: (frame: string) => void): () => void {
+  const sub: Subscriber = { principal, send }
+  subscribers.add(sub)
+  return () => subscribers.delete(sub)
+}

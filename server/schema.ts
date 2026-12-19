@@ -25,7 +25,10 @@ export const schemaDocument = {
       components: "Block[] (see blocks)",
       questions: [{ id: "string", prompt: "string", options: [{ id: "string", label: "string", detail: "string?", recommended: "boolean?", destructive: "boolean?", input: "{type:number|date|time|text,unit?,min?,max?,step?,default?}?" }] }],
       provenance: { basis: "string", infoAge: "ISO timestamp", confidence: "high|medium|low" },
-      expires_at: "ISO timestamp?",
+      expires_at: "ISO timestamp? (decision lapses)",
+      deadline: "ISO date or datetime, nullable (must act by; calendar + chip; null clears)",
+      event_at: "ISO date or datetime, nullable (when it happens; calendar + dashboard card date; null clears)",
+      event_end: "ISO date or datetime, nullable (event end; requires event_at, must not precede it)",
     },
     notes: [
       "UI always offers a Custom free-form answer per question; do not add your own free-text option.",

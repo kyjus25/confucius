@@ -5,7 +5,7 @@ import { AlarmClockIcon, ArrowUpRightIcon, BellOffIcon, CalendarIcon, SparklesIc
 import { useTickets } from "@/lib/queries"
 import type { Ticket } from "@/lib/types"
 import { agentName } from "@/lib/agents"
-import { clock, dayLabel, relative } from "@/lib/format"
+import { clock, dayLabel, eventLabel, parseDeadline, relative } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { Page, PageTitle, SectionHeading } from "@/components/page"
 import { AgentAvatar } from "@/components/ticket/meta"
@@ -42,6 +42,34 @@ const kindStyle: Record<CalKind, { label: string; icon: typeof CalendarIcon; bad
 export function extractCalendarItems(tickets: Ticket[]): CalItem[] {
   const items: CalItem[] = []
   for (const c of tickets) {
+    if (c.deadline && !["done", "dismissed", "resolved", "withdrawn", "acknowledged"].includes(c.status)) {
+      const date = parseDeadline(c.deadline)
+      if (!Number.isNaN(date.getTime())) {
+        items.push({
+          id: `${c.id}-deadline`,
+          at: c.deadline,
+          date,
+          kind: "deadline",
+          title: c.title,
+          detail: c.waiting_on ?? "Ticket due",
+          ticket: c,
+        })
+      }
+    }
+    if (c.event_at && !["done", "dismissed", "resolved", "withdrawn", "acknowledged"].includes(c.status)) {
+      const date = parseDeadline(c.event_at)
+      if (!Number.isNaN(date.getTime())) {
+        items.push({
+          id: `${c.id}-event`,
+          at: c.event_at,
+          date,
+          kind: "event",
+          title: c.title,
+          detail: eventLabel(c.event_at, c.event_end),
+          ticket: c,
+        })
+      }
+    }
     if (c.expires_at && c.status === "open") {
       items.push({
         id: `${c.id}-exp`,
@@ -104,7 +132,7 @@ function CalendarPage() {
   const grouped = React.useMemo(() => {
     const map = new Map<string, CalItem[]>()
     for (const it of filtered) {
-      const k = dayLabel(it.at)
+      const k = dayLabel(it.date.toISOString())
       const list = map.get(k) ?? []
       list.push(it)
       map.set(k, list)
@@ -176,7 +204,7 @@ function CalendarPage() {
                         params={{ ticketId: it.ticket.id }}
                         className="group flex items-start gap-3 px-4 py-3.5 transition-colors hover:bg-muted/40"
                       >
-                        <div className="w-16 shrink-0 pt-0.5 text-xs font-medium text-muted-foreground tabular">{clock(it.at)}</div>
+                        <div className="w-16 shrink-0 pt-0.5 text-xs font-medium text-muted-foreground tabular">{/^\d{4}-\d{2}-\d{2}$/.test(it.at) ? "All day" : clock(it.at)}</div>
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <Badge variant="outline" className={cn("h-5 gap-1 text-[11px] font-normal", meta.badge)}>
@@ -187,7 +215,7 @@ function CalendarPage() {
                               <AgentAvatar id={it.ticket.source_agent} className="size-5 text-[9px]" />
                               {agentName(it.ticket.source_agent)}
                             </span>
-                            <span className="text-xs text-muted-foreground tabular">{relative(it.at)}</span>
+                            <span className="text-xs text-muted-foreground tabular">{relative(it.date.toISOString())}</span>
                           </div>
                           <p className="text-sm font-medium text-foreground group-hover:text-primary">{it.title}</p>
                           {it.detail && <p className="text-xs text-muted-foreground">{it.detail}</p>}

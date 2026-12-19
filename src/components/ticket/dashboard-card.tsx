@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DismissDialog, preloadDialogs } from "./lazy-dialogs"
 import { preloadTicketDrawer } from "./ticket-drawer"
-import { AgentAvatar } from "./meta"
+import { AgentAvatar, DeadlineChip, EventChip } from "./meta"
 
 const loadCardMenu = () => import("./dashboard-card-menu")
 const DashboardCardMenu = React.lazy(() => loadCardMenu().then((m) => ({ default: m.DashboardCardMenu })))
@@ -67,6 +67,12 @@ export function DashboardCard({ ticket, className, onOpen }: { ticket: Ticket; c
             </Badge>
           )}
         </div>
+        {(ticket.event_at || ticket.deadline) && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <EventChip ticket={ticket} />
+            <DeadlineChip ticket={ticket} />
+          </div>
+        )}
         <CardDescription className="text-[13px]">{ticket.summary}</CardDescription>
         <CardAction>
           <div className="flex items-center gap-1">

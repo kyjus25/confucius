@@ -22,7 +22,7 @@ import { dateTime, isStale, relative } from "@/lib/format"
 import { Blocks } from "@/components/blocks/blocks"
 import { MarkdownLite } from "@/components/blocks/markdown-lite"
 import { ChangeNote } from "@/components/ticket/change-note"
-import { AgentAvatar, AgentChip, DeliveryBadge, KindBadge, ResolutionBadge, Tag } from "@/components/ticket/meta"
+import { AgentAvatar, AgentChip, DeadlineChip, DeliveryBadge, EventChip, KindBadge, ResolutionBadge, Tag } from "@/components/ticket/meta"
 import { DismissButton, EarlierRounds, OptionButtons, RespondedPanel, SnoozeMenu, StatusCheckButton } from "@/components/ticket/actions"
 import { AttachmentChip, TicketChat } from "@/components/ticket/ticket-chat"
 import { LinkIcon } from "@/components/ticket/link-icon"
@@ -68,6 +68,8 @@ export function TicketDetailContent({
       <div className={variant === "drawer" ? "flex flex-wrap items-center gap-2 pr-8" : "flex flex-wrap items-center gap-2"}>
         <KindBadge kind={ticket.kind} />
         <AgentChip id={ticket.source_agent} />
+        <EventChip ticket={ticket} />
+        <DeadlineChip ticket={ticket} />
         <span className="inline-flex items-center gap-1 text-xs text-muted-foreground tabular">
           <CalendarIcon className="size-3" />
           opened {relative(ticket.created_at)}

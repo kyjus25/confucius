@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible"
 import { Badge } from "@/components/ui/badge"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { AgentAvatar, kindMeta, StatusBadge } from "./meta"
+import { AgentAvatar, DeadlineChip, EventChip, kindMeta, StatusBadge } from "./meta"
 import { preloadTicketDrawer } from "./ticket-drawer"
 
 export { ChangeNote } from "./change-note"
@@ -160,6 +160,8 @@ export function TicketRow({
                   Stale
                 </Badge>
               )}
+              <EventChip ticket={ticket} className="h-5 text-[11px]" />
+              <DeadlineChip ticket={ticket} className="h-5 text-[11px]" />
               <StatusBadge ticket={ticket} />
               {ticket.chat.length > 0 && (
                 <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">

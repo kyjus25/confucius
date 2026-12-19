@@ -3,6 +3,8 @@ import {
   CheckCheckIcon,
   CheckIcon,
   CircleDashedIcon,
+  AlarmClockIcon,
+  CalendarIcon,
   ClockIcon,
   EyeIcon,
   GaugeIcon,
@@ -15,10 +17,11 @@ import {
   ZapIcon,
 } from "lucide-react"
 import type { AgentId, Ticket, TicketKind, DeliveryStatus, Resolution, Urgency } from "@/lib/types"
-import { agentInitials, agentName } from "@/lib/agents"
+import { agentInitials, agentName, initialsOf } from "@/lib/agents"
+import { deadlineLabel, deadlineTone, eventLabel } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-import { useAgents, useMe } from "@/lib/queries"
+import { useAgents, useLiveStatus, useMe, type LiveStatus } from "@/lib/queries"
 import { Badge } from "@/components/ui/badge"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 
@@ -33,15 +36,39 @@ const agentHue: Record<string, string> = {
   owner: "bg-foreground text-background",
 }
 
+export const liveStatusMeta: Record<LiveStatus, { label: string; dot: string }> = {
+  connected: { label: "Live updates connected", dot: "bg-success" },
+  connecting: { label: "Live updates connecting", dot: "bg-warning" },
+  reconnecting: { label: "Live updates reconnecting", dot: "bg-warning animate-pulse" },
+  disconnected: { label: "Live updates disconnected", dot: "bg-destructive" },
+}
+
+/** SSE connection dot for the account PFP. Wrap the avatar in a
+ * relative container; the dot sits on its bottom-right corner. */
+export function LiveStatusDot({ className }: { className?: string }) {
+  const status = useLiveStatus()
+  const meta = liveStatusMeta[status]
+  return (
+    <span
+      role="status"
+      aria-label={meta.label}
+      title={meta.label}
+      data-live-status={status}
+      className={cn("absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full ring-2 ring-sidebar", meta.dot, className)}
+    />
+  )
+}
+
 export function AgentAvatar({ id, className }: { id: AgentId | "owner"; className?: string }) {
   const { data: agents } = useAgents()
   const { data: me } = useMe()
   const pfpUrl = id === "owner" ? me?.pfpUrl : agents?.find((a) => a.id === id)?.pfpUrl
+  const initials = id === "owner" && me?.name ? initialsOf(me.name) : agentInitials(id)
   return (
     <Avatar className={cn("size-6 shrink-0 text-[10px]", className)}>
       {pfpUrl ? <AvatarImage src={pfpUrl} alt="" /> : null}
       <AvatarFallback className={cn("font-semibold leading-none tracking-tight", agentHue[id])}>
-        {agentInitials(id)}
+        {initials}
       </AvatarFallback>
     </Avatar>
   )
@@ -134,6 +161,37 @@ export function ResolutionBadge({ kind }: { kind: Resolution["kind"] }) {
     <Badge variant="outline" className={cn("gap-1", m.badge)}>
       <m.icon className="size-3" />
       {kind}
+    </Badge>
+  )
+}
+
+export function EventChip({ ticket, className }: { ticket: Ticket; className?: string }) {
+  if (!ticket.event_at) return null
+  return (
+    <Badge variant="outline" className={cn("gap-1 border-info/30 bg-info/10 font-normal text-info", className)}>
+      <CalendarIcon className="size-3" />
+      {eventLabel(ticket.event_at, ticket.event_end)}
+    </Badge>
+  )
+}
+
+export function DeadlineChip({ ticket, className }: { ticket: Ticket; className?: string }) {
+  if (!ticket.deadline) return null
+  const terminal = ["done", "dismissed", "resolved", "withdrawn", "acknowledged"].includes(ticket.status)
+  const tone = terminal ? "later" : deadlineTone(ticket.deadline)
+  return (
+    <Badge
+      variant="outline"
+      className={cn(
+        "gap-1 font-normal",
+        tone === "overdue" && "border-destructive/40 bg-destructive/10 text-destructive",
+        tone === "near" && "border-warning/40 bg-warning/10 text-warning",
+        tone === "later" && "text-muted-foreground",
+        className,
+      )}
+    >
+      <AlarmClockIcon className="size-3" />
+      {deadlineLabel(ticket.deadline)}
     </Badge>
   )
 }

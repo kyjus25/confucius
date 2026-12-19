@@ -3,7 +3,7 @@ import * as React from "react"
 import { ArrowRightIcon, BellOffIcon, CheckCircle2Icon, HourglassIcon, InboxIcon, ZapIcon } from "lucide-react"
 import { groupInbox } from "@/lib/selectors"
 import { useMe, useTickets } from "@/lib/queries"
-import { relative } from "@/lib/format"
+import { relative, ticketDateMs } from "@/lib/format"
 import { Page, SectionHeading } from "@/components/page"
 import { Sunrise } from "@/components/sunrise"
 import { TicketRow } from "@/components/ticket/ticket-row"
@@ -48,7 +48,14 @@ function Home() {
   // The "Your day" card is whichever dashboard card the agent keeps
   // under dedupe_key "today" (or tags "life"); no hardcoded ids.
   const life = dash.find((c) => c.dedupe_key === "today" || c.tags.includes("life"))
-  const otherDash = dash.filter((c) => c !== life)
+  // Dated cards first, nearest date first; undated cards last.
+  const otherDash = dash.filter((c) => c !== life).sort((a, b) => {
+    const da = ticketDateMs(a), db = ticketDateMs(b)
+    if (da === null && db === null) return +new Date(b.updated_at) - +new Date(a.updated_at)
+    if (da === null) return 1
+    if (db === null) return -1
+    return da - db
+  })
   const pending = tickets.filter((c) => c.decision && ["retrying", "failed"].includes(c.decision.delivery))
 
   return (

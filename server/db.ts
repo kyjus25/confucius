@@ -6,6 +6,7 @@ import { Database } from "bun:sqlite"
 import { createHash, randomBytes } from "node:crypto"
 import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
+import { publishLive } from "./events"
 
 export const DB_SCHEMA_VERSION = 1
 
@@ -66,6 +67,9 @@ CREATE TABLE IF NOT EXISTS tickets (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   expires_at TEXT,
+  deadline TEXT,
+  event_at TEXT,
+  event_end TEXT,
   source_agent TEXT NOT NULL,
   kind TEXT NOT NULL,
   title TEXT NOT NULL,
@@ -287,8 +291,8 @@ export function avatarPath(kind: string, id: string): string | null {
 }
 export function setAvatarPath(kind: string, id: string, path: string) {
   const db=ensureMigrated()
-  if (kind==="owner") db.prepare("UPDATE users SET pfp_path=? WHERE id='owner'").run(path)
-  else db.prepare("UPDATE agents SET pfp_path=? WHERE id=?").run(path,id)
+  if (kind==="owner") { db.prepare("UPDATE users SET pfp_path=? WHERE id='owner'").run(path); publishLive({ type: "profile.updated" }) }
+  else { db.prepare("UPDATE agents SET pfp_path=? WHERE id=?").run(path,id); publishLive({ type: "agent.updated", agent_id: id }) }
 }
 export function getOwnerProfile() {
   const db=ensureMigrated(); const u=db.prepare("SELECT * FROM users WHERE id='owner'").get() as any
@@ -298,6 +302,7 @@ export function getOwnerProfile() {
 export function updateOwnerProfile(firstName: string, lastName: string) {
   const db=ensureMigrated(); const now=new Date().toISOString()
   db.prepare("INSERT INTO users(id,first_name,last_name,created_at) VALUES('owner',?,?,?) ON CONFLICT(id) DO UPDATE SET first_name=excluded.first_name,last_name=excluded.last_name").run(firstName.trim(),lastName.trim(),now)
+  publishLive({ type: "profile.updated" })
   return getOwnerProfile()
 }
 export function slugifyAgentId(name: string): string {
@@ -323,6 +328,7 @@ export function createAgent(input: AgentInput, opts?: { generateWakeSecret?: boo
     // Reuse an existing keyless agent row instead of duplicating it.
     updateAgent(base, {...input, wakeToken: suppliedWake ?? wakeSecret})
     const token=generateKey(base); insertKey(db,"agent",base,token,new Date().toISOString())
+    publishLive({ type: "agent.created", agent_id: base })
     return wakeSecret ? {id:base,name,token,wakeSecret} : {id:base,name,token}
   }
   const id=slugifyAgentId(name); const now=new Date().toISOString()
@@ -330,6 +336,7 @@ export function createAgent(input: AgentInput, opts?: { generateWakeSecret?: boo
   db.prepare("INSERT INTO agents(id,name,description,owner,key_prefix,pfp_path,wake_url,wake_token,last_seen,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)")
     .run(id,name,input.description??"",null,"",pfp,input.wakeUrl?.trim()||null,suppliedWake ?? wakeSecret ?? null,now,now)
   const token=generateKey(id); insertKey(db,"agent",id,token,now)
+  publishLive({ type: "agent.created", agent_id: id })
   return wakeSecret ? {id,name,token,wakeSecret} : {id,name,token}
 }
 export function updateAgent(id: string, input: Partial<AgentInput>): AgentRow {
@@ -341,6 +348,7 @@ export function updateAgent(id: string, input: Partial<AgentInput>): AgentRow {
     input.name?.trim()||row.name, input.description??row.description, pfp,
     input.wakeUrl!==undefined?(input.wakeUrl.trim()||null):row.wake_url,
     input.wakeToken!==undefined?(input.wakeToken.trim()||null):row.wake_token, id)
+  publishLive({ type: "agent.updated", agent_id: id })
   return listAgents().find(a=>a.id===id)!
 }
 export function deleteAgent(id: string): void {
@@ -350,6 +358,7 @@ export function deleteAgent(id: string): void {
   db.prepare("DELETE FROM api_keys WHERE principal_type='agent' AND principal_id=?").run(id)
   const r=db.prepare("DELETE FROM agents WHERE id=?").run(id)
   if(!r.changes) throw Object.assign(new Error("Agent not found"),{status:404})
+  publishLive({ type: "agent.deleted", agent_id: id })
 }
 export function agentWake(id: string): {url:string;secret?:string}|null {
   const db=ensureMigrated(); const r=db.prepare("SELECT wake_url,wake_token FROM agents WHERE id=?").get(id) as any
@@ -414,6 +423,10 @@ export function ensureMigrated(): Database {
   for (const [col, type] of [["pfp_path","TEXT"],["wake_url","TEXT"],["wake_token","TEXT"]] as const) {
     const cols = db.prepare("PRAGMA table_info(agents)").all() as {name:string}[]
     if (!cols.some(c=>c.name===col)) db.exec(`ALTER TABLE agents ADD COLUMN ${col} ${type}`)
+  }
+  {
+    const cols = db.prepare("PRAGMA table_info(tickets)").all() as {name:string}[]
+    for (const col of ["deadline","event_at","event_end"]) if (!cols.some(c=>c.name===col)) db.exec(`ALTER TABLE tickets ADD COLUMN ${col} TEXT`)
   }
   db.prepare("INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', ?)").run(String(DB_SCHEMA_VERSION))
   // The sample roster exists only on demo installs; real installs
@@ -564,6 +577,7 @@ export function wipeEverything(): void {
   for (const f of files) rmSync(f, { force: true })
   rmSync(avatarDir(), { recursive: true, force: true })
   rmSync(join(process.env.DATA_DIR || "data", "attachments"), { recursive: true, force: true })
+  publishLive({ type: "instance.wiped" })
 }
 
 /** Is `id` a registered agent? (source_agent validation.) */

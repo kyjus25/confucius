@@ -31,6 +31,18 @@ const uid = () => crypto.randomUUID()
 
 const agentDisplayName = (id: string) => listAgents().find((a) => a.id === id)?.name ?? id
 
+/** Date model: deadline = must act by; event_at/event_end = when it
+ * happens; expires_at = decision lapses. An end without a start, or
+ * before it, is a data error. */
+function assertDateModel(t: { event_at?: string | null; event_end?: string | null }) {
+  if (t.event_end && !t.event_at) throw badRequest("event_end requires event_at")
+  if (t.event_at && t.event_end) {
+    const start = new Date(t.event_at.length === 10 ? `${t.event_at}T00:00:00` : t.event_at).getTime()
+    const end = new Date(t.event_end.length === 10 ? `${t.event_end}T23:59:59` : t.event_end).getTime()
+    if (end < start) throw badRequest("event_end must not be before event_at")
+  }
+}
+
 function load(id: string): Ticket {
   const t = getTicket(id)
   if (!t) throw notFound("Ticket not found")
@@ -76,7 +88,7 @@ export function getTicketFor(p: Principal, id: string): Ticket {
 
 const PATCHABLE = [
   "kind", "title", "short_title", "summary", "recommendation", "waiting_on", "urgency", "tags",
-  "expires_at", "links", "relates_to", "components", "questions", "provenance", "attachments",
+  "expires_at", "deadline", "event_at", "event_end", "links", "relates_to", "components", "questions", "provenance", "attachments",
 ] as const
 
 export function pushTicket(p: Principal, payload: PushPayload): Ticket {
@@ -116,18 +128,23 @@ export function pushTicket(p: Principal, payload: PushPayload): Ticket {
       next.status = "open"
       next.snoozed_until = undefined
     }
+    assertDateModel(next)
     const note = payload.change_note ?? "Updated in place"
     next.change_note = note
     next.history_summary = [...existing.history_summary, note]
     return persistTicket(log(next, source as Ticket["source_agent"], "updated", note))
   }
 
+  assertDateModel(payload)
   const created: Ticket = {
     id: uid(),
     schema_version: payload.schema_version,
     created_at: at,
     updated_at: at,
     expires_at: payload.expires_at,
+    deadline: payload.deadline ?? undefined,
+    event_at: payload.event_at ?? undefined,
+    event_end: payload.event_end ?? undefined,
     source_agent: source as Ticket["source_agent"],
     kind: payload.kind,
     title: payload.title,
@@ -167,6 +184,7 @@ export function patchTicket(p: Principal, id: string, patch: Partial<PushPayload
     if (f === "attachments") continue // attachments change via push/upload only
     ;(next as unknown as Record<string, unknown>)[f] = (patch as unknown as Record<string, unknown>)[f]
   }
+  assertDateModel(next)
   if (patch.schema_version) next.schema_version = SCHEMA_VERSION
   const note = patch.change_note ?? "Updated"
   next.change_note = note

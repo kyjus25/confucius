@@ -16,7 +16,8 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import { AppSidebar } from "@/components/app-sidebar"
 import { LazyDevtools, LazyOverlays, LazyToaster } from "@/components/lazy-overlays"
 import { getSessionMe, type Me } from "@/lib/session"
-import { queryKeys, useMe, useTicketSync } from "@/lib/queries"
+import { queryKeys, useMe, useLiveSync } from "@/lib/queries"
+import { setOwnerName } from "@/lib/agents"
 import appCss from "../styles.css?url"
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
@@ -43,6 +44,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     const cached = context.queryClient.getQueryData<Me>(queryKeys.me)
     const me = cached ?? (await getSessionMe())
     if (me && !cached) context.queryClient.setQueryData(queryKeys.me, me)
+    // Seed the owner display name here too: beforeLoad fills the me
+    // cache directly, so useMe's queryFn (which sets it) may not run
+    // until the cache goes stale, leaving chat/history showing "You".
+    if (me?.role === "owner") setOwnerName(me.name)
     if (!me && location.pathname !== "/login") throw redirect({ to: "/login" })
     if (me && location.pathname === "/login") throw redirect({ to: "/" })
   },
@@ -84,7 +89,7 @@ function RootLayout() {
   })
   const navigate = useNavigate()
   const me = useMe()
-  useTicketSync(me.isSuccess)
+  useLiveSync(me.isSuccess)
 
   const unauthed = me.isError
 

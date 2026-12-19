@@ -6,6 +6,7 @@
 // the UI types declare (src/lib/types.ts).
 
 import { ensureMigrated, type AgentRow } from "./db"
+import { publishLive, type LiveEventType } from "./events"
 import { answerSummary, withDisplayLabels } from "../src/lib/response"
 import type {
   Answer,
@@ -92,6 +93,9 @@ function ticketFromRow(r: Row, rel: RelatedMaps, ticketId: string): Ticket {
     created_at: String(r.created_at),
     updated_at: String(r.updated_at),
     expires_at: str(r.expires_at),
+    deadline: str(r.deadline),
+    event_at: str(r.event_at),
+    event_end: str(r.event_end),
     source_agent: String(r.source_agent) as Ticket["source_agent"],
     kind: String(r.kind) as Ticket["kind"],
     title: String(r.title),
@@ -241,14 +245,14 @@ export function findTicketsByDedupe(dedupeKey: string): Ticket[] {
 // --- Persistence -----------------------------------------------------------
 
 const TICKET_COLS = [
-  "schema_version", "created_at", "updated_at", "expires_at", "source_agent", "kind", "title", "short_title",
+  "schema_version", "created_at", "updated_at", "expires_at", "deadline", "event_at", "event_end", "source_agent", "kind", "title", "short_title",
   "summary", "recommendation", "waiting_on", "urgency", "tags", "status", "snoozed_until", "dedupe_key",
   "change_note", "links", "relates_to", "components", "questions", "provenance", "history_summary", "resolution",
 ] as const
 
 function ticketParams(t: Ticket): (string | number | null)[] {
   return [
-    t.schema_version, t.created_at, t.updated_at, t.expires_at ?? null, t.source_agent, t.kind, t.title,
+    t.schema_version, t.created_at, t.updated_at, t.expires_at ?? null, t.deadline ?? null, t.event_at ?? null, t.event_end ?? null, t.source_agent, t.kind, t.title,
     t.short_title ?? null, t.summary, t.recommendation ?? null, t.waiting_on ?? null, t.urgency,
     JSON.stringify(t.tags), t.status, t.snoozed_until ?? null, t.dedupe_key, t.change_note ?? null,
     JSON.stringify(t.links), JSON.stringify(t.relates_to), JSON.stringify(t.components),
@@ -260,6 +264,16 @@ function ticketParams(t: Ticket): (string | number | null)[] {
 /** Upsert a whole Ticket (row + history/responses/chat/attachments) atomically. */
 export function persistTicket(t: Ticket): Ticket {
   const db = ensureMigrated()
+  // Snapshot pre-write state so the live stream can name the change
+  // (created vs status transition vs delivery vs plain update). Every
+  // mutation funnels through here, including wake-delivery write-backs
+  // and decision acks, so this is the one publish point for tickets.
+  const prev = db.prepare("SELECT status FROM tickets WHERE id = ?").get(t.id) as { status: string } | null
+  const prevDelivery = (
+    db.prepare("SELECT delivery FROM ticket_responses WHERE ticket_id = ? ORDER BY round DESC LIMIT 1").get(t.id) as {
+      delivery: string
+    } | null
+  )?.delivery
   // Preserve on-disk attachment paths/metadata that the Ticket shape doesn't carry.
   const existingPaths = new Map(
     (db.prepare("SELECT id, storage_path, bytes FROM attachments WHERE ticket_id = ?").all(t.id) as AttachmentRow[]).map(
@@ -302,7 +316,31 @@ export function persistTicket(t: Ticket): Ticket {
     for (const m of t.chat) for (const a of m.attachments ?? []) insertAtt(a, m.id)
   })
   tx()
-  return getTicketDirect(t.id) ?? t
+  const saved = getTicketDirect(t.id) ?? t
+  const base = {
+    ticket_id: saved.id,
+    source_agent: saved.source_agent,
+    kind: saved.kind,
+    status: saved.status,
+    title: saved.title,
+  }
+  const statusEvent: Partial<Record<Ticket["status"], LiveEventType>> = {
+    responded: "ticket.responded",
+    done: "ticket.done",
+    dismissed: "ticket.dismissed",
+    snoozed: "ticket.snoozed",
+    resolved: "ticket.resolved",
+    withdrawn: "ticket.withdrawn",
+    acknowledged: "ticket.acknowledged",
+  }
+  const latest = saved.responses[saved.responses.length - 1]
+  if (!prev) publishLive({ type: "ticket.created", ...base })
+  else if (prev.status !== saved.status) publishLive({ type: statusEvent[saved.status] ?? "ticket.updated", ...base })
+  else if (latest && prevDelivery !== undefined && prevDelivery !== latest.delivery)
+    publishLive({ type: "delivery.updated", ...base, delivery: latest.delivery, decision_id: latest.id })
+  else publishLive({ type: "ticket.updated", ...base })
+  if (saved.kind === "dashboard") publishLive({ type: "dashboard.updated", ...base })
+  return saved
 }
 
 export interface StoredAttachment extends Attachment {
