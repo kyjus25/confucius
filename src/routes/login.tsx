@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import * as React from "react"
-import { CheckIcon, CopyIcon, KeyRoundIcon, Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react"
+import { CameraIcon, CheckIcon, CopyIcon, KeyRoundIcon, Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react"
 import { useLogin } from "@/lib/queries"
 import { LogoMark } from "@/components/logo"
 import { Button } from "@/components/ui/button"
@@ -21,17 +21,44 @@ function readFile(file: File): Promise<string> {
   })
 }
 
-function PfpPicker({ label, value, onChange }: { label: string; value?: string; onChange: (v?: string) => void }) {
+function initials(name: string): string {
+  return name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("")
+}
+
+function PfpPicker({ name, value, onChange }: { name: string; value?: string; onChange: (v?: string) => void }) {
+  const inputRef = React.useRef<HTMLInputElement>(null)
+  const [error, setError] = React.useState<string>()
+  const pick = async (f?: File) => {
+    if (!f) return
+    if (f.size > 2 * 1024 * 1024) { setError("That picture is over 2 MB."); return }
+    setError(undefined)
+    onChange(await readFile(f))
+  }
   return (
-    <div className="space-y-2">
-      <Label>{label}</Label>
-      <div className="flex items-center gap-3">
-        {value ? <img src={value} alt="" className="size-10 rounded-full object-cover" /> : <div className="size-10 rounded-full bg-muted" aria-hidden />}
-        <Input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="max-w-56"
-          onChange={async (e) => { const f = e.target.files?.[0]; if (f) onChange(await readFile(f)) }} />
+    <div className="flex flex-col items-center gap-2 text-center">
+      <button type="button" onClick={() => inputRef.current?.click()}
+        aria-label={value ? "Change profile picture" : "Add profile picture"}
+        className="group relative size-24 shrink-0 overflow-hidden rounded-3xl outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
+        {value
+          ? <img src={value} alt="" className="size-full object-cover" />
+          : <span className="flex size-full items-center justify-center bg-primary/10 text-3xl font-semibold text-primary" aria-hidden>
+              {initials(name) || <CameraIcon className="size-8" />}
+            </span>}
+        <span className="absolute inset-0 flex items-center justify-center bg-black/45 text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden>
+          <CameraIcon className="size-6" />
+        </span>
+      </button>
+      <input ref={inputRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" tabIndex={-1} aria-hidden
+        onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = "" }} />
+      <div className="flex items-center gap-1">
+        <Button type="button" variant="ghost" size="sm" onClick={() => inputRef.current?.click()}>
+          {value ? "Change picture" : "Add picture"}
+        </Button>
         {value && <Button type="button" variant="ghost" size="sm" onClick={() => onChange(undefined)}>Remove</Button>}
       </div>
-      <p className="text-xs text-muted-foreground">Optional. PNG, JPEG, WebP or GIF, under 2 MB. Initials are used without one.</p>
+      {error
+        ? <p className="text-xs text-destructive">{error}</p>
+        : <p className="text-xs text-muted-foreground">Optional. Initials are used without one.</p>}
     </div>
   )
 }
@@ -94,13 +121,13 @@ function SetupWizard() {
 
       {step === 0 && (
         <div className="space-y-4">
+          <PfpPicker name={`${firstName} ${lastName}`} value={pfp} onChange={setPfp} />
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-2"><Label htmlFor="first">First name</Label>
               <Input id="first" autoFocus value={firstName} onChange={(e) => setFirstName(e.target.value)} /></div>
             <div className="space-y-2"><Label htmlFor="last">Last name</Label>
               <Input id="last" value={lastName} onChange={(e) => setLastName(e.target.value)} /></div>
           </div>
-          <PfpPicker label="Profile picture" value={pfp} onChange={setPfp} />
           <Button className="w-full" disabled={!firstName.trim()} onClick={() => setStep(1)}>Continue</Button>
         </div>
       )}
@@ -114,9 +141,9 @@ function SetupWizard() {
                 <legend className="text-sm font-medium">Agent {i + 1}</legend>
                 {agents.length > 1 && <Button type="button" variant="ghost" size="icon" aria-label="Remove agent" onClick={() => setAgents(agents.filter((_, j) => j !== i))}><Trash2Icon /></Button>}
               </div>
+              <PfpPicker name={a.name} value={a.pfpDataUrl} onChange={(v) => setAgents(agents.map((x, j) => j === i ? { ...x, pfpDataUrl: v } : x))} />
               <div className="space-y-2"><Label>Name</Label>
                 <Input value={a.name} onChange={(e) => setAgents(agents.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} /></div>
-              <PfpPicker label="Profile picture" value={a.pfpDataUrl} onChange={(v) => setAgents(agents.map((x, j) => j === i ? { ...x, pfpDataUrl: v } : x))} />
               <div className="space-y-2"><Label>Wake URL</Label>
                 <Input placeholder="https://…/wake" value={a.wakeUrl} onChange={(e) => setAgents(agents.map((x, j) => j === i ? { ...x, wakeUrl: e.target.value } : x))} /></div>
               <div className="space-y-2"><Label>Wake token</Label>

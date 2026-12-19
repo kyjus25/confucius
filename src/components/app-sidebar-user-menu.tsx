@@ -55,10 +55,15 @@ export function AppSidebarUserMenu({ initialOpen = false }: { initialOpen?: bool
           <ChevronsUpDownIcon className="ml-auto size-4" />
         </SidebarMenuButton>
       </DropdownMenuTrigger>
+      {/* Keep the default z-50: the mobile sidebar is a Sheet at
+          z-50, so anything lower opens behind it. The menu portal
+          mounts after the sheet, so equal z wins; the ticket
+          drawer mounts later still and closes this via the
+          drawer-open event above. */}
       <DropdownMenuContent
         side="top"
         align="start"
-        className="z-40 w-(--radix-dropdown-menu-trigger-width) min-w-56"
+        className="w-(--radix-dropdown-menu-trigger-width) min-w-56"
         onInteractOutside={() => setOpen(false)}
         onEscapeKeyDown={() => setOpen(false)}
         onFocusOutside={() => setOpen(false)}
