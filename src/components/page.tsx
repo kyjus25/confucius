@@ -76,11 +76,24 @@ export function Page({
   )
 }
 
-export function PageTitle({ title, description, children }: { title: string; description?: React.ReactNode; children?: React.ReactNode }) {
+export function PageTitle({
+  title,
+  description,
+  badge,
+  children,
+}: {
+  title: string
+  description?: React.ReactNode
+  badge?: React.ReactNode
+  children?: React.ReactNode
+}) {
   return (
-    <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-      <div className="space-y-1.5">
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1>
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+      <div className="min-w-0 space-y-1">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-[1.75rem]">{title}</h1>
+          {badge}
+        </div>
         {description && <p className="max-w-2xl text-sm text-muted-foreground">{description}</p>}
       </div>
       {children}
@@ -88,13 +101,29 @@ export function PageTitle({ title, description, children }: { title: string; des
   )
 }
 
-export function SectionHeading({ id, title, count, description, action }: { id?: string; title: string; count?: number; description?: string; action?: React.ReactNode }) {
+export function SectionHeading({
+  id,
+  title,
+  count,
+  description,
+  action,
+}: {
+  id?: string
+  title: string
+  count?: number
+  description?: string
+  action?: React.ReactNode
+}) {
   return (
-    <div id={id} className="mb-3 flex scroll-mt-20 items-end justify-between gap-3">
-      <div>
-        <h2 className="flex items-center gap-2 text-sm font-semibold">
-          {title}
-          {count !== undefined && <span className="rounded-full bg-muted px-1.5 py-px text-xs font-medium text-muted-foreground tabular">{count}</span>}
+    <div id={id} className="mb-2.5 flex scroll-mt-20 items-center justify-between gap-3">
+      <div className="min-w-0">
+        <h2 className="flex items-center gap-2 text-[13px] font-semibold text-foreground/90">
+          <span>{title}</span>
+          {count !== undefined && (
+            <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-muted px-1.5 text-[11px] font-medium text-muted-foreground tabular">
+              {count}
+            </span>
+          )}
         </h2>
         {description && <p className="text-xs text-muted-foreground">{description}</p>}
       </div>

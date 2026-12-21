@@ -2,44 +2,50 @@ import * as React from "react"
 import { createFileRoute, useNavigate, useRouterState } from "@tanstack/react-router"
 import { addDays, set } from "date-fns"
 import {
+  ArrowLeftIcon,
   BellOffIcon,
   BotIcon,
-  CalendarIcon,
   CheckCircle2Icon,
   Columns3Icon,
   FilterIcon,
   HourglassIcon,
   ListIcon,
+  MessageCircleIcon,
   SparklesIcon,
   TagIcon,
   XIcon,
+  ZapIcon,
 } from "lucide-react"
-import { groupInbox } from "@/lib/selectors"
+import { groupInbox, inboxViewMeta, isInboxView, type InboxView } from "@/lib/selectors"
 import { useAgents, useCards, useCheckStatus, useSnooze, useUnsnooze } from "@/lib/queries"
 import type { AgentId, Card, CardIntent, Urgency } from "@/lib/types"
 import { agentName } from "@/lib/agents"
 import { relative } from "@/lib/format"
+import { cn } from "@/lib/utils"
 import { Page, PageTitle, SectionHeading } from "@/components/page"
-import { CardRow } from "@/components/card/card-row"
+import { CardList, CardRow } from "@/components/card/card-row"
 import { CardDrawer } from "@/components/card/card-drawer"
 import { BoardCardSkeleton, CardRowsSkeleton } from "@/components/skeletons"
-import { AgentAvatar, intentMeta, StatusBadge, Tag, UrgencyDot } from "@/components/card/meta"
+import { AgentAvatar, DeadlineChip, EventChip, intentMeta, StatusBadge, Tag, UrgencyDot } from "@/components/card/meta"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 
 type InboxSearch = {
+  view?: InboxView
   agent?: AgentId
   tag?: string
   intent?: CardIntent
-  // Status filter; "done" is every terminal status (board Done column).
+  // Legacy support for ?status=done links
   status?: "done"
 }
 
 export const Route = createFileRoute("/inbox")({
   validateSearch: (search: Record<string, unknown>): InboxSearch => ({
+    view: isInboxView(search.view) ? search.view : undefined,
     agent: typeof search.agent === "string" ? (search.agent as AgentId) : undefined,
     tag: typeof search.tag === "string" ? search.tag : undefined,
     intent: typeof search.intent === "string" ? (search.intent as CardIntent) : undefined,
@@ -56,56 +62,56 @@ function InboxPage() {
   const statusCheck = useCheckStatus()
   const search = Route.useSearch()
   const navigate = useNavigate()
-  // Sidebar section links use the hash (today/review/stale/fyi/responded/snoozed).
-  // List view scrolls to the section; board view filters columns by it.
   const hash = useRouterState({ select: (s) => s.location.hash.replace(/^#/, "") })
+
+  const activeView: InboxView | undefined =
+    search.view ?? (search.status === "done" ? "done" : isInboxView(hash) ? hash : undefined)
 
   const [drawerId, setDrawerId] = React.useState<string | null>(null)
   const [activeId, setActiveId] = React.useState<string | null>(null)
   // Starts as "list" so the first client render matches SSR; the
   // stored choice applies after mount.
-  const [view, setView] = React.useState<"list" | "board">("list")
-  const viewHydrated = React.useRef(false)
+  const [layout, setLayout] = React.useState<"list" | "board">("list")
+  const layoutHydrated = React.useRef(false)
 
   React.useEffect(() => {
     try {
       if (window.localStorage.getItem("confucius:inbox-view") === "board") {
-        setView("board")
+        setLayout("board")
       }
     } catch {
       // Storage unavailable. Default view stands.
     }
-    viewHydrated.current = true
+    layoutHydrated.current = true
   }, [])
 
   React.useEffect(() => {
-    if (!viewHydrated.current) return
+    if (!layoutHydrated.current) return
     try {
-      window.localStorage.setItem("confucius:inbox-view", view)
+      window.localStorage.setItem("confucius:inbox-view", layout)
     } catch {
       // Storage unavailable. View choice just will not persist.
     }
-  }, [view])
+  }, [layout])
 
   const setFilter = (patch: Partial<InboxSearch>) => {
     navigate({
       to: "/inbox",
       search: (prev) => {
-        const next = { ...prev, ...patch }
+        const next: InboxSearch = { ...prev, ...patch }
+        if (!next.view) delete next.view
         if (!next.agent) delete next.agent
         if (!next.tag) delete next.tag
         if (!next.intent) delete next.intent
-        if (!next.status) delete next.status
+        delete next.status
         return next
       },
-      hash: true,
+      hash: "",
       replace: true,
     })
   }
 
-  const clearSection = () => {
-    navigate({ to: "/inbox", search: (prev) => prev, hash: "", replace: true })
-  }
+  const clearView = () => setFilter({ view: undefined })
 
   const clearAllFilters = () => {
     navigate({ to: "/inbox", search: {}, hash: "", replace: true })
@@ -114,7 +120,7 @@ function InboxPage() {
   const allTags = React.useMemo(() => {
     const s = new Set<string>()
     cards.forEach((c) => {
-      if (c.intent !== "track" && c.intent !== "note" && (c.status === "open" || c.status === "snoozed" || c.status === "responded")) {
+      if (c.intent !== "track" && c.intent !== "note") {
         c.tags.forEach((t) => s.add(t))
       }
     })
@@ -126,32 +132,35 @@ function InboxPage() {
       if (search.agent && c.source_agent !== search.agent) return false
       if (search.tag && !c.tags.includes(search.tag)) return false
       if (search.intent && c.intent !== search.intent) return false
-      if (search.status === "done" && !["done", "resolved", "dismissed", "acknowledged", "withdrawn"].includes(c.status)) return false
       return true
     })
-  }, [cards, search.agent, search.tag, search.intent, search.status])
+  }, [cards, search.agent, search.tag, search.intent])
 
   const g = groupInbox(filtered)
   const { today, review, stale, fyi, responded } = g
 
-  const sections: Record<string, { label: string; cards: Card[] }> = {
-    today: { label: "Today", cards: today },
-    review: { label: "Needs review", cards: review },
-    stale: { label: "Stale", cards: stale },
-    know: { label: "Know", cards: fyi },
-    responded: { label: "Responded", cards: responded },
-    snoozed: { label: "Snoozed", cards: g.snoozed },
-    done: { label: "Done", cards: g.done },
+  const bucketCards: Record<InboxView, Card[]> = {
+    today,
+    review,
+    stale,
+    know: fyi,
+    responded,
+    snoozed: g.snoozed,
+    done: g.done,
   }
-  const section = sections[hash]
-  const sectionIds = section ? new Set(section.cards.map((c) => c.id)) : null
+
+  const activeBucketCards = activeView ? bucketCards[activeView] : null
+  const activeBucketIds = React.useMemo(
+    () => (activeBucketCards ? new Set(activeBucketCards.map((c) => c.id)) : null),
+    [activeBucketCards],
+  )
 
   const boardColumns = React.useMemo(() => {
     const rank: Record<Urgency, number> = { urgent: 0, today: 1, normal: 2 }
     const sorted = filtered
-      .filter((c) => c.intent !== "track" && c.intent !== "note" && (!sectionIds || sectionIds.has(c.id)))
+      .filter((c) => c.intent !== "track" && c.intent !== "note" && (!activeBucketIds || activeBucketIds.has(c.id)))
       .sort((a, b) => rank[a.urgency] - rank[b.urgency] || +new Date(b.updated_at) - +new Date(a.updated_at))
-    return [
+    const cols = [
       { id: "needs-review", title: "Needs review", cards: sorted.filter((c) => c.status === "open") },
       { id: "responded", title: "Responded", cards: sorted.filter((c) => c.status === "responded") },
       { id: "snoozed", title: "Snoozed", cards: sorted.filter((c) => c.status === "snoozed") },
@@ -161,17 +170,18 @@ function InboxPage() {
         cards: sorted.filter((c) => ["done", "resolved", "dismissed", "acknowledged", "withdrawn"].includes(c.status)),
       },
     ]
-    // sectionIds is rebuilt each render; filtered + hash capture its inputs.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filtered, hash])
+    return cols
+  }, [filtered, activeBucketIds])
 
-  const flatIds = React.useMemo(
-    () =>
-      view === "board"
-        ? boardColumns.flatMap((col) => col.cards.map((c) => c.id))
-        : [...today, ...review, ...stale, ...fyi, ...responded, ...g.snoozed, ...(search.status === "done" ? g.done : [])].map((c) => c.id),
-    [view, boardColumns, today, review, stale, fyi, responded, g.snoozed, g.done, search.status],
-  )
+  const flatIds = React.useMemo(() => {
+    if (layout === "board") {
+      return boardColumns.flatMap((col) => col.cards.map((c) => c.id))
+    }
+    if (activeView) {
+      return bucketCards[activeView].map((c) => c.id)
+    }
+    return [...today, ...review, ...stale, ...fyi, ...responded, ...g.snoozed].map((c) => c.id)
+  }, [layout, boardColumns, activeView, today, review, stale, fyi, responded, g.snoozed, g.done])
 
   React.useEffect(() => {
     if (activeId && !flatIds.includes(activeId)) {
@@ -181,7 +191,7 @@ function InboxPage() {
     }
   }, [flatIds, activeId])
 
-  // Keyboard navigation: j/k, e, o, 1-9, s, x, r
+  // Keyboard navigation: j/k, e, o, s, x, r
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
@@ -226,11 +236,35 @@ function InboxPage() {
     return () => window.removeEventListener("keydown", onKey)
   }, [flatIds, activeId, filtered, snooze.mutate, statusCheck.mutate])
 
-  const hasFilters = !!(search.agent || search.tag || search.intent || search.status) || (view === "board" && !!section)
-  const totalVisible = today.length + review.length + stale.length + fyi.length
+  const hasSubFilters = !!(search.agent || search.tag || search.intent)
+  const hasAnyFilter = hasSubFilters || !!activeView
+  const openCount = today.length + review.length + stale.length + fyi.length
+  const headlineCount = activeView ? bucketCards[activeView].length : openCount
+
+  const crumbs = activeView
+    ? [{ label: "Inbox", to: "/inbox" }, { label: inboxViewMeta[activeView].label }]
+    : search.agent
+      ? [{ label: "Inbox", to: "/inbox" }, { label: agentName(search.agent) }]
+      : [{ label: "Inbox" }]
+
+  const pageTitle = activeView ? inboxViewMeta[activeView].label : "Inbox"
+  const openBreakdown = [
+    today.length ? `${today.length} today` : null,
+    stale.length ? `${stale.length} stale` : null,
+    g.snoozed.length ? `${g.snoozed.length} snoozed` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ")
+  const pageDescription = isPending
+    ? "\u00a0"
+    : activeView
+      ? inboxViewMeta[activeView].description
+      : openCount === 0
+        ? "All clear — nothing waiting for review."
+        : openBreakdown || `${openCount} open ${openCount === 1 ? "card" : "cards"} waiting for review`
 
   const renderGroup = (list: Card[]) => (
-    <div className="space-y-2">
+    <CardList>
       {list.map((c) => (
         <CardRow
           key={c.id}
@@ -243,50 +277,105 @@ function InboxPage() {
           }}
         />
       ))}
-    </div>
+    </CardList>
   )
 
-  const boardTitle = (c: Card) => c.short_title ?? (c.title.length > 40 ? `${c.title.slice(0, 39).trimEnd()}…` : c.title)
+  const renderSnoozedList = (list: Card[]) => (
+    <CardList>
+      {list.map((c) => (
+        <div
+          key={c.id}
+          data-active={activeId === c.id || undefined}
+          className={cn(
+            "flex flex-wrap items-center gap-3.5 px-4 py-3.5 transition-colors",
+            activeId === c.id ? "bg-accent/45" : "hover:bg-muted/40",
+          )}
+        >
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-muted/60 text-muted-foreground">
+            <BellOffIcon className="size-4" />
+          </span>
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <button
+              onClick={() => {
+                setActiveId(c.id)
+                setDrawerId(c.id)
+              }}
+              className="block max-w-full truncate text-left text-sm font-medium text-foreground hover:underline underline-offset-4"
+            >
+              {c.title}
+            </button>
+            <p className="text-xs text-muted-foreground">
+              {agentName(c.source_agent)} · returns {c.snoozed_until ? relative(c.snoozed_until) : "later"}
+            </p>
+          </div>
+          <Button size="xs" variant="outline" onClick={() => unsnooze.mutate({ id: c.id })}>
+            <SparklesIcon />
+            Bring back
+          </Button>
+        </div>
+      ))}
+    </CardList>
+  )
+
+  const boardTitle = (c: Card) => c.short_title ?? (c.title.length > 44 ? `${c.title.slice(0, 43).trimEnd()}…` : c.title)
 
   const renderBoardCard = (c: Card) => {
     const KindIcon = intentMeta[c.intent].icon
+    const isUrgent = c.urgency === "urgent" && c.status === "open"
     return (
       <button
         key={c.id}
-        onClick={() => { setActiveId(c.id); setDrawerId(c.id) }}
+        onClick={() => {
+          setActiveId(c.id)
+          setDrawerId(c.id)
+        }}
         onFocus={() => setActiveId(c.id)}
-        className={
-          "block w-full rounded-lg border bg-card px-4 py-3 text-left shadow-xs transition-colors hover:border-primary/40 " +
-          (activeId === c.id ? "border-primary/50 ring-1 ring-primary/30" : "")
-        }
+        className={cn(
+          "group relative block w-full overflow-hidden rounded-lg border bg-card px-3.5 py-3 text-left transition-all hover:border-foreground/20 hover:shadow-xs",
+          isUrgent && "before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-r-full before:bg-destructive",
+          activeId === c.id && "border-primary/50 ring-2 ring-primary/15",
+        )}
       >
         <span className="flex items-start gap-2">
           <span className="flex h-5 shrink-0 items-center">
             <UrgencyDot urgency={c.urgency} />
           </span>
-          <span className="min-w-0 flex-1 text-sm font-medium leading-5">{boardTitle(c)}</span>
+          <span className="min-w-0 flex-1 text-[13.5px] leading-snug font-medium text-foreground">{boardTitle(c)}</span>
         </span>
-        {c.tags.length > 0 && (
-          <span className="mt-2 flex flex-wrap gap-1 pl-4">
+        {(c.tags.length > 0 || isUrgent || c.deadline || (c.events?.length ?? 0) > 0) && (
+          <span className="mt-2 flex flex-wrap items-center gap-1 pl-4">
+            {isUrgent && (
+              <Badge variant="outline" className="h-4.5 gap-0.5 border-destructive/30 bg-destructive/10 px-1.5 text-[10px] font-medium text-destructive">
+                <ZapIcon className="size-2.5" />
+                Urgent
+              </Badge>
+            )}
+            <EventChip card={c} className="h-4.5 px-1.5 text-[10px]" />
+            <DeadlineChip card={c} className="h-4.5 px-1.5 text-[10px]" />
             {c.tags.slice(0, 2).map((t) => (
               <Tag key={t}>{t}</Tag>
             ))}
           </span>
         )}
-        <span className="mt-2.5 flex flex-wrap items-center gap-x-1.5 gap-y-1.5 pl-4 text-xs text-muted-foreground">
-          <AgentAvatar id={c.source_agent} className="size-4 text-[8px]" />
-          <span className="shrink-0 whitespace-nowrap">{agentName(c.source_agent)}</span>
-          <span className="inline-flex shrink-0 items-center gap-1">
-            <CalendarIcon className="size-3" />
-            {relative(c.created_at)}
+        <span className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 pl-4 text-xs text-muted-foreground">
+          <span className="inline-flex items-center gap-1.5">
+            <AgentAvatar id={c.source_agent} className="size-4 text-[8px]" />
+            <span className="whitespace-nowrap">{agentName(c.source_agent)}</span>
           </span>
+          <span className="tabular">{relative(c.created_at)}</span>
+          {c.chat.length > 0 && (
+            <span className="inline-flex items-center gap-0.5 tabular">
+              <MessageCircleIcon className="size-3" />
+              {c.chat.length}
+            </span>
+          )}
           <span className="ml-auto flex shrink-0 items-center gap-1.5">
             {c.status !== "open" && c.status !== "responded" && c.status !== "snoozed" && <StatusBadge card={c} />}
-            <KindIcon className={"size-3.5 " + intentMeta[c.intent].cls} aria-label={intentMeta[c.intent].label} />
+            <KindIcon className={cn("size-3.5", intentMeta[c.intent].cls)} aria-label={intentMeta[c.intent].label} />
           </span>
         </span>
         {c.status === "snoozed" && (
-          <span className="mt-1 block pl-4 text-xs text-muted-foreground">
+          <span className="mt-1.5 block pl-4 text-[11px] text-muted-foreground">
             Returns {c.snoozed_until ? relative(c.snoozed_until) : "later"}
           </span>
         )}
@@ -295,12 +384,15 @@ function InboxPage() {
   }
 
   const renderBoard = () => (
-    <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 sm:snap-none">
+    <div className="flex snap-x snap-mandatory gap-3.5 overflow-x-auto pb-2 sm:snap-none">
       {boardColumns.map((col) => (
-        <section key={col.id} className="w-[85%] max-w-80 shrink-0 snap-start rounded-xl border bg-muted/25 p-2 sm:w-auto sm:max-w-none sm:min-w-64 sm:flex-1">
-          <h2 className="flex items-center gap-2 px-2 py-1 text-sm font-semibold">
-            {col.title}
-            <span className="min-w-5 rounded-full bg-muted px-1.5 py-px text-center text-xs font-medium text-muted-foreground tabular">
+        <section
+          key={col.id}
+          className="w-[85%] max-w-80 shrink-0 snap-start rounded-xl border bg-muted/30 p-2.5 sm:w-auto sm:max-w-none sm:min-w-64 sm:flex-1"
+        >
+          <h2 className="mb-2 flex items-center justify-between px-1.5 py-0.5 text-[13px] font-semibold text-foreground/90">
+            <span>{col.title}</span>
+            <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-background px-1.5 text-[11px] font-medium text-muted-foreground tabular border">
               {isPending ? "\u00a0" : col.cards.length}
             </span>
           </h2>
@@ -314,7 +406,9 @@ function InboxPage() {
                 </>
               ) : null
             ) : col.cards.length === 0 ? (
-              <p className="rounded-lg border border-dashed py-6 text-center text-xs text-muted-foreground">Empty</p>
+              <p className="rounded-lg border border-dashed bg-background/40 py-8 text-center text-xs text-muted-foreground">
+                No cards
+              </p>
             ) : (
               col.cards.map(renderBoardCard)
             )}
@@ -324,59 +418,74 @@ function InboxPage() {
     </div>
   )
 
+  const isEmpty =
+    layout === "board"
+      ? boardColumns.every((col) => col.cards.length === 0)
+      : activeView
+        ? bucketCards[activeView].length === 0
+        : openCount === 0 && g.snoozed.length === 0 && responded.length === 0
+
   return (
-    <Page crumbs={[{ label: "Inbox" }]}>
+    <Page crumbs={crumbs}>
       <PageTitle
-        title="Inbox"
-        description={
-          isPending
-            ? "\u00a0"
-            : search.status === "done"
-              ? `${g.done.length} done`
-              : totalVisible === 0
-                ? "0 to review"
-                : `${totalVisible} to review`
+        title={pageTitle}
+        description={pageDescription}
+        badge={
+          !isPending && (
+            <Badge variant="secondary" className="h-6 rounded-full px-2.5 text-xs font-medium tabular">
+              {headlineCount}
+            </Badge>
+          )
         }
       >
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2">
+          {activeView && (
+            <Button variant="outline" size="sm" onClick={clearView}>
+              <ArrowLeftIcon />
+              All open
+            </Button>
+          )}
           <ToggleGroup
             type="single"
-            value={view}
+            value={layout}
             onValueChange={(v) => {
-              if (v === "list" || v === "board") setView(v)
+              if (v === "list" || v === "board") setLayout(v)
             }}
             variant="outline"
             size="sm"
-            aria-label="View"
+            aria-label="Layout"
           >
-            <ToggleGroupItem value="list" aria-label="List view" title="List">
+            <ToggleGroupItem value="list" aria-label="List view" title="List view">
               <ListIcon />
             </ToggleGroupItem>
-            <ToggleGroupItem value="board" aria-label="Board view" title="Board">
+            <ToggleGroupItem value="board" aria-label="Board view" title="Board view">
               <Columns3Icon />
             </ToggleGroupItem>
           </ToggleGroup>
+        </div>
+      </PageTitle>
 
-          <ToggleGroup
-            type="single"
-            value={search.status === "done" ? "done" : (search.intent ?? "all")}
-            onValueChange={(v) =>
-              v === "done"
-                ? setFilter({ status: "done", intent: undefined })
-                : setFilter({ status: undefined, intent: v === "all" || !v ? undefined : (v as CardIntent) })
-            }
-            variant="outline"
-            size="sm"
+      {/* Filter bar */}
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        {activeView !== "know" ? (
+          <Tabs
+            value={search.intent ?? "all"}
+            onValueChange={(v) => setFilter({ intent: v === "all" ? undefined : (v as CardIntent) })}
           >
-            <ToggleGroupItem value="all">All</ToggleGroupItem>
-            <ToggleGroupItem value="decide">Decide</ToggleGroupItem>
-            <ToggleGroupItem value="act">Act</ToggleGroupItem>
-            <ToggleGroupItem value="know">Know</ToggleGroupItem>
-            <ToggleGroupItem value="done">Done</ToggleGroupItem>
-          </ToggleGroup>
+            <TabsList className="h-8">
+              <TabsTrigger value="all" className="px-2.5 text-xs">All</TabsTrigger>
+              <TabsTrigger value="decide" className="px-2.5 text-xs">Decide</TabsTrigger>
+              <TabsTrigger value="act" className="px-2.5 text-xs">Act</TabsTrigger>
+              <TabsTrigger value="know" className="px-2.5 text-xs">Know</TabsTrigger>
+            </TabsList>
+          </Tabs>
+        ) : (
+          <div />
+        )}
 
+        <div className="flex flex-wrap items-center gap-2">
           <Select value={search.agent ?? "all"} onValueChange={(v) => setFilter({ agent: v === "all" ? undefined : (v as AgentId) })}>
-            <SelectTrigger size="sm" className="w-36">
+            <SelectTrigger size="sm" className="w-36 bg-card">
               <BotIcon className="size-3.5 text-muted-foreground" />
               <SelectValue placeholder="All agents" />
             </SelectTrigger>
@@ -394,7 +503,7 @@ function InboxPage() {
           </Select>
 
           <Select value={search.tag ?? "all"} onValueChange={(v) => setFilter({ tag: v === "all" ? undefined : v })}>
-            <SelectTrigger size="sm" className="w-36">
+            <SelectTrigger size="sm" className="w-36 bg-card">
               <TagIcon className="size-3.5 text-muted-foreground" />
               <SelectValue placeholder="All tags" />
             </SelectTrigger>
@@ -408,90 +517,87 @@ function InboxPage() {
             </SelectContent>
           </Select>
         </div>
-      </PageTitle>
+      </div>
 
-      {hasFilters && (
-        <div className="mb-6 flex flex-wrap items-center gap-2">
-          <span className="text-xs text-muted-foreground">Filtered by</span>
-          {view === "board" && section && (
-            <Badge variant="secondary" className="gap-1">
-              {section.label}
-              <button onClick={clearSection} aria-label="Clear section">
+      {/* Active filter strip */}
+      {hasAnyFilter && (
+        <div className="mb-5 flex flex-wrap items-center gap-2 rounded-lg border bg-muted/30 px-3 py-2">
+          <span className="text-xs text-muted-foreground">Showing</span>
+          {activeView && (
+            <Badge variant="secondary" className="gap-1 bg-background border">
+              {inboxViewMeta[activeView].label}
+              <button onClick={clearView} aria-label="Clear view filter" className="rounded-full p-0.5 hover:bg-muted">
                 <XIcon className="size-3" />
               </button>
             </Badge>
           )}
           {search.intent && (
-            <Badge variant="secondary" className="gap-1">
+            <Badge variant="secondary" className="gap-1 bg-background border capitalize">
               {search.intent}
-              <button onClick={() => setFilter({ intent: undefined })} aria-label="Clear intent">
-                <XIcon className="size-3" />
-              </button>
-            </Badge>
-          )}
-          {search.status === "done" && (
-            <Badge variant="secondary" className="gap-1">
-              Done
-              <button onClick={() => setFilter({ status: undefined })} aria-label="Clear status">
+              <button onClick={() => setFilter({ intent: undefined })} aria-label="Clear intent filter" className="rounded-full p-0.5 hover:bg-muted">
                 <XIcon className="size-3" />
               </button>
             </Badge>
           )}
           {search.agent && (
-            <Badge variant="secondary" className="gap-1">
+            <Badge variant="secondary" className="gap-1 bg-background border">
               {agentName(search.agent)}
-              <button onClick={() => setFilter({ agent: undefined })} aria-label="Clear agent">
+              <button onClick={() => setFilter({ agent: undefined })} aria-label="Clear agent filter" className="rounded-full p-0.5 hover:bg-muted">
                 <XIcon className="size-3" />
               </button>
             </Badge>
           )}
           {search.tag && (
-            <Badge variant="secondary" className="gap-1">
+            <Badge variant="secondary" className="gap-1 bg-background border">
               #{search.tag}
-              <button onClick={() => setFilter({ tag: undefined })} aria-label="Clear tag">
+              <button onClick={() => setFilter({ tag: undefined })} aria-label="Clear tag filter" className="rounded-full p-0.5 hover:bg-muted">
                 <XIcon className="size-3" />
               </button>
             </Badge>
           )}
-          <Button variant="ghost" size="xs" onClick={clearAllFilters}>
-            Clear all
+          <Button variant="ghost" size="xs" onClick={clearAllFilters} className="ml-auto text-muted-foreground hover:text-foreground">
+            Show all open
           </Button>
         </div>
       )}
 
-      {isPending && view === "list" ? (
+      {isPending && layout === "list" ? (
         <CardRowsSkeleton count={5} />
-      ) : isPending && view === "board" ? (
+      ) : isPending && layout === "board" ? (
         renderBoard()
-      ) : (view === "board"
-        ? boardColumns.every((col) => col.cards.length === 0)
-        : search.status === "done"
-          ? g.done.length === 0
-          : totalVisible === 0 && g.snoozed.length === 0 && responded.length === 0) ? (
-        <Empty className="my-12 border">
+      ) : isEmpty ? (
+        <Empty className="my-12 border bg-card">
           <EmptyHeader>
             <EmptyMedia variant="icon">
-              {hasFilters ? <FilterIcon /> : <CheckCircle2Icon className="text-success" />}
+              {hasAnyFilter ? <FilterIcon /> : <CheckCircle2Icon className="text-success" />}
             </EmptyMedia>
             <EmptyTitle>
-              {search.status === "done" && !search.agent && !search.tag ? "Nothing done yet" : hasFilters ? "No cards match those filters" : "Inbox zero"}
+              {activeView === "done" && !hasSubFilters
+                ? "Nothing done yet"
+                : activeView && !hasSubFilters
+                  ? `Nothing in ${inboxViewMeta[activeView].label.toLowerCase()}`
+                  : hasAnyFilter
+                    ? "No cards match those filters"
+                    : "Inbox zero"}
             </EmptyTitle>
             <EmptyDescription>
-              {hasFilters ? "Clear a filter." : "Nothing waiting."}
+              {hasAnyFilter ? "Return to all open cards or adjust your filters." : "Nothing waiting for your review."}
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
-            {hasFilters && (
+            {hasAnyFilter && (
               <Button variant="outline" size="sm" onClick={clearAllFilters}>
-                Clear filters
+                Show all open
               </Button>
             )}
           </EmptyContent>
         </Empty>
-      ) : view === "board" ? (
+      ) : layout === "board" ? (
         renderBoard()
+      ) : activeView ? (
+        activeView === "snoozed" ? renderSnoozedList(g.snoozed) : renderGroup(bucketCards[activeView])
       ) : (
-        <div className="space-y-10">
+        <div className="space-y-8">
           {today.length > 0 && (
             <section>
               <SectionHeading id="today" title="Today" count={today.length} />
@@ -513,7 +619,7 @@ function InboxPage() {
                 title="Stale"
                 count={stale.length}
                 action={
-                  <Badge variant="outline" className="gap-1 border-warning/40 text-warning">
+                  <Badge variant="outline" className="h-5 gap-1 border-warning/40 bg-warning/8 px-2 text-[11px] font-normal text-warning">
                     <HourglassIcon className="size-3" />
                     &gt; 7 days
                   </Badge>
@@ -525,66 +631,27 @@ function InboxPage() {
 
           {fyi.length > 0 && (
             <section>
-              <SectionHeading
-                id="know"
-                title="Know"
-                count={fyi.length}
-              />
+              <SectionHeading id="know" title="Know" count={fyi.length} />
               {renderGroup(fyi)}
             </section>
           )}
 
           {responded.length > 0 && (
             <section>
-              <SectionHeading
-                id="responded"
-                title="Responded"
-                count={responded.length}
-              />
+              <SectionHeading id="responded" title="Responded" count={responded.length} />
               {renderGroup(responded)}
-            </section>
-          )}
-
-          {search.status === "done" && g.done.length > 0 && (
-            <section>
-              <SectionHeading id="done" title="Done" count={g.done.length} />
-              {renderGroup(g.done)}
             </section>
           )}
 
           {g.snoozed.length > 0 && (
             <section>
-              <SectionHeading
-                id="snoozed"
-                title="Snoozed"
-                count={g.snoozed.length}
-              />
-              <div className="space-y-2">
-                {g.snoozed.map((c) => (
-                  <div key={c.id} className="flex flex-wrap items-center gap-3 rounded-xl border bg-muted/25 px-4 py-3">
-                    <BellOffIcon className="size-4 shrink-0 text-muted-foreground" />
-                    <div className="min-w-0 flex-1">
-                      <button
-                        onClick={() => { setActiveId(c.id); setDrawerId(c.id) }}
-                        className="text-left text-sm font-medium hover:underline underline-offset-4"
-                      >
-                        {c.title}
-                      </button>
-                      <p className="text-xs text-muted-foreground">
-                        {agentName(c.source_agent)} · returns {c.snoozed_until ? relative(c.snoozed_until) : "later"}
-                      </p>
-                    </div>
-                    <Button size="xs" variant="outline" onClick={() => unsnooze.mutate({ id: c.id })}>
-                      <SparklesIcon />
-                      Bring back
-                    </Button>
-                  </div>
-                ))}
-              </div>
+              <SectionHeading id="snoozed" title="Snoozed" count={g.snoozed.length} />
+              {renderSnoozedList(g.snoozed)}
             </section>
           )}
         </div>
       )}
+
       <CardDrawer
         card={cards.find((c) => c.id === drawerId) ?? null}
         onClose={() => setDrawerId(null)}

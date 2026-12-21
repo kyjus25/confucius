@@ -1,6 +1,6 @@
 import * as React from "react"
 import { Link } from "@tanstack/react-router"
-import { ArrowUpRightIcon, ChevronRightIcon, CalendarIcon, HourglassIcon, MessageCircleIcon } from "lucide-react"
+import { ArrowUpRightIcon, ChevronRightIcon, HourglassIcon, MessageCircleIcon, ZapIcon } from "lucide-react"
 import type { Card } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { relative, isStale } from "@/lib/format"
@@ -24,6 +24,21 @@ export function preloadCardRow() {
   preloadCardDrawer()
 }
 
+/** Unified surface for grouped card rows (calm bordered container with hairlines). */
+export function CardList({ children, className }: { children: React.ReactNode; className?: string }) {
+  return (
+    <div
+      role="list"
+      className={cn(
+        "divide-y divide-border/70 overflow-hidden rounded-xl border bg-card",
+        className,
+      )}
+    >
+      {children}
+    </div>
+  )
+}
+
 export function CardRow({
   card,
   active,
@@ -39,7 +54,9 @@ export function CardRow({
 }) {
   const acknowledge = useAcknowledge()
   const isFyi = card.intent === "know"
-  const stale = isStale(card.created_at)
+  const isUrgent = card.urgency === "urgent" && card.status === "open"
+  const stale = isStale(card.created_at) && card.status === "open" && !isFyi
+  const closed = card.status !== "open" && card.status !== "snoozed" && card.status !== "responded"
   const K = intentMeta[card.intent]
   const ref = React.useRef<HTMLDivElement>(null)
 
@@ -55,42 +72,29 @@ export function CardRow({
     onToggle?.()
   }
 
-  const intent = isFyi
-    ? {
-        card: "bg-muted/30 border-dashed data-[active]:border-muted-foreground/40 data-[active]:ring-muted-foreground/10",
-        hover: "hover:bg-muted/50",
-        icon: "text-muted-foreground",
-      }
-    : card.urgency === "urgent"
-      ? {
-          card: "border-destructive/45 shadow-[0_0_0_3px_color-mix(in_oklch,var(--destructive)_8%,transparent)] data-[active]:border-destructive/65 data-[active]:ring-destructive/15",
-          hover: "hover:bg-destructive/[0.035]",
-          icon: "text-destructive",
-        }
-      : card.urgency === "today"
-        ? {
-            card: "border-primary/35 data-[active]:border-primary/55 data-[active]:ring-primary/15",
-            hover: "hover:bg-primary/[0.03]",
-            icon: "text-primary",
-          }
-        : {
-            card: "border-info/30 data-[active]:border-info/55 data-[active]:ring-info/15",
-            hover: "hover:bg-info/[0.03]",
-            icon: "text-info",
-          }
+  const iconWell = isUrgent
+    ? "border-destructive/25 bg-destructive/10 text-destructive"
+    : isFyi
+      ? "border-border/70 bg-muted/60 text-muted-foreground"
+      : card.intent === "decide"
+        ? "border-primary/20 bg-primary/8 text-primary"
+        : card.intent === "act"
+          ? "border-info/20 bg-info/8 text-info"
+          : "border-border/70 bg-muted/60 text-muted-foreground"
 
   return (
     <Collapsible open={expanded} onOpenChange={toggle} asChild>
       <div
         ref={ref}
+        role="listitem"
         onMouseDown={onFocus}
         data-active={active || undefined}
         className={cn(
-          "group/row relative rounded-xl border bg-card transition-[box-shadow,border-color]",
-          "data-[active]:ring-[3px]",
-          intent.card,
-          expanded && card.urgency !== "urgent" && "shadow-sm",
-          card.status !== "open" && card.status !== "snoozed" && card.status !== "responded" && "opacity-70",
+          "group/row relative transition-colors",
+          isUrgent && "before:absolute before:inset-y-2.5 before:left-0 before:w-[3px] before:rounded-r-full before:bg-destructive",
+          !isUrgent && active && "before:absolute before:inset-y-2.5 before:left-0 before:w-[3px] before:rounded-r-full before:bg-primary",
+          active ? "bg-accent/45" : "hover:bg-muted/40",
+          closed && "opacity-75",
         )}
       >
         <div
@@ -106,65 +110,62 @@ export function CardRow({
               toggle()
             }
           }}
-          className={cn(
-            "flex items-start gap-3 px-4 py-3.5 transition-colors",
-            intent.hover,
-            expanded ? "rounded-t-xl" : "rounded-xl",
-          )}
+          className="flex items-start gap-3.5 px-4 py-3.5 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset sm:items-center"
         >
-          <span className="flex h-[22px] shrink-0 items-center"><K.icon className={cn("size-4", intent.icon)} /></span>
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex items-center gap-1.5">
+          {/* Intent icon well */}
+          <span
+            className={cn(
+              "mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border sm:mt-0",
+              iconWell,
+            )}
+            aria-label={K.label}
+          >
+            <K.icon className="size-4" />
+          </span>
+
+          {/* Title, inline state pills, and summary */}
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <h3
                 className={cn(
-                  "min-w-0 text-[0.95rem] leading-snug font-medium text-pretty",
-                  isFyi && "text-sm font-normal text-muted-foreground",
+                  "min-w-0 text-sm leading-snug text-pretty",
+                  isFyi ? "font-normal text-foreground/85" : "font-medium text-foreground",
                 )}
               >
                 {card.title}
               </h3>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    asChild
-                    size="icon-xs"
-                    variant="ghost"
-                    className="shrink-0 text-muted-foreground hover:text-foreground"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <Link to="/cards/$cardId" params={{ cardId: card.id }} aria-label="Open card">
-                      <ArrowUpRightIcon />
-                    </Link>
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>Open card</TooltipContent>
-              </Tooltip>
-            </div>
-            {!isFyi && (
-              <p className={cn("text-sm text-muted-foreground", !expanded && "line-clamp-1")}>
-                <MarkdownLite body={card.summary} />
-              </p>
-            )}
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pt-0.5">
-              <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                <AgentAvatar id={card.source_agent} className="size-5 text-[9px]" />
-                {agentName(card.source_agent)}
-              </span>
-              <span className="inline-flex items-center gap-1 text-xs text-muted-foreground tabular">
-                <CalendarIcon className="size-3" />
-                {relative(card.created_at)}
-              </span>
+              {isUrgent && (
+                <Badge variant="outline" className="h-5 gap-1 border-destructive/30 bg-destructive/10 px-1.5 text-[11px] font-medium text-destructive">
+                  <ZapIcon className="size-2.5" />
+                  Urgent
+                </Badge>
+              )}
               {stale && (
-                <Badge variant="outline" className="h-5 gap-1 border-warning/40 text-[11px] font-normal text-warning">
-                  <HourglassIcon className="size-3" />
+                <Badge variant="outline" className="h-5 gap-1 border-warning/35 bg-warning/10 px-1.5 text-[11px] font-normal text-warning">
+                  <HourglassIcon className="size-2.5" />
                   Stale
                 </Badge>
               )}
-              <EventChip card={card} className="h-5 text-[11px]" />
-              <DeadlineChip card={card} className="h-5 text-[11px]" />
-              <StatusBadge card={card} />
+              <EventChip card={card} className="h-5 px-1.5 text-[11px]" />
+              <DeadlineChip card={card} className="h-5 px-1.5 text-[11px]" />
+              <StatusBadge card={card} className="h-5 px-1.5 text-[11px]" />
+            </div>
+
+            {!isFyi && (
+              <p className={cn("text-[13px] leading-snug text-muted-foreground", !expanded && "line-clamp-1")}>
+                <MarkdownLite body={card.summary} />
+              </p>
+            )}
+
+            {/* Mobile metadata row */}
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pt-1 text-xs text-muted-foreground md:hidden">
+              <span className="inline-flex items-center gap-1.5">
+                <AgentAvatar id={card.source_agent} className="size-4 text-[8px]" />
+                {agentName(card.source_agent)}
+              </span>
+              <span className="tabular">{relative(card.created_at)}</span>
               {card.chat.length > 0 && (
-                <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                <span className="inline-flex items-center gap-1 tabular">
                   <MessageCircleIcon className="size-3" />
                   {card.chat.length}
                 </span>
@@ -172,12 +173,55 @@ export function CardRow({
             </div>
           </div>
 
-          <span
-            aria-hidden
-            className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground"
-          >
-            <ChevronRightIcon className={cn("size-4 transition-transform", expanded && "rotate-90")} />
-          </span>
+          {/* Desktop right metadata column */}
+          <div className="hidden shrink-0 items-center gap-3 md:flex">
+            {card.chat.length > 0 && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span className="inline-flex items-center gap-1 rounded-md bg-muted/70 px-1.5 py-0.5 text-xs text-muted-foreground tabular">
+                    <MessageCircleIcon className="size-3" />
+                    {card.chat.length}
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent>{card.chat.length} {card.chat.length === 1 ? "message" : "messages"} in thread</TooltipContent>
+              </Tooltip>
+            )}
+
+            <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+              <AgentAvatar id={card.source_agent} className="size-5 text-[9px]" />
+              <span className="max-w-20 truncate">{agentName(card.source_agent)}</span>
+            </span>
+
+            <span className="min-w-14 text-right text-xs text-muted-foreground tabular">
+              {relative(card.created_at)}
+            </span>
+          </div>
+
+          {/* Hover-revealed full-page link + subtle chevron */}
+          <div className="flex shrink-0 items-center gap-0.5">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  asChild
+                  size="icon-xs"
+                  variant="ghost"
+                  className="text-muted-foreground opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100 hover:text-foreground"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <Link to="/cards/$cardId" params={{ cardId: card.id }} aria-label="Open full card page">
+                    <ArrowUpRightIcon />
+                  </Link>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Open full page</TooltipContent>
+            </Tooltip>
+            <span
+              aria-hidden
+              className="flex size-6 shrink-0 items-center justify-center text-muted-foreground/55 transition-colors group-hover/row:text-foreground"
+            >
+              <ChevronRightIcon className={cn("size-4 transition-transform group-hover/row:translate-x-0.5", expanded && "rotate-90")} />
+            </span>
+          </div>
         </div>
 
         <CollapsibleContent className="data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down overflow-hidden">

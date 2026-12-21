@@ -157,10 +157,10 @@ export const resolutionMeta: Record<Resolution["kind"], { icon: typeof CheckIcon
   Withdrawn: { icon: Undo2Icon, cls: "text-muted-foreground", badge: "bg-muted text-muted-foreground" },
 }
 
-export function ResolutionBadge({ kind }: { kind: Resolution["kind"] }) {
+export function ResolutionBadge({ kind, className }: { kind: Resolution["kind"]; className?: string }) {
   const m = resolutionMeta[kind]
   return (
-    <Badge variant="outline" className={cn("gap-1", m.badge)}>
+    <Badge variant="outline" className={cn("gap-1", m.badge, className)}>
       <m.icon className="size-3" />
       {kind}
     </Badge>
@@ -215,7 +215,7 @@ export function StatusBadge({ card, className }: { card: Card; className?: strin
         Responded
       </Badge>
     )
-  if (card.resolution) return <ResolutionBadge kind={card.resolution.kind} />
+  if (card.resolution) return <ResolutionBadge kind={card.resolution.kind} className={className} />
   if (card.status === "snoozed")
     return (
       <Badge variant="outline" className={cn("gap-1 font-normal text-muted-foreground", className)}>

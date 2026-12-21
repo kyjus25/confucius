@@ -9,8 +9,9 @@ import {
   InboxIcon,
   PaperclipIcon,
 } from "lucide-react"
-import { groupInbox, needsAnswerCount } from "@/lib/selectors"
+import { groupInbox, isInboxView, type InboxView } from "@/lib/selectors"
 import { useAgents, useCards, useMe } from "@/lib/queries"
+import { cn } from "@/lib/utils"
 import {
   Sidebar,
   SidebarContent,
@@ -27,6 +28,7 @@ import {
   SidebarMenuSubButton,
   SidebarMenuSubItem,
   SidebarRail,
+  useSidebar,
 } from "@/components/ui/sidebar"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -79,12 +81,25 @@ function UserMenuPlaceholder({
 
 export function AppSidebar() {
   const [userMenu, setUserMenu] = React.useState<{ mounted: boolean; open: boolean }>({ mounted: false, open: false })
+  const { state: sidebarState } = useSidebar()
   const { data: cards = [], isPending: cardsPending } = useCards()
   const { data: me } = useMe()
   const { data: agents = [] } = useAgents()
   const path = useRouterState({ select: (s) => s.location.pathname })
   const hash = useRouterState({ select: (s) => s.location.hash.replace(/^#/, "") })
-  const doneFilter = useRouterState({ select: (s) => s.location.searchStr.includes("status=done") })
+  const searchStr = useRouterState({ select: (s) => s.location.searchStr })
+  const params = React.useMemo(() => new URLSearchParams(searchStr), [searchStr])
+
+  const activeAgent = path === "/inbox" ? params.get("agent") : null
+  const activeView: InboxView | null = React.useMemo(() => {
+    if (path !== "/inbox") return null
+    const rawView = params.get("view")
+    if (isInboxView(rawView)) return rawView
+    if (params.get("status") === "done") return "done"
+    if (isInboxView(hash)) return hash
+    return null
+  }, [path, params, hash])
+
   const g = groupInbox(cards)
 
   const attachmentCount = cards.reduce(
@@ -100,10 +115,37 @@ export function AppSidebar() {
     { to: "/history", label: "History", icon: HistoryIcon },
   ] as const
 
-  const isActive = (to: string) => (to === "/" ? path === "/" : path.startsWith(to))
+  const isActive = (to: string) => {
+    if (to === "/") return path === "/"
+    if (to === "/inbox") {
+      // When expanded, the explicit sub-items ("All open", "Today", etc.) carry the active highlight
+      // so two items are never highlighted at once. When collapsed to icons, highlight Inbox itself.
+      return path === "/inbox" && sidebarState === "collapsed"
+    }
+    return path.startsWith(to)
+  }
+
   const perAgent = agents
     .map((a) => ({ a, n: cards.filter((c) => c.source_agent === a.id && c.status === "open" && c.intent !== "track" && c.intent !== "note").length }))
     .filter((x) => x.n > 0)
+
+  const inboxSubItems: {
+    key: "all" | InboxView
+    label: string
+    n: number
+    separatorBefore?: boolean
+  }[] = [
+    { key: "all", label: "All open", n: g.total },
+    { key: "today", label: "Today", n: g.today.length },
+    { key: "review", label: "Needs review", n: g.review.length },
+    { key: "stale", label: "Stale", n: g.stale.length },
+    { key: "know", label: "Know", n: g.fyi.length },
+    ...(g.responded.length > 0 || activeView === "responded"
+      ? [{ key: "responded" as const, label: "Responded", n: g.responded.length }]
+      : []),
+    { key: "snoozed", label: "Snoozed", n: g.snoozed.length, separatorBefore: true },
+    { key: "done", label: "Done", n: g.done.length },
+  ]
 
   return (
     <Sidebar variant="inset" collapsible="icon">
@@ -128,11 +170,23 @@ export function AppSidebar() {
             <SidebarMenu>
               {nav.map((n) => (
                 <SidebarMenuItem key={n.to}>
-                  <SidebarMenuButton asChild isActive={isActive(n.to)} tooltip={n.label}>
-                    <Link to={n.to}>
-                      <n.icon />
-                      <span>{n.label}</span>
-                    </Link>
+                  <SidebarMenuButton
+                    asChild
+                    isActive={isActive(n.to)}
+                    tooltip={n.label}
+                    className={cn(n.to === "/inbox" && path === "/inbox" && sidebarState === "expanded" && "font-medium text-sidebar-accent-foreground")}
+                  >
+                    {n.to === "/inbox" ? (
+                      <Link to="/inbox" search={{}}>
+                        <n.icon />
+                        <span>{n.label}</span>
+                      </Link>
+                    ) : (
+                      <Link to={n.to}>
+                        <n.icon />
+                        <span>{n.label}</span>
+                      </Link>
+                    )}
                   </SidebarMenuButton>
                   {"badge" in n &&
                     (cardsPending ? (
@@ -147,42 +201,53 @@ export function AppSidebar() {
                   {"mutedBadge" in n &&
                     (cardsPending ? (
                       <SidebarMenuBadge aria-hidden="true">
-                        <Skeleton className="h-3 w-4 rounded-full" />
+                        <Skeleton className="h-3.5 w-4 rounded-full" />
                       </SidebarMenuBadge>
                     ) : (
                       n.mutedBadge > 0 && <SidebarMenuBadge className="text-muted-foreground">{n.mutedBadge}</SidebarMenuBadge>
                     ))}
                   {n.to === "/inbox" && (
                     <SidebarMenuSub>
-                      {[
-                        { label: "Today", n: g.today.length, hash: "today", search: undefined },
-                        { label: "Needs review", n: g.review.length, hash: "review", search: undefined },
-                        { label: "Stale", n: g.stale.length, hash: "stale", search: undefined },
-                        { label: "Know", n: g.fyi.length, hash: "know", search: undefined },
-                        // Done encompasses every terminal status
-                        // (done/resolved/dismissed/acknowledged/withdrawn);
-                        // Responded is awaiting the agent, not done.
-                        { label: "Done", n: g.done.length, hash: "done", search: { status: "done" as const } },
-                        { label: "Snoozed", n: g.snoozed.length, hash: "snoozed", search: undefined },
-                      ].map((s) => (
-                        <SidebarMenuSubItem key={s.label}>
-                          <SidebarMenuSubButton
-                            asChild
-                            isActive={path === "/inbox" && (s.label === "Done" ? doneFilter : hash === s.hash && !doneFilter)}
-                          >
-                            <Link to="/inbox" hash={s.hash} search={s.search}>
-                              <span className="flex-1">{s.label}</span>
-                              {cardsPending ? (
-                                <span className="flex w-4 justify-end" aria-hidden="true">
-                                  <Skeleton className="h-3 w-3 rounded-full" />
-                                </span>
-                              ) : (
-                                <span className="w-4 text-right text-xs text-muted-foreground tabular">{s.n}</span>
-                              )}
-                            </Link>
-                          </SidebarMenuSubButton>
-                        </SidebarMenuSubItem>
-                      ))}
+                      {inboxSubItems.map((s) => {
+                        const subActive =
+                          path === "/inbox" &&
+                          (s.key === "all" ? !activeView && !activeAgent : activeView === s.key)
+                        return (
+                          <React.Fragment key={s.key}>
+                            {s.separatorBefore && (
+                              <li aria-hidden="true" className="my-1 h-px bg-sidebar-border/70" />
+                            )}
+                            <SidebarMenuSubItem>
+                              <SidebarMenuSubButton
+                                asChild
+                                isActive={subActive}
+                                className="data-[active=true]:font-medium"
+                              >
+                                <Link
+                                  to="/inbox"
+                                  search={s.key === "all" ? {} : { view: s.key }}
+                                >
+                                  <span className="flex-1 truncate">{s.label}</span>
+                                  {cardsPending ? (
+                                    <span className="flex w-4 justify-end" aria-hidden="true">
+                                      <Skeleton className="h-3 w-3 rounded-full" />
+                                    </span>
+                                  ) : (
+                                    <span
+                                      className={cn(
+                                        "min-w-4 text-right text-xs tabular",
+                                        subActive ? "font-medium text-foreground" : "text-muted-foreground",
+                                      )}
+                                    >
+                                      {s.n}
+                                    </span>
+                                  )}
+                                </Link>
+                              </SidebarMenuSubButton>
+                            </SidebarMenuSubItem>
+                          </React.Fragment>
+                        )
+                      })}
                     </SidebarMenuSub>
                   )}
                 </SidebarMenuItem>
@@ -206,7 +271,7 @@ export function AppSidebar() {
               ) : perAgent.length > 0 ? (
                 perAgent.map(({ a, n }) => (
                   <SidebarMenuItem key={a.id}>
-                    <SidebarMenuButton asChild size="sm">
+                    <SidebarMenuButton asChild size="sm" isActive={activeAgent === a.id}>
                       <Link to="/inbox" search={{ agent: a.id }}>
                         <AgentAvatar id={a.id} className="size-5 text-[9px]" />
                         <span>{a.name}</span>

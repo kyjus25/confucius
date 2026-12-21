@@ -7,7 +7,8 @@
     "dev": "bun --bun vite dev",
     "build": "tsc -b && vite build",
     "start": "bun .output/server/index.mjs",
-    "typecheck": "tsc -b"
+    "typecheck": "tsc -b",
+    "rotate-owner-key": "bun scripts/rotate-owner-key.ts"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",

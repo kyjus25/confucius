@@ -1,6 +1,32 @@
 import type { Card, Urgency } from "./types"
 import { isStale } from "./format"
 
+export type InboxView = "today" | "review" | "stale" | "know" | "responded" | "snoozed" | "done"
+
+export const INBOX_VIEWS: readonly InboxView[] = [
+  "today",
+  "review",
+  "stale",
+  "know",
+  "responded",
+  "snoozed",
+  "done",
+] as const
+
+export function isInboxView(v: unknown): v is InboxView {
+  return typeof v === "string" && (INBOX_VIEWS as readonly string[]).includes(v)
+}
+
+export const inboxViewMeta: Record<InboxView, { label: string; description: string }> = {
+  today: { label: "Today", description: "Urgent and due-today cards" },
+  review: { label: "Needs review", description: "Open cards waiting for your decision or action" },
+  stale: { label: "Stale", description: "Open cards untouched for over 7 days" },
+  know: { label: "Know", description: "Updates and FYIs from your agents" },
+  responded: { label: "Responded", description: "Answered cards awaiting agent follow-up" },
+  snoozed: { label: "Snoozed", description: "Paused cards scheduled to return later" },
+  done: { label: "Done", description: "Completed, resolved, and dismissed cards" },
+}
+
 export const isOpen = (c: Card) => c.status === "open"
 export const isClosed = (c: Card) => ["done", "dismissed", "resolved", "withdrawn", "acknowledged"].includes(c.status)
 export const isResponded = (c: Card) => c.status === "responded"

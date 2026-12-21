@@ -487,7 +487,17 @@ export function snoozePresets() {
   ]
 }
 
-export function SnoozeMenu({ card, size = "sm", variant = "outline" }: { card: Card; size?: "sm" | "default"; variant?: "outline" | "ghost" }) {
+export function SnoozeMenu({
+  card,
+  size = "sm",
+  variant = "outline",
+  align = "end",
+}: {
+  card: Card
+  size?: "sm" | "default"
+  variant?: "outline" | "ghost"
+  align?: "start" | "end"
+}) {
   const snooze = useSnooze()
   const [calOpen, setCalOpen] = React.useState(false)
   return (
@@ -500,7 +510,7 @@ export function SnoozeMenu({ card, size = "sm", variant = "outline" }: { card: C
             <ChevronDownIcon className="opacity-60" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-60">
+        <DropdownMenuContent align={align} className="w-60">
           <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Bring it back…</DropdownMenuLabel>
           {snoozePresets().map((p) => (
             <DropdownMenuItem key={p.label} onClick={() => snooze.mutate({ id: card.id, until: p.until.toISOString(), label: p.label })}>
@@ -566,7 +576,7 @@ export function RespondedPanel({ card }: { card: Card }) {
       </div>
       {card.responses.map((r) => (
         <div key={r.id} className="space-y-1">
-          <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Round {r.round}</p>
+          <p className="text-xs font-medium text-muted-foreground">Round {r.round}</p>
           <ul className="space-y-1 text-sm">
             {r.answers.map((a) => (
               <li key={a.questionId}>
@@ -594,7 +604,7 @@ export function EarlierRounds({ card }: { card: Card }) {
   if (card.status !== "open" || card.responses.length === 0) return null
   return (
     <div className="space-y-2 rounded-xl border bg-muted/30 p-4">
-      <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Earlier</p>
+      <p className="text-xs font-medium text-muted-foreground">Earlier rounds</p>
       {card.responses.map((r) => (
         <div key={r.id} className="space-y-1">
           <p className="text-[11px] font-medium text-muted-foreground">Round {r.round}</p>

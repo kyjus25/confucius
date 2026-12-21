@@ -3,404 +3,254 @@ import { Link } from "@tanstack/react-router"
 import {
   BellOffIcon,
   CalendarIcon,
+  ChevronRightIcon,
   ExternalLinkIcon,
   HistoryIcon,
   HourglassIcon,
   Link2Icon,
   LockIcon,
   Maximize2Icon,
+  MessageCircleIcon,
   PaperclipIcon,
   RotateCwIcon,
   ShieldCheckIcon,
   SparklesIcon,
+  XIcon,
+  ZapIcon,
 } from "lucide-react"
 import { toast } from "@/lib/toast"
 import { useAcknowledge, useRetryDelivery, useUnsnooze } from "@/lib/queries"
 import type { Card } from "@/lib/types"
 import { agentName } from "@/lib/agents"
 import { dateTime, eventLabel, isStale, parseDeadline, relative } from "@/lib/format"
+import { cn } from "@/lib/utils"
 import { Blocks } from "@/components/blocks/blocks"
 import { MarkdownLite } from "@/components/blocks/markdown-lite"
 import { ChangeNote } from "@/components/card/change-note"
-import { AgentAvatar, AgentChip, DeadlineChip, DeliveryBadge, EventChip, IntentBadge, ResolutionBadge, Tag } from "@/components/card/meta"
-import { DismissButton, EarlierRounds, OptionButtons, RespondedPanel, SnoozeMenu, StatusCheckButton } from "@/components/card/actions"
+import {
+  AgentAvatar,
+  AgentChip,
+  DeadlineChip,
+  DeliveryBadge,
+  EventChip,
+  IntentBadge,
+  ResolutionBadge,
+  StatusBadge,
+  Tag,
+} from "@/components/card/meta"
+import {
+  DismissButton,
+  EarlierRounds,
+  OptionButtons,
+  RespondedPanel,
+  SnoozeMenu,
+  StatusCheckButton,
+} from "@/components/card/actions"
 import { AttachmentChip, CardChat } from "@/components/card/card-chat"
 import { LinkIcon } from "@/components/card/link-icon"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { Card as UiCard, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 
-export function CardDetailContent({
-  card,
-  variant = "page",
-  onClose,
-}: {
-  card: Card
-  variant?: "page" | "drawer"
-  onClose?: () => void
-}) {
-  const acknowledge = useAcknowledge()
-  const unsnooze = useUnsnooze()
-  const retryDelivery = useRetryDelivery()
-
-  // Opening an FYI records Acknowledged automatically (PRD 5.9, 5.13).
-  React.useEffect(() => {
-    if (card.intent === "know" && card.status === "open") {
-      acknowledge.mutate({ id: card.id })
-    }
-  }, [card.id, card.intent, card.status, acknowledge.mutate])
-
-  const stale = isStale(card.intent === "track" ? card.updated_at : card.created_at)
-  const frozen = card.status !== "open" && card.status !== "snoozed" && card.status !== "responded"
-  const deliveryPending = card.decision && ["retrying", "failed"].includes(card.decision.delivery)
+function CardInspectorSections({ card, onNavigate }: { card: Card; onNavigate?: () => void }) {
+  const hasEvents = (card.events?.length ?? 0) > 0
+  const hasAttachments = card.attachments.length > 0
+  const hasLinks = card.links.length > 0 || card.relates_to.length > 0
 
   return (
-    <div>
-<div className={variant === "drawer" ? "grid grid-cols-[minmax(0,1fr)] gap-8" : "grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]"}>
-  {/* Main column */}
-  <div className="min-w-0 space-y-6">
-    {/* Header */}
-    <header className="space-y-3">
-      <div className={variant === "drawer" ? "flex flex-wrap items-center gap-2 pr-8" : "flex flex-wrap items-center gap-2"}>
-        <IntentBadge intent={card.intent} />
-        <AgentChip id={card.source_agent} />
-        <EventChip card={card} />
-        <DeadlineChip card={card} />
-        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground tabular">
-          <CalendarIcon className="size-3" />
-          opened {relative(card.created_at)}
-        </span>
-      </div>
-      <h1 className="text-2xl leading-tight font-semibold tracking-tight sm:text-[1.75rem]">{card.title}</h1>
-      {(variant === "drawer" || !frozen) && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          {card.status === "open" && card.intent !== "track" && card.intent !== "note" && card.intent !== "know" && (
-            <>
-              <SnoozeMenu card={card} />
-              <DismissButton card={card} variant="outline" onDone={onClose} />
-            </>
-          )}
-          {card.status === "open" && (card.intent === "track" || card.intent === "note") && (
-            <DismissButton card={card} variant="outline" onDone={onClose} />
-          )}
-          {!frozen && <StatusCheckButton card={card} variant="outline" />}
-          {variant === "drawer" && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button asChild variant="outline" size="icon" className="ml-auto">
-                  <Link
-                    to="/cards/$cardId"
-                    params={{ cardId: card.id }}
-                    aria-label="Open full page"
-                    onClick={onClose}
-                  >
-                    <Maximize2Icon />
-                  </Link>
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Open full page</TooltipContent>
-            </Tooltip>
-          )}
+    <div className="space-y-5 text-sm">
+      {/* Core metadata */}
+      <dl className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+        <div className="space-y-1">
+          <dt className="text-xs text-muted-foreground">Owning agent</dt>
+          <dd className="flex items-center gap-2">
+            <AgentAvatar id={card.source_agent} className="size-6 text-[10px]" />
+            <div className="min-w-0">
+              <p className="truncate text-sm leading-tight font-medium">{agentName(card.source_agent)}</p>
+              <p className="truncate font-mono text-[11px] text-muted-foreground">{card.dedupe_key}</p>
+            </div>
+          </dd>
         </div>
-      )}
-      <p className="text-[0.95rem] leading-relaxed text-muted-foreground">
-        <MarkdownLite body={card.summary} />
-      </p>
-      <ChangeNote card={card} />
-    </header>
 
-    {/* Status / resolution banners */}
-    {card.resolution && (
-      <Alert className={deliveryPending ? "border-warning/50 bg-warning/8" : "bg-muted/40"}>
-        <LockIcon className="size-4" />
-        <AlertTitle className="flex flex-wrap items-center gap-2">
-          <ResolutionBadge kind={card.resolution.kind} />
-          <span>Closed {relative(card.resolution.at)}</span>
-          {card.decision && <DeliveryBadge status={card.decision.delivery} attempts={card.decision.attempts} className="ml-auto" />}
-        </AlertTitle>
-        <AlertDescription className="mt-1 flex flex-wrap items-center justify-between gap-3">
-          <span>{card.resolution.detail}</span>
-          {deliveryPending && (
-            <Button size="xs" variant="outline" onClick={() => retryDelivery.mutate({ id: card.id })}>
-              <RotateCwIcon />
-              Retry
-            </Button>
-          )}
-        </AlertDescription>
-      </Alert>
-    )}
-    
-    {card.status === "snoozed" && (
-      <Alert className="bg-muted/40">
-        <BellOffIcon className="size-4" />
-        <AlertTitle>Snoozed</AlertTitle>
-        <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-          <span>Returns {card.snoozed_until ? relative(card.snoozed_until) : "later"}.</span>
-          <Button size="xs" variant="outline" onClick={() => unsnooze.mutate({ id: card.id })}>
-            Bring back now
-          </Button>
-        </AlertDescription>
-      </Alert>
-    )}
-    
-    {stale && card.status === "open" && (
-      <Alert className="border-warning/40 bg-warning/8 [&>svg]:text-warning">
-        <HourglassIcon className="size-4" />
-        <AlertTitle>Stale</AlertTitle>
-        <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-          <span>
-            {card.intent === "track" ? `Updated ${relative(card.updated_at)}.` : `Created ${relative(card.created_at)}.`}
-          </span>
-          <StatusCheckButton card={card} variant="outline" />
-        </AlertDescription>
-      </Alert>
-    )}
+        <div className="space-y-1">
+          <dt className="text-xs text-muted-foreground">Opened</dt>
+          <dd className="text-sm font-medium tabular">
+            {dateTime(card.created_at)}
+            <span className="block text-xs font-normal text-muted-foreground">{relative(card.created_at)}</span>
+          </dd>
+        </div>
 
-    {/* Typed component blocks */}
-    {card.components.length > 0 && (
-      <UiCard className="py-5 shadow-none">
-        <CardContent className="px-4">
-          <Blocks
-            blocks={card.components}
-            context={{
-              cardId: card.id,
-              sourceAgent: card.source_agent,
-              attachments: card.attachments,
-              options: card.questions.flatMap((q) => q.options),
-              disabled: card.status !== "open",
-              confirmPicks: card.questions.length === 1,
-              onPickOption: (optionId, value) =>
-                window.dispatchEvent(
-                new CustomEvent("confucius:answer", { detail: { id: card.id, optionId, value, confirmed: card.questions.length === 1 } }),
-              ),
-            }}
-          />
-        </CardContent>
-      </UiCard>
-    )}
-
-    {/* Decision question, recommendation & options */}
-    {(card.status === "responded" || card.status === "done") && <RespondedPanel card={card} />}
-
-    <EarlierRounds card={card} />
-
-    {card.status === "open" && (card.questions.length > 0 || card.intent === "decide") && (
-      <UiCard className="gap-3 border-primary/25 bg-primary/[0.02] py-4 shadow-none">
-        <CardHeader className="px-4 pb-0">
-          <div className="text-xs font-medium text-primary">{card.questions.length > 1 ? `Questions · ${card.questions.length}` : "Question"}</div>
-          {card.recommendation && (
-            <CardDescription className="flex items-start gap-2 pt-1 text-sm text-muted-foreground">
-              <SparklesIcon className="mt-0.5 size-4 shrink-0 text-primary" />
-              <span>
-                <span className="font-medium text-foreground">{agentName(card.source_agent)} recommends: </span>
-                {card.recommendation}
-              </span>
-            </CardDescription>
-          )}
-        </CardHeader>
-        <CardContent className="space-y-2.5 px-4">
-          <Separator className="bg-primary/10" />
-          <p className="text-xs font-medium text-muted-foreground">
-            {card.questions.length > 1 ? "Your answers" : "Your answer"}
-          </p>
-          <OptionButtons card={card} layout="list" />
-        </CardContent>
-      </UiCard>
-    )}
-
-    <Separator />
-
-    {/* Card chat (PRD 5.6, 5.10, 5.13) */}
-    <section className="space-y-3">
-      <h2 className="text-sm font-semibold">Thread</h2>
-      <CardChat card={card} />
-    </section>
-  </div>
-
-  {/* Right rail: provenance, links, relates-to, history */}
-  <aside className="space-y-4">
-    {/* Controls & metadata */}
-    <UiCard className="gap-4 py-4 shadow-none">
-      <CardContent className="space-y-4 px-4 text-sm">
         {card.waiting_on && (
-          <div>
-            <p className="text-xs text-muted-foreground">Waiting on this</p>
-            <p className="mt-0.5 font-medium">{card.waiting_on}</p>
+          <div className="space-y-1 sm:col-span-2">
+            <dt className="text-xs text-muted-foreground">Waiting on this</dt>
+            <dd className="text-sm font-medium text-foreground">{card.waiting_on}</dd>
           </div>
         )}
 
-
-        <div>
-          <p className="text-xs text-muted-foreground">Owning agent</p>
-          <div className="mt-1 flex items-center gap-2">
-            <AgentAvatar id={card.source_agent} />
-            <div>
-              <p className="text-sm leading-tight font-medium">{agentName(card.source_agent)}</p>
-              <p className="font-mono text-[11px] text-muted-foreground">{card.dedupe_key}</p>
-            </div>
-          </div>
-        </div>
-
         {card.decision && (
-          <div>
-            <p className="text-xs text-muted-foreground">Delivery{card.responses.length > 0 ? ` · round ${card.responses.length}` : ""}</p>
-            <div className="mt-1 flex items-center justify-between gap-2">
+          <div className="space-y-1 sm:col-span-2">
+            <dt className="text-xs text-muted-foreground">
+              Delivery{card.responses.length > 0 ? ` · round ${card.responses.length}` : ""}
+            </dt>
+            <dd className="flex flex-wrap items-center justify-between gap-2">
               <DeliveryBadge status={card.decision.delivery} attempts={card.decision.attempts} />
               <span className="font-mono text-[11px] text-muted-foreground">{card.decision.id}</span>
-            </div>
+            </dd>
           </div>
         )}
 
         {card.tags.length > 0 && (
-          <div>
-            <p className="mb-1.5 text-xs text-muted-foreground">Tags</p>
-            <div className="flex flex-wrap gap-1.5">
+          <div className="space-y-1.5 sm:col-span-2">
+            <dt className="text-xs text-muted-foreground">Tags</dt>
+            <dd className="flex flex-wrap gap-1.5">
               {card.tags.map((t) => (
-                <Link key={t} to="/inbox" search={{ tag: t }}>
+                <Link key={t} to="/inbox" search={{ tag: t }} onClick={onNavigate}>
                   <Tag>{t}</Tag>
                 </Link>
               ))}
-            </div>
+            </dd>
           </div>
         )}
-      </CardContent>
-    </UiCard>
+      </dl>
 
-    {/* Linked calendar events (own resource, many per card) */}
-    {(card.events?.length ?? 0) > 0 && (
-      <UiCard className="gap-3 py-4 shadow-none">
-        <CardHeader className="px-4 pb-0">
-          <CardTitle className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
-            <CalendarIcon className="size-3.5" />
-            Events ({card.events.length})
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="px-4">
-          <ul className="space-y-2.5">
-            {card.events.map((ev) => {
-              const end = parseDeadline(ev.end_at ?? ev.start_at).getTime()
-              const past = end < Date.now() && !/^\d{4}-\d{2}-\d{2}$/.test(ev.end_at ?? ev.start_at)
-              return (
-                <li key={ev.id} className={past ? "opacity-55" : undefined}>
-                  <p className="text-sm leading-snug font-medium">{ev.title}</p>
-                  <p className="text-xs text-muted-foreground tabular">
-                    {eventLabel(ev.start_at, ev.end_at)} · {relative(parseDeadline(ev.start_at).toISOString())}
-                  </p>
-                </li>
-              )
-            })}
-          </ul>
-        </CardContent>
-      </UiCard>
-    )}
+      {/* Linked calendar events */}
+      {hasEvents && (
+        <>
+          <Separator />
+          <section className="space-y-2.5">
+            <h3 className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+              <CalendarIcon className="size-3.5" />
+              Events ({card.events.length})
+            </h3>
+            <ul className="space-y-2">
+              {card.events.map((ev) => {
+                const end = parseDeadline(ev.end_at ?? ev.start_at).getTime()
+                const past = end < Date.now() && !/^\d{4}-\d{2}-\d{2}$/.test(ev.end_at ?? ev.start_at)
+                return (
+                  <li key={ev.id} className={cn("rounded-lg border bg-muted/20 px-3 py-2", past && "opacity-55")}>
+                    <p className="text-sm leading-snug font-medium">{ev.title}</p>
+                    <p className="text-xs text-muted-foreground tabular">
+                      {eventLabel(ev.start_at, ev.end_at)} · {relative(parseDeadline(ev.start_at).toISOString())}
+                    </p>
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+        </>
+      )}
 
-    {/* Provenance (PRD 5.12) */}
-    <UiCard className="gap-3 py-4 shadow-none">
-      <CardHeader className="px-4 pb-0">
-        <CardTitle className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
-          <ShieldCheckIcon className="size-3.5" />
-          Provenance
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-2 px-4 text-xs">
-        <p className="leading-relaxed text-foreground/90">{card.provenance.basis}</p>
-        <div className="flex items-center justify-between text-muted-foreground">
-          <span>Observed {relative(card.provenance.infoAge)}</span>
+      {/* Provenance */}
+      <Separator />
+      <section className="space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+            <ShieldCheckIcon className="size-3.5" />
+            Provenance
+          </h3>
           {card.provenance.confidence && (
             <Badge variant="outline" className="h-5 text-[10px] capitalize">
               {card.provenance.confidence} confidence
             </Badge>
           )}
         </div>
-      </CardContent>
-    </UiCard>
+        <p className="text-xs leading-relaxed text-foreground/90">{card.provenance.basis}</p>
+        <p className="text-xs text-muted-foreground">Observed {relative(card.provenance.infoAge)}</p>
+      </section>
 
-    {/* Attachments */}
-    {card.attachments.length > 0 && (
-      <UiCard className="gap-3 py-4 shadow-none">
-        <CardHeader className="px-4 pb-0">
-          <CardTitle className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
-            <PaperclipIcon className="size-3.5" />
-            Attachments ({card.attachments.length})
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-2 px-4">
-          {card.attachments.map((a) => (
-            <AttachmentChip key={a.id} a={a} onDownload={() => toast.success(`Downloaded ${a.name}`)} />
-          ))}
-        </CardContent>
-      </UiCard>
-    )}
-
-    {/* Sources & Relates-to (PRD 5.13, 5.16) */}
-    {(card.links.length > 0 || card.relates_to.length > 0) && (
-      <UiCard className="gap-3 py-4 shadow-none">
-        <CardContent className="space-y-4 px-4">
-          {card.links.length > 0 && (
+      {/* Attachments */}
+      {hasAttachments && (
+        <>
+          <Separator />
+          <section className="space-y-2">
+            <h3 className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+              <PaperclipIcon className="size-3.5" />
+              Attachments ({card.attachments.length})
+            </h3>
             <div className="space-y-1.5">
-              <p className="text-xs font-semibold text-muted-foreground">Sources</p>
-              <ul className="space-y-1">
-                {card.links.map((l) => (
-                  <li key={l.label}>
-                    <a href={l.href} className="group flex items-center gap-2 rounded-md px-2 py-1.5 -mx-2 text-xs hover:bg-muted">
-                      <LinkIcon kind={l.kind} className="size-3.5 shrink-0 text-muted-foreground" />
-                      <span className="flex-1 truncate font-medium">{l.label}</span>
-                      <ExternalLinkIcon className="size-3 text-muted-foreground opacity-0 group-hover:opacity-100" />
-                    </a>
-                  </li>
-                ))}
-              </ul>
+              {card.attachments.map((a) => (
+                <AttachmentChip key={a.id} a={a} onDownload={() => toast.success(`Downloaded ${a.name}`)} />
+              ))}
             </div>
-          )}
+          </section>
+        </>
+      )}
 
-          {card.relates_to.length > 0 && (
-            <div className="space-y-1.5">
-              <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
-                <Link2Icon className="size-3.5" />
-                Relates to
-              </p>
-              <ul className="space-y-1">
-                {card.relates_to.map((l) => (
-                  <li key={l.label}>
-                    {l.href.startsWith("/cards/") ? (
-                      <Link
-                        to="/cards/$cardId"
-                        params={{ cardId: l.href.replace("/cards/", "") }}
-                        className="flex items-center gap-2 rounded-md px-2 py-1.5 -mx-2 text-xs hover:bg-muted"
+      {/* Sources & Relates-to */}
+      {hasLinks && (
+        <>
+          <Separator />
+          <div className="space-y-4">
+            {card.links.length > 0 && (
+              <section className="space-y-1.5">
+                <h3 className="text-xs font-semibold text-muted-foreground">Sources</h3>
+                <ul className="space-y-0.5">
+                  {card.links.map((l) => (
+                    <li key={l.label}>
+                      <a
+                        href={l.href}
+                        className="group -mx-2 flex items-center gap-2 rounded-md px-2 py-1.5 text-xs transition-colors hover:bg-muted"
                       >
-                        <LinkIcon kind={l.kind} className="size-3.5 shrink-0 text-primary" />
-                        <span className="flex-1 truncate font-medium">{l.label}</span>
-                      </Link>
-                    ) : (
-                      <a href={l.href} className="flex items-center gap-2 rounded-md px-2 py-1.5 -mx-2 text-xs hover:bg-muted">
                         <LinkIcon kind={l.kind} className="size-3.5 shrink-0 text-muted-foreground" />
                         <span className="flex-1 truncate font-medium">{l.label}</span>
+                        <ExternalLinkIcon className="size-3 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
                       </a>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </CardContent>
-      </UiCard>
-    )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
 
-    {/* Edit summary + append-only history (PRD 5.1, 5.16) */}
-    <UiCard className="gap-2 py-4 shadow-none">
-      <CardHeader className="px-4 pb-0">
-        <CardTitle className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+            {card.relates_to.length > 0 && (
+              <section className="space-y-1.5">
+                <h3 className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+                  <Link2Icon className="size-3.5" />
+                  Relates to
+                </h3>
+                <ul className="space-y-0.5">
+                  {card.relates_to.map((l) => (
+                    <li key={l.label}>
+                      {l.href.startsWith("/cards/") ? (
+                        <Link
+                          to="/cards/$cardId"
+                          params={{ cardId: l.href.replace("/cards/", "") }}
+                          onClick={onNavigate}
+                          className="-mx-2 flex items-center gap-2 rounded-md px-2 py-1.5 text-xs transition-colors hover:bg-muted"
+                        >
+                          <LinkIcon kind={l.kind} className="size-3.5 shrink-0 text-primary" />
+                          <span className="flex-1 truncate font-medium">{l.label}</span>
+                        </Link>
+                      ) : (
+                        <a
+                          href={l.href}
+                          className="-mx-2 flex items-center gap-2 rounded-md px-2 py-1.5 text-xs transition-colors hover:bg-muted"
+                        >
+                          <LinkIcon kind={l.kind} className="size-3.5 shrink-0 text-muted-foreground" />
+                          <span className="flex-1 truncate font-medium">{l.label}</span>
+                        </a>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
+        </>
+      )}
+
+      {/* History & Audit Log */}
+      <Separator />
+      <section className="space-y-2">
+        <h3 className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
           <HistoryIcon className="size-3.5" />
           History
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="px-4">
+        </h3>
         {card.history_summary.length > 0 && (
-          <ul className="mb-3 list-disc space-y-1 pl-4 text-xs text-muted-foreground">
+          <ul className="list-disc space-y-1 pl-4 text-xs text-muted-foreground">
             {card.history_summary.map((s, i) => (
               <li key={i}>{s}</li>
             ))}
@@ -426,14 +276,376 @@ export function CardDetailContent({
             </AccordionContent>
           </AccordionItem>
         </Accordion>
-      </CardContent>
-    </UiCard>
+      </section>
 
-    <p className="px-1 text-[11px] text-muted-foreground">
-      Schema v{card.schema_version} · ID <code className="font-mono">{card.id}</code>
-    </p>
-  </aside>
-</div>
+      <p className="pt-1 text-[11px] text-muted-foreground">
+        Schema v{card.schema_version} · ID <code className="font-mono">{card.id}</code>
+      </p>
+    </div>
+  )
+}
+
+export function CardDetailContent({
+  card,
+  variant = "page",
+  onClose,
+}: {
+  card: Card
+  variant?: "page" | "drawer"
+  onClose?: () => void
+}) {
+  const acknowledge = useAcknowledge()
+  const unsnooze = useUnsnooze()
+  const retryDelivery = useRetryDelivery()
+  const [drawerTab, setDrawerTab] = React.useState<"overview" | "thread" | "details">("overview")
+
+  // Opening an FYI records Acknowledged automatically (PRD 5.9, 5.13).
+  React.useEffect(() => {
+    if (card.intent === "know" && card.status === "open") {
+      acknowledge.mutate({ id: card.id })
+    }
+  }, [card.id, card.intent, card.status, acknowledge.mutate])
+
+  const stale = isStale(card.intent === "track" ? card.updated_at : card.created_at)
+  const frozen = card.status !== "open" && card.status !== "snoozed" && card.status !== "responded"
+  const isUrgent = card.urgency === "urgent" && card.status === "open"
+  const deliveryPending = card.decision && ["retrying", "failed"].includes(card.decision.delivery)
+  const canSnooze = card.status === "open" && card.intent !== "track" && card.intent !== "note" && card.intent !== "know"
+  const canDismiss = card.status === "open" && card.intent !== "know"
+
+  const blockContext = {
+    cardId: card.id,
+    sourceAgent: card.source_agent,
+    attachments: card.attachments,
+    options: card.questions.flatMap((q) => q.options),
+    disabled: card.status !== "open",
+    confirmPicks: card.questions.length === 1,
+    onPickOption: (optionId: string, value?: string) =>
+      window.dispatchEvent(
+        new CustomEvent("confucius:answer", {
+          detail: { id: card.id, optionId, value, confirmed: card.questions.length === 1 },
+        }),
+      ),
+  }
+
+  const statusBanners = (
+    <>
+      {card.resolution && (
+        <Alert className={deliveryPending ? "border-warning/50 bg-warning/8" : "bg-muted/35"}>
+          <LockIcon className="size-4" />
+          <AlertTitle className="flex flex-wrap items-center gap-2">
+            <ResolutionBadge kind={card.resolution.kind} />
+            <span>Closed {relative(card.resolution.at)}</span>
+            {card.decision && (
+              <DeliveryBadge status={card.decision.delivery} attempts={card.decision.attempts} className="ml-auto" />
+            )}
+          </AlertTitle>
+          <AlertDescription className="mt-1 flex flex-wrap items-center justify-between gap-3">
+            <span>{card.resolution.detail}</span>
+            {deliveryPending && (
+              <Button size="xs" variant="outline" onClick={() => retryDelivery.mutate({ id: card.id })}>
+                <RotateCwIcon />
+                Retry
+              </Button>
+            )}
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {card.status === "snoozed" && (
+        <Alert className="bg-muted/35">
+          <BellOffIcon className="size-4" />
+          <AlertTitle>Snoozed</AlertTitle>
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+            <span>Returns {card.snoozed_until ? relative(card.snoozed_until) : "later"}.</span>
+            <Button size="xs" variant="outline" onClick={() => unsnooze.mutate({ id: card.id })}>
+              Bring back now
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {stale && card.status === "open" && (
+        <Alert className="border-warning/40 bg-warning/8 [&>svg]:text-warning">
+          <HourglassIcon className="size-4" />
+          <AlertTitle>Stale</AlertTitle>
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+            <span>
+              {card.intent === "track" ? `Updated ${relative(card.updated_at)}.` : `Created ${relative(card.created_at)}.`}
+            </span>
+            <StatusCheckButton card={card} variant="outline" />
+          </AlertDescription>
+        </Alert>
+      )}
+    </>
+  )
+
+  const decisionSection = (
+    <>
+      {(card.status === "responded" || card.status === "done") && <RespondedPanel card={card} />}
+      <EarlierRounds card={card} />
+      {card.status === "open" && (card.questions.length > 0 || card.intent === "decide") && (
+        <section className="space-y-4 rounded-xl border bg-muted/20 p-4 sm:p-5">
+          {card.recommendation && (
+            <div className="flex items-start gap-2.5 rounded-lg border border-primary/20 bg-primary/[0.04] px-3.5 py-2.5 text-sm leading-relaxed">
+              <SparklesIcon className="mt-0.5 size-4 shrink-0 text-primary" />
+              <p className="text-muted-foreground">
+                <span className="font-medium text-foreground">{agentName(card.source_agent)} recommends: </span>
+                {card.recommendation}
+              </p>
+            </div>
+          )}
+          <OptionButtons card={card} layout="list" />
+        </section>
+      )}
+    </>
+  )
+
+  // ───────────── Drawer layout ─────────────
+  if (variant === "drawer") {
+    const detailsCount = card.attachments.length + card.links.length + card.relates_to.length + (card.events?.length ?? 0)
+
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        {/* Sticky top chrome bar (matches Page header height h-14) */}
+        <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b bg-background/95 px-5 backdrop-blur-sm">
+          <div className="flex min-w-0 items-center gap-2">
+            <IntentBadge intent={card.intent} />
+            <AgentChip id={card.source_agent} />
+            <span className="hidden text-xs text-muted-foreground tabular sm:inline">
+              · {relative(card.created_at)}
+            </span>
+            <StatusBadge card={card} className="h-5 text-[11px]" />
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button asChild variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-foreground">
+                  <Link
+                    to="/cards/$cardId"
+                    params={{ cardId: card.id }}
+                    aria-label="Open full page"
+                    onClick={onClose}
+                  >
+                    <Maximize2Icon className="size-4" />
+                  </Link>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Open full page</TooltipContent>
+            </Tooltip>
+            <Separator orientation="vertical" className="mx-0.5 h-4" />
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={onClose}
+                  aria-label="Close drawer"
+                  className="text-muted-foreground hover:text-foreground"
+                >
+                  <XIcon className="size-4" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Close</TooltipContent>
+            </Tooltip>
+          </div>
+        </div>
+
+        {/* Scrollable body */}
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {/* Card hero */}
+          <header className="space-y-3 px-6 pt-5 pb-4">
+            <h1 className="text-xl leading-snug font-semibold tracking-tight text-pretty sm:text-[1.35rem]">
+              {card.title}
+            </h1>
+
+            {(isUrgent || (card.events?.length ?? 0) > 0 || card.deadline) && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {isUrgent && (
+                  <Badge variant="outline" className="h-5 gap-1 border-destructive/30 bg-destructive/10 px-1.5 text-[11px] font-medium text-destructive">
+                    <ZapIcon className="size-2.5" />
+                    Urgent
+                  </Badge>
+                )}
+                <EventChip card={card} className="h-5 text-[11px]" />
+                <DeadlineChip card={card} className="h-5 text-[11px]" />
+              </div>
+            )}
+
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              <MarkdownLite body={card.summary} />
+            </p>
+
+            <ChangeNote card={card} />
+
+            {(card.resolution || card.status === "snoozed" || (stale && card.status === "open")) && (
+              <div className="space-y-2.5 pt-1">{statusBanners}</div>
+            )}
+          </header>
+
+          {/* Tabbed workspace */}
+          <Tabs
+            value={drawerTab}
+            onValueChange={(v) => setDrawerTab(v as "overview" | "thread" | "details")}
+            className="gap-0"
+          >
+            <div className="sticky top-0 z-10 border-b bg-background/95 px-6 backdrop-blur-sm">
+              <TabsList variant="line" className="h-10 gap-5 p-0">
+                <TabsTrigger
+                  value="overview"
+                  className="flex-none px-0 text-[13px] group-data-[orientation=horizontal]/tabs:after:bottom-0"
+                >
+                  Overview
+                </TabsTrigger>
+                <TabsTrigger
+                  value="thread"
+                  className="flex-none px-0 text-[13px] group-data-[orientation=horizontal]/tabs:after:bottom-0"
+                >
+                  Thread
+                  {card.chat.length > 0 && (
+                    <span className="rounded-full bg-muted px-1.5 py-px text-[11px] font-medium text-muted-foreground tabular">
+                      {card.chat.length}
+                    </span>
+                  )}
+                </TabsTrigger>
+                <TabsTrigger
+                  value="details"
+                  className="flex-none px-0 text-[13px] group-data-[orientation=horizontal]/tabs:after:bottom-0"
+                >
+                  Details
+                  {detailsCount > 0 && (
+                    <span className="rounded-full bg-muted px-1.5 py-px text-[11px] font-medium text-muted-foreground tabular">
+                      {detailsCount}
+                    </span>
+                  )}
+                </TabsTrigger>
+              </TabsList>
+            </div>
+
+            <TabsContent value="overview" className="space-y-6 px-6 py-5">
+              {card.components.length > 0 && (
+                <section>
+                  <Blocks blocks={card.components} context={blockContext} />
+                </section>
+              )}
+
+              {decisionSection}
+
+              {/* Lightweight entry to Thread */}
+              <button
+                type="button"
+                onClick={() => setDrawerTab("thread")}
+                className="flex w-full items-center justify-between gap-3 rounded-lg border bg-muted/20 px-3.5 py-2.5 text-left text-xs transition-colors hover:bg-muted/45"
+              >
+                <span className="flex items-center gap-2 text-muted-foreground">
+                  <MessageCircleIcon className="size-3.5 shrink-0" />
+                  {card.chat.length > 0 ? (
+                    <span>
+                      <span className="font-medium text-foreground">
+                        {card.chat.length} {card.chat.length === 1 ? "message" : "messages"}
+                      </span>{" "}
+                      in thread with {agentName(card.source_agent)}
+                    </span>
+                  ) : (
+                    <span>Ask {agentName(card.source_agent)} a question in the thread</span>
+                  )}
+                </span>
+                <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
+              </button>
+            </TabsContent>
+
+            <TabsContent value="thread" className="px-6 py-5">
+              <CardChat card={card} />
+            </TabsContent>
+
+            <TabsContent value="details" className="px-6 py-5">
+              <CardInspectorSections card={card} onNavigate={onClose} />
+            </TabsContent>
+          </Tabs>
+        </div>
+
+        {/* Sticky action footer */}
+        {!frozen && (
+          <div className="flex shrink-0 flex-wrap items-center gap-2 border-t bg-muted/20 px-5 py-3">
+            {canSnooze && <SnoozeMenu card={card} align="start" />}
+            <StatusCheckButton card={card} variant="outline" />
+            {canDismiss && (
+              <div className="ml-auto">
+                <DismissButton card={card} variant="ghost" onDone={onClose} />
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  // ───────────── Full page layout (/cards/$cardId) ─────────────
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,1fr)_21rem]">
+      {/* Main column */}
+      <div className="min-w-0 space-y-6">
+        <header className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <IntentBadge intent={card.intent} />
+            <AgentChip id={card.source_agent} />
+            {isUrgent && (
+              <Badge variant="outline" className="h-5 gap-1 border-destructive/30 bg-destructive/10 px-1.5 text-[11px] font-medium text-destructive">
+                <ZapIcon className="size-2.5" />
+                Urgent
+              </Badge>
+            )}
+            <EventChip card={card} />
+            <DeadlineChip card={card} />
+            <StatusBadge card={card} />
+            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground tabular">
+              <CalendarIcon className="size-3" />
+              opened {relative(card.created_at)}
+            </span>
+          </div>
+
+          <h1 className="text-2xl leading-tight font-semibold tracking-tight sm:text-[1.75rem]">{card.title}</h1>
+
+          {!frozen && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {canSnooze && <SnoozeMenu card={card} />}
+              <StatusCheckButton card={card} variant="outline" />
+              {canDismiss && <DismissButton card={card} variant="outline" onDone={onClose} />}
+            </div>
+          )}
+
+          <p className="max-w-prose text-[0.95rem] leading-relaxed text-muted-foreground">
+            <MarkdownLite body={card.summary} />
+          </p>
+          <ChangeNote card={card} />
+        </header>
+
+        {statusBanners}
+
+        {card.components.length > 0 && (
+          <section className="rounded-xl border bg-card p-5">
+            <Blocks blocks={card.components} context={blockContext} />
+          </section>
+        )}
+
+        {decisionSection}
+
+        <Separator />
+
+        <section className="space-y-3">
+          <h2 className="text-sm font-semibold">Thread</h2>
+          <CardChat card={card} />
+        </section>
+      </div>
+
+      {/* Unified Right Rail Inspector */}
+      <aside>
+        <div className="rounded-xl border bg-card p-5">
+          <CardInspectorSections card={card} />
+        </div>
+      </aside>
     </div>
   )
 }

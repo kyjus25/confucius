@@ -9,20 +9,20 @@ import { cn } from "@/lib/utils"
 
 export function CardRowSkeleton({ title = "w-2/3", summary = "w-5/6" }: { title?: string; summary?: string }) {
   return (
-    <div className="flex items-start gap-3 rounded-xl border bg-card px-4 py-3.5" aria-hidden>
-      <span className="flex h-[22px] shrink-0 items-center"><Skeleton className="size-4 rounded" /></span>
-      <div className="min-w-0 flex-1 space-y-1">
-        <Skeleton className={cn("h-[22px] max-w-full", title)} />
-        <Skeleton className={cn("h-5 max-w-full", summary)} />
-        <div className="flex items-center gap-2.5 pt-0.5">
-          <span className="inline-flex items-center gap-1.5">
-            <Skeleton className="size-5 rounded-full" />
-            <Skeleton className="h-4 w-14" />
-          </span>
-          <Skeleton className="h-4 w-12" />
-        </div>
+    <div className="flex items-center gap-3.5 px-4 py-3.5" aria-hidden>
+      <Skeleton className="size-8 shrink-0 rounded-lg" />
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <Skeleton className={cn("h-4 max-w-full", title)} />
+        <Skeleton className={cn("h-3.5 max-w-full", summary)} />
       </div>
-      <Skeleton className="mt-1.5 size-4 shrink-0 rounded" />
+      <div className="hidden shrink-0 items-center gap-3 md:flex">
+        <span className="inline-flex items-center gap-1.5">
+          <Skeleton className="size-5 rounded-full" />
+          <Skeleton className="h-3.5 w-12" />
+        </span>
+        <Skeleton className="h-3.5 w-10" />
+      </div>
+      <Skeleton className="size-4 shrink-0 rounded" />
     </div>
   )
 }
@@ -35,7 +35,7 @@ export function CardRowsSkeleton({ count = 4 }: { count?: number }) {
     { title: "w-3/5", summary: "w-1/2" },
   ]
   return (
-    <div className="space-y-2" aria-hidden>
+    <div className="divide-y divide-border/70 overflow-hidden rounded-xl border bg-card" aria-hidden>
       {Array.from({ length: count }).map((_, i) => (
         <CardRowSkeleton key={i} {...widths[i % widths.length]} />
       ))}
@@ -142,13 +142,13 @@ export function CardDetailSkeleton() {
       </div>
 
       {/* Right rail */}
-      <aside className="space-y-4">
-        <div className="rounded-xl border bg-card py-4 shadow-none">
-          <div className="space-y-4 px-4">
+      <aside>
+        <div className="space-y-5 rounded-xl border bg-card p-5">
+          <div className="space-y-4">
             <div className="space-y-1">
               <p className="text-xs text-muted-foreground">Owning agent</p>
               <div className="flex items-center gap-2 pt-0.5">
-                <Skeleton className="size-8 rounded-full" />
+                <Skeleton className="size-6 rounded-full" />
                 <div className="space-y-1">
                   <Skeleton className="h-4 w-20" />
                   <Skeleton className="h-3.5 w-28" />
@@ -163,16 +163,14 @@ export function CardDetailSkeleton() {
               </div>
             </div>
           </div>
-        </div>
-        <div className="rounded-xl border bg-card py-4 shadow-none">
-          <div className="space-y-2 px-4">
+          <div className="h-px bg-border" />
+          <div className="space-y-2">
             <p className="text-xs font-semibold text-muted-foreground">Provenance</p>
             <Skeleton className="h-4 w-full" />
             <Skeleton className="h-4 w-5/6" />
           </div>
-        </div>
-        <div className="rounded-xl border bg-card py-4 shadow-none">
-          <div className="space-y-2 px-4">
+          <div className="h-px bg-border" />
+          <div className="space-y-2">
             <p className="text-xs font-semibold text-muted-foreground">History</p>
             <Skeleton className="h-4 w-2/3" />
             <Skeleton className="h-4 w-1/2" />

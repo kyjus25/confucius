@@ -29,7 +29,11 @@ export function DashboardCard({ card, className, onOpen }: { card: Card; classNa
         preloadCardDrawer()
         preloadDialogs()
       }}
-      className={cn("h-full min-w-0 gap-4 py-5 shadow-none", onOpen && "cursor-pointer", className)}
+      className={cn(
+        "h-full min-w-0 gap-0 overflow-hidden py-0 shadow-none transition-colors",
+        onOpen && "cursor-pointer hover:border-foreground/20",
+        className,
+      )}
       onClick={
         onOpen
           ? (e) => {
@@ -39,9 +43,9 @@ export function DashboardCard({ card, className, onOpen }: { card: Card; classNa
           : undefined
       }
     >
-      <CardHeader className="px-4">
+      <CardHeader className="gap-1.5 border-b border-border/50 px-5 pt-4 pb-3.5">
         <div className="flex flex-wrap items-center gap-2">
-          <CardTitle className="text-[0.95rem]">
+          <CardTitle className="text-sm font-semibold tracking-tight">
             {onOpen ? (
               <button onClick={onOpen} className="text-left hover:underline underline-offset-4">
                 {card.title}
@@ -61,19 +65,19 @@ export function DashboardCard({ card, className, onOpen }: { card: Card; classNa
               Stale · {relative(card.updated_at).replace(" ago", "")}
             </button>
           ) : (
-            <Badge variant="secondary" className="gap-1 px-2 py-0.5 text-[11px] font-normal text-muted-foreground">
+            <Badge variant="secondary" className="h-5 gap-1 px-2 text-[11px] font-normal text-muted-foreground">
               <ClockIcon className="size-3" />
-              Updated {relative(card.updated_at)}
+              {relative(card.updated_at)}
             </Badge>
           )}
         </div>
         {((card.events?.length ?? 0) > 0 || card.deadline) && (
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
             <EventChip card={card} />
             <DeadlineChip card={card} />
           </div>
         )}
-        <CardDescription className="text-[13px]">{card.summary}</CardDescription>
+        <CardDescription className="text-[13px] leading-snug">{card.summary}</CardDescription>
         <CardAction>
           <div className="flex items-center gap-1">
             <AgentAvatar id={card.source_agent} className="size-5 text-[9px]" />
@@ -103,7 +107,7 @@ export function DashboardCard({ card, className, onOpen }: { card: Card; classNa
           </div>
         </CardAction>
       </CardHeader>
-      <CardContent className="flex min-h-0 min-w-0 flex-1 flex-col px-4">
+      <CardContent className="flex min-h-0 min-w-0 flex-1 flex-col px-5 py-4">
         <Blocks
           blocks={card.components}
           className="min-h-0 flex-1"
@@ -125,7 +129,7 @@ export function DashboardCard({ card, className, onOpen }: { card: Card; classNa
         />
       </CardContent>
       {card.change_note && !stale && (
-        <div className="px-4 text-xs text-muted-foreground">
+        <div className="border-t border-border/50 bg-muted/25 px-5 py-2.5 text-xs text-muted-foreground">
           <span className="font-medium text-foreground/80">Latest:</span> {card.change_note}
         </div>
       )}
