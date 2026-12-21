@@ -287,6 +287,10 @@ function SettingsPage() {
   const [staleDays, setStaleDays] = React.useState("7")
   const [pushNow, setPushNow] = React.useState(true)
   const [offlineDigest, setOfflineDigest] = React.useState(true)
+  const [host, setHost] = React.useState("")
+  React.useEffect(() => {
+    setHost(window.location.host)
+  }, [])
 
   return (
     <Page crumbs={[{ label: "Settings" }]}>
@@ -413,14 +417,14 @@ function SettingsPage() {
           <CardContent className="px-4">
             <dl className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-sm sm:grid-cols-[minmax(8rem,auto)_minmax(0,1fr)]">
               <dt className="text-muted-foreground">Host</dt>
-              <dd className="min-w-0 font-mono text-xs break-all">confucius.example.com (private network)</dd>
+              <dd className="min-w-0 font-mono text-xs break-all">{host || "—"}</dd>
               <dt className="text-muted-foreground">Storage</dt>
               <dd className="inline-flex min-w-0 flex-wrap items-center gap-1.5 text-xs break-all">
                 <DatabaseIcon className="size-3.5 text-muted-foreground" />
                 SQLite (WAL) · <span className="font-mono">/data/confucius.db</span>
               </dd>
               <dt className="text-muted-foreground">Wake receiver</dt>
-              <dd className="min-w-0 font-mono text-xs break-all">http://relay-receiver.example.internal:4100/wake</dd>
+              <dd className="min-w-0 text-xs">Per agent, set in Agents</dd>
               <dt className="text-muted-foreground">Schema version</dt>
               <dd>
                 <Badge variant="outline" className="font-mono text-[11px]">
