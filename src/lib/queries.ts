@@ -6,6 +6,7 @@ import { toast } from "@/lib/toast"
 import { buildResponseRound } from "./response"
 import { getSessionMe, type Me } from "./session"
 import { setAgentRegistry, setOwnerName } from "./agents"
+import { cleanupLocalPushSubscription, clearAppBadge } from "./pwa"
 
 // The API client is a lazy chunk: the shell paints from SSR +
 // skeletons, then this loads alongside the first query. Auth stays
@@ -165,6 +166,7 @@ export function useLiveSync(enabled = true) {
         // that bounces /login back home; clear and hard-reload into
         // onboarding, same as the Settings wipe button does.
         qc.clear()
+        clearAppBadge()
         window.location.href = "/login"
       })
     })
@@ -224,16 +226,18 @@ export function useLogin() {
 export function useLogout() {
   const qc = useQueryClient()
   return async () => {
+    await cleanupLocalPushSubscription({ deleteServer: true }).catch(() => undefined)
     await fetch("/api/session", { method: "DELETE" }).catch(() => undefined)
     qc.clear()
+    clearAppBadge()
   }
 }
 
-export function useCards() {
+export function useCards(enabled = true) {
   return useQuery({
     queryKey: queryKeys.cards,
     queryFn: async () => (await loadApi()).listCards(),
-    enabled: typeof window !== "undefined",
+    enabled: enabled && typeof window !== "undefined",
   })
 }
 

@@ -33,6 +33,14 @@ import {
 } from "./store"
 import { scheduleWake } from "./wake"
 import {
+  scheduleCardPush,
+  scheduleChatPush,
+  shouldNotifyCardCreate,
+  shouldNotifyCardUpdate,
+  shouldNotifyChat,
+  shouldNotifyFollowUp,
+} from "./push"
+import {
   assertEventRange,
   validateAnswers,
   validateAttachments,
@@ -137,6 +145,19 @@ const PATCHABLE = [
   "expires_at", "deadline", "links", "relates_to", "components", "questions", "provenance", "attachments",
 ] as const
 
+const URGENCY_RANK = { urgent: 0, today: 1, normal: 2 } as const
+
+/** Escalating a snoozed card's urgency wakes it back to open. Shared by pushCard and patchCard. */
+export function wakeIfSnoozedAndEscalated<T extends Pick<Card, "status" | "urgency" | "snoozed_until">>(
+  prev: Pick<Card, "status" | "urgency">,
+  next: T,
+): T {
+  if (prev.status === "snoozed" && URGENCY_RANK[next.urgency] < URGENCY_RANK[prev.urgency]) {
+    return { ...next, status: "open", snoozed_until: undefined }
+  }
+  return next
+}
+
 export function pushCard(p: Principal, payload: PushPayload): Card {
   let source: string | undefined = payload.source_agent
   if (p.role === "agent") {
@@ -163,23 +184,21 @@ export function pushCard(p: Principal, payload: PushPayload): Card {
     assertNotFrozen(existing)
     assertOwningAgentOrOwner(existing, p, "update this card")
     const provided = new Set(payload.provided)
-    const next: Card = { ...existing, updated_at: at }
+    let next: Card = { ...existing, updated_at: at }
     for (const f of PATCHABLE) {
       if (!provided.has(f) && !(f === "intent" && provided.has("kind"))) continue
       if (f === "attachments") next.attachments = payload.attachments
       else (next as unknown as Record<string, unknown>)[f] = (payload as unknown as Record<string, unknown>)[f]
     }
-    const rank = { urgent: 0, today: 1, normal: 2 } as const
-    if (existing.status === "snoozed" && rank[next.urgency] < rank[existing.urgency]) {
-      next.status = "open"
-      next.snoozed_until = undefined
-    }
+    next = wakeIfSnoozedAndEscalated(existing, next)
     resolveLegacyAlias(existing.id, provided, payload.event_at, payload.event_end)
     const note = payload.change_note ?? "Updated in place"
     next.change_note = note
     next.history_summary = [...existing.history_summary, note]
     const saved = persistCard(log(next, source as Card["source_agent"], "updated", note))
-    return syncLegacyAlias(saved, provided, payload.event_at, payload.event_end)
+    const finalCard = syncLegacyAlias(saved, provided, payload.event_at, payload.event_end)
+    if (p.role === "agent" && shouldNotifyCardUpdate(existing, finalCard)) scheduleCardPush(finalCard)
+    return finalCard
   }
 
   const provided = new Set(payload.provided)
@@ -215,7 +234,9 @@ export function pushCard(p: Principal, payload: PushPayload): Card {
     chat: [],
     attachments: payload.attachments,
   }
-  return syncLegacyAlias(persistCard(created), provided, payload.event_at, payload.event_end)
+  const finalCard = syncLegacyAlias(persistCard(created), provided, payload.event_at, payload.event_end)
+  if (p.role === "agent" && shouldNotifyCardCreate(finalCard)) scheduleCardPush(finalCard)
+  return finalCard
 }
 
 // --- Patch ---------------------------------------------------------------------
@@ -225,12 +246,13 @@ export function patchCard(p: Principal, id: string, patch: Partial<PushPayload> 
   assertVisible(t, p)
   assertNotFrozen(t)
   assertOwningAgentOrOwner(t, p, "patch this card")
-  const next: Card = { ...t, updated_at: nowIso() }
+  let next: Card = { ...t, updated_at: nowIso() }
   for (const f of PATCHABLE) {
     if (!(f in patch)) continue
     if (f === "attachments") continue // attachments change via push/upload only
     ;(next as unknown as Record<string, unknown>)[f] = (patch as unknown as Record<string, unknown>)[f]
   }
+  next = wakeIfSnoozedAndEscalated(t, next)
   const provided = new Set(Object.keys(patch))
   resolveLegacyAlias(t.id, provided, patch.event_at, patch.event_end)
   if (patch.schema_version) next.schema_version = SCHEMA_VERSION
@@ -238,7 +260,9 @@ export function patchCard(p: Principal, id: string, patch: Partial<PushPayload> 
   next.change_note = note
   next.history_summary = [...t.history_summary, note]
   const saved = persistCard(log(next, t.source_agent, "updated", note))
-  return syncLegacyAlias(saved, provided, patch.event_at, patch.event_end)
+  const finalCard = syncLegacyAlias(saved, provided, patch.event_at, patch.event_end)
+  if (p.role === "agent" && shouldNotifyCardUpdate(t, finalCard)) scheduleCardPush(finalCard)
+  return finalCard
 }
 
 // --- Calendar events -----------------------------------------------------------
@@ -455,7 +479,9 @@ export function addQuestions(p: Principal, id: string, questionsRaw: unknown, no
   if (questions.length === 0) throw badRequest("questions must be a non-empty array")
   const text = note?.trim() || `${agentDisplayName(t.source_agent)}: ${questions.length} follow-up question${questions.length === 1 ? "" : "s"}`
   const next: Card = { ...t, status: "open", questions, updated_at: nowIso(), change_note: text }
-  return persistCard(log(next, t.source_agent, "questions", text))
+  const saved = persistCard(log(next, t.source_agent, "questions", text))
+  if (p.role === "agent" && shouldNotifyFollowUp(saved)) scheduleCardPush(saved, { bodyOverride: text })
+  return saved
 }
 
 // --- Chat ------------------------------------------------------------------------
@@ -482,6 +508,9 @@ export function postChat(p: Principal, id: string, body: string, attachmentsRaw?
   // agent answers by POSTing chat with its own key.)
   const saved = persistCard(next)
   if (p.role === "owner") scheduleWake(saved, "chat")
+  else if (shouldNotifyChat(saved, p.role)) {
+    scheduleChatPush(saved, agentDisplayName(p.agentId), body ?? "", Boolean(attachments?.length))
+  }
   return saved
 }
 

@@ -1,0 +1,693 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test"
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { generateVAPIDKeys } from "web-push"
+import { ApiError } from "./errors"
+import { DB_SCHEMA_VERSION, ensureMigrated, resetDbForTest, wipeEverything } from "./db"
+import {
+  buildCardPushPayload,
+  buildChatPushPayload,
+  countPushSubscriptions,
+  deletePushSubscription,
+  deriveVapidSubjectFromRequest,
+  getPushConfig,
+  isValidVapidKey,
+  isValidVapidSubject,
+  listPushSubscriptions,
+  normalizeVapidSubject,
+  openInboxBadgeCount,
+  pushUrgencyFor,
+  recordVapidSubjectFromRequest,
+  sendPushToAll,
+  sendTestPush,
+  shouldNotifyCardCreate,
+  shouldNotifyCardUpdate,
+  shouldNotifyChat,
+  shouldNotifyFollowUp,
+  truncateText,
+  upsertPushSubscription,
+  validateEndpointForDelete,
+  validatePushSubscription,
+  type PushSender,
+} from "./push"
+import { patchCard, pushCard, snooze, wakeIfSnoozedAndEscalated } from "./service"
+import { validatePush } from "./validate"
+import type { Card } from "../src/lib/types"
+
+const origDbPath = process.env.CONFUCIUS_DB_PATH
+const origDataDir = process.env.DATA_DIR
+const origPub = process.env.CONFUCIUS_VAPID_PUBLIC_KEY
+const origPriv = process.env.CONFUCIUS_VAPID_PRIVATE_KEY
+const origSub = process.env.CONFUCIUS_VAPID_SUBJECT
+const origSeedDemo = process.env.CONFUCIUS_SEED_DEMO
+const origOwnerKey = process.env.CONFUCIUS_OWNER_KEY
+const origAgentKeys = process.env.CONFUCIUS_AGENT_KEYS
+
+function sampleCard(overrides: Partial<Card> = {}): Card {
+  return {
+    id: "card-123",
+    schema_version: 1,
+    created_at: "2026-01-01T00:00:00.000Z",
+    updated_at: "2026-01-01T00:00:00.000Z",
+    events: [],
+    source_agent: "sage",
+    intent: "decide",
+    title: "Approve production deploy for release 2.4",
+    summary: "All checks passed. Ready to promote to production.",
+    urgency: "today",
+    tags: [],
+    status: "open",
+    dedupe_key: "deploy-2-4",
+    links: [],
+    relates_to: [],
+    components: [],
+    questions: [],
+    responses: [],
+    provenance: { basis: "CI", infoAge: "2026-01-01T00:00:00.000Z" },
+    history: [],
+    history_summary: [],
+    chat: [],
+    attachments: [],
+    ...overrides,
+  }
+}
+
+describe("push notify policy", () => {
+  test("create notifies only for open decide/act/know cards", () => {
+    expect(shouldNotifyCardCreate({ intent: "decide", status: "open" })).toBe(true)
+    expect(shouldNotifyCardCreate({ intent: "act", status: "open" })).toBe(true)
+    expect(shouldNotifyCardCreate({ intent: "know", status: "open" })).toBe(true)
+    expect(shouldNotifyCardCreate({ intent: "track", status: "open" })).toBe(false)
+    expect(shouldNotifyCardCreate({ intent: "note", status: "open" })).toBe(false)
+    expect(shouldNotifyCardCreate({ intent: "decide", status: "snoozed" })).toBe(false)
+    expect(shouldNotifyCardCreate({ intent: "decide", status: "done" })).toBe(false)
+  })
+
+  test("update notifies on snooze wake, urgent escalation, and promotion into inbox intent", () => {
+    // Wakes from snoozed -> open
+    expect(
+      shouldNotifyCardUpdate(
+        { intent: "decide", status: "snoozed", urgency: "normal" },
+        { intent: "decide", status: "open", urgency: "today" },
+      ),
+    ).toBe(true)
+
+    // Escalates to urgent from normal or today
+    expect(
+      shouldNotifyCardUpdate(
+        { intent: "act", status: "open", urgency: "normal" },
+        { intent: "act", status: "open", urgency: "urgent" },
+      ),
+    ).toBe(true)
+    expect(
+      shouldNotifyCardUpdate(
+        { intent: "know", status: "open", urgency: "today" },
+        { intent: "know", status: "open", urgency: "urgent" },
+      ),
+    ).toBe(true)
+
+    // Moves from track/note into decide/act/know
+    expect(
+      shouldNotifyCardUpdate(
+        { intent: "track", status: "open", urgency: "normal" },
+        { intent: "decide", status: "open", urgency: "normal" },
+      ),
+    ).toBe(true)
+    expect(
+      shouldNotifyCardUpdate(
+        { intent: "note", status: "open", urgency: "normal" },
+        { intent: "act", status: "open", urgency: "normal" },
+      ),
+    ).toBe(true)
+    expect(
+      shouldNotifyCardUpdate(
+        { intent: "track", status: "open", urgency: "normal" },
+        { intent: "know", status: "open", urgency: "normal" },
+      ),
+    ).toBe(true)
+  })
+
+  test("update stays silent on routine updates, track/note cards, and terminal transitions", () => {
+    // Routine in-place update
+    expect(
+      shouldNotifyCardUpdate(
+        { intent: "decide", status: "open", urgency: "today" },
+        { intent: "decide", status: "open", urgency: "today" },
+      ),
+    ).toBe(false)
+    // Non-urgent urgency bump
+    expect(
+      shouldNotifyCardUpdate(
+        { intent: "decide", status: "open", urgency: "normal" },
+        { intent: "decide", status: "open", urgency: "today" },
+      ),
+    ).toBe(false)
+    // Already urgent
+    expect(
+      shouldNotifyCardUpdate(
+        { intent: "decide", status: "open", urgency: "urgent" },
+        { intent: "decide", status: "open", urgency: "urgent" },
+      ),
+    ).toBe(false)
+    // Switching between inbox intents does not re-notify
+    expect(
+      shouldNotifyCardUpdate(
+        { intent: "know", status: "open", urgency: "normal" },
+        { intent: "decide", status: "open", urgency: "normal" },
+      ),
+    ).toBe(false)
+    // Track and note cards always stay silent, even if urgency escalates
+    expect(
+      shouldNotifyCardUpdate(
+        { intent: "track", status: "open", urgency: "normal" },
+        { intent: "track", status: "open", urgency: "urgent" },
+      ),
+    ).toBe(false)
+    expect(
+      shouldNotifyCardUpdate(
+        { intent: "note", status: "open", urgency: "normal" },
+        { intent: "note", status: "open", urgency: "urgent" },
+      ),
+    ).toBe(false)
+    expect(
+      shouldNotifyCardUpdate(
+        { intent: "track", status: "snoozed", urgency: "normal" },
+        { intent: "track", status: "open", urgency: "today" },
+      ),
+    ).toBe(false)
+    // Terminal transitions always stay silent
+    for (const status of ["done", "dismissed", "resolved", "withdrawn", "acknowledged"] as const) {
+      expect(
+        shouldNotifyCardUpdate(
+          { intent: "decide", status: "open", urgency: "normal" },
+          { intent: "decide", status, urgency: "urgent" },
+        ),
+      ).toBe(false)
+    }
+    // Non-open (snoozed / responded) escalations and promotions stay silent
+    expect(
+      shouldNotifyCardUpdate(
+        { intent: "decide", status: "snoozed", urgency: "normal" },
+        { intent: "decide", status: "snoozed", urgency: "urgent" },
+      ),
+    ).toBe(false)
+    expect(
+      shouldNotifyCardUpdate(
+        { intent: "decide", status: "responded", urgency: "normal" },
+        { intent: "decide", status: "responded", urgency: "urgent" },
+      ),
+    ).toBe(false)
+    expect(
+      shouldNotifyCardUpdate(
+        { intent: "track", status: "responded", urgency: "normal" },
+        { intent: "decide", status: "responded", urgency: "urgent" },
+      ),
+    ).toBe(false)
+    expect(
+      shouldNotifyCardUpdate(
+        { intent: "track", status: "snoozed", urgency: "normal" },
+        { intent: "act", status: "snoozed", urgency: "normal" },
+      ),
+    ).toBe(false)
+  })
+
+  test("snooze wake helper wakes escalated snoozed cards so update policy notifies", () => {
+    const prev: Pick<Card, "status" | "urgency"> = { status: "snoozed", urgency: "normal" }
+    const escalated = wakeIfSnoozedAndEscalated(prev, {
+      status: "snoozed" as Card["status"],
+      urgency: "today" as Card["urgency"],
+      snoozed_until: "2026-12-31T00:00:00.000Z" as string | undefined,
+    })
+    expect(escalated.status).toBe("open")
+    expect(escalated.snoozed_until).toBeUndefined()
+    expect(
+      shouldNotifyCardUpdate(
+        { intent: "decide", status: prev.status, urgency: prev.urgency },
+        { intent: "decide", status: escalated.status, urgency: escalated.urgency },
+      ),
+    ).toBe(true)
+
+    const unchanged = wakeIfSnoozedAndEscalated(
+      { status: "snoozed", urgency: "today" },
+      {
+        status: "snoozed" as Card["status"],
+        urgency: "today" as Card["urgency"],
+        snoozed_until: "2026-12-31T00:00:00.000Z" as string | undefined,
+      },
+    )
+    expect(unchanged.status).toBe("snoozed")
+    expect(unchanged.snoozed_until).toBe("2026-12-31T00:00:00.000Z")
+  })
+
+  test("follow-up and chat policies require inbox intent and non-terminal status", () => {
+    expect(shouldNotifyFollowUp({ intent: "decide", status: "open" })).toBe(true)
+    expect(shouldNotifyFollowUp({ intent: "act", status: "open" })).toBe(true)
+    expect(shouldNotifyFollowUp({ intent: "know", status: "open" })).toBe(true)
+    expect(shouldNotifyFollowUp({ intent: "track", status: "open" })).toBe(false)
+    expect(shouldNotifyFollowUp({ intent: "note", status: "open" })).toBe(false)
+    expect(shouldNotifyFollowUp({ intent: "decide", status: "done" })).toBe(false)
+
+    expect(shouldNotifyChat({ intent: "decide", status: "open" }, "agent")).toBe(true)
+    expect(shouldNotifyChat({ intent: "act", status: "responded" }, "agent")).toBe(true)
+    expect(shouldNotifyChat({ intent: "know", status: "snoozed" }, "agent")).toBe(true)
+    expect(shouldNotifyChat({ intent: "track", status: "open" }, "agent")).toBe(false)
+    expect(shouldNotifyChat({ intent: "note", status: "open" }, "agent")).toBe(false)
+    expect(shouldNotifyChat({ intent: "track", status: "responded" }, "agent")).toBe(false)
+    expect(shouldNotifyChat({ intent: "decide", status: "open" }, "owner")).toBe(false)
+    expect(shouldNotifyChat({ intent: "decide", status: "done" }, "agent")).toBe(false)
+    expect(shouldNotifyChat({ intent: "decide", status: "dismissed" }, "agent")).toBe(false)
+    expect(shouldNotifyChat({ intent: "decide", status: "resolved" }, "agent")).toBe(false)
+  })
+})
+
+describe("push payload building and truncation", () => {
+  test("truncateText collapses whitespace and appends ellipsis when over maxLen", () => {
+    expect(truncateText("  hello\n\tworld  ", 20)).toBe("hello world")
+    expect(truncateText("1234567890", 10)).toBe("1234567890")
+    expect(truncateText("12345678901", 10)).toBe("1234567...")
+    expect(truncateText("hello   world  foo", 12)).toBe("hello wor...")
+  })
+
+  test("pushUrgencyFor maps urgent to high and others to normal", () => {
+    expect(pushUrgencyFor("urgent")).toBe("high")
+    expect(pushUrgencyFor("today")).toBe("normal")
+    expect(pushUrgencyFor("normal")).toBe("normal")
+  })
+
+  test("buildCardPushPayload prefers short_title, bodyOverride, then change_note, then summary", () => {
+    const c = sampleCard({
+      short_title: "Deploy v2.4",
+      change_note: "Build passed on retry",
+    })
+    const p1 = buildCardPushPayload(c, 4)
+    expect(p1).toEqual({
+      title: "Deploy v2.4",
+      body: "Build passed on retry",
+      url: "/cards/card-123",
+      tag: "card:card-123",
+      icon: "/icon-192.png",
+      badge: "/badge-96.png",
+      badgeCount: 4,
+    })
+
+    const p2 = buildCardPushPayload(c, 2, { bodyOverride: "2 follow-up questions" })
+    expect(p2.body).toBe("2 follow-up questions")
+
+    const longCard = sampleCard({
+      short_title: undefined,
+      title: "A".repeat(120),
+      change_note: undefined,
+      summary: "B".repeat(240),
+    })
+    const p3 = buildCardPushPayload(longCard, 1)
+    expect(p3.title.length).toBeLessThanOrEqual(80)
+    expect(p3.title.endsWith("...")).toBe(true)
+    expect(p3.body.length).toBeLessThanOrEqual(160)
+    expect(p3.body.endsWith("...")).toBe(true)
+  })
+
+  test("buildChatPushPayload formats snippet and attachment fallback", () => {
+    const c = sampleCard({ short_title: "Deploy v2.4" })
+    const p1 = buildChatPushPayload(c, "Dexter", "Staging looks green now.", false, 3)
+    expect(p1.title).toBe("Deploy v2.4")
+    expect(p1.body).toBe("Dexter: Staging looks green now.")
+    expect(p1.url).toBe("/cards/card-123")
+    expect(p1.tag).toBe("card:card-123")
+    expect(p1.badgeCount).toBe(3)
+
+    const p2 = buildChatPushPayload(c, "Dexter", "   ", true, 3)
+    expect(p2.body).toBe("Dexter sent an attachment")
+  })
+})
+
+describe("subscription validation and subject derivation", () => {
+  test("validatePushSubscription accepts valid https subscription and enforces key lengths", () => {
+    const valid = validatePushSubscription({
+      endpoint: "  https://fcm.googleapis.com/fcm/send/abc123  ",
+      keys: {
+        p256dh: "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM",
+        auth: "tBHItJI5svbpez7KI4CCXg",
+      },
+    })
+    expect(valid.endpoint).toBe("https://fcm.googleapis.com/fcm/send/abc123")
+    expect(valid.keys.auth).toBe("tBHItJI5svbpez7KI4CCXg")
+
+    // Also accepts standard base64 with padding and >16-byte auth
+    const p256dhStd = Buffer.alloc(65, 4).toString("base64")
+    const auth24 = Buffer.alloc(24, 9).toString("base64url")
+    const validStd = validatePushSubscription({
+      endpoint: "https://web.push.apple.com/sub/1",
+      keys: { p256dh: p256dhStd, auth: auth24 },
+    })
+    expect(validStd.keys.p256dh).toBe(p256dhStd)
+    expect(validStd.keys.auth).toBe(auth24)
+  })
+
+  test("validatePushSubscription rejects malformed inputs and wrong key byte lengths with 400", () => {
+    const validP256dh = Buffer.alloc(65, 4).toString("base64url")
+    const validAuth = Buffer.alloc(16, 7).toString("base64url")
+    const shortP256dh = Buffer.alloc(64, 4).toString("base64url")
+    const longP256dh = Buffer.alloc(66, 4).toString("base64url")
+    const shortAuth = Buffer.alloc(15, 7).toString("base64url")
+
+    const badInputs: unknown[] = [
+      null,
+      undefined,
+      "string",
+      [],
+      {},
+      { endpoint: "http://example.com/push", keys: { p256dh: validP256dh, auth: validAuth } },
+      { endpoint: "not-a-url", keys: { p256dh: validP256dh, auth: validAuth } },
+      { endpoint: "https://example.com/push" },
+      { endpoint: "https://example.com/push", keys: { p256dh: "", auth: validAuth } },
+      { endpoint: "https://example.com/push", keys: { p256dh: validP256dh, auth: "" } },
+      { endpoint: "https://example.com/push", keys: { p256dh: "bad key with spaces!", auth: validAuth } },
+      { endpoint: "https://example.com/push", keys: { p256dh: shortP256dh, auth: validAuth } },
+      { endpoint: "https://example.com/push", keys: { p256dh: longP256dh, auth: validAuth } },
+      { endpoint: "https://example.com/push", keys: { p256dh: validP256dh, auth: shortAuth } },
+    ]
+    for (const input of badInputs) {
+      let caught: unknown
+      try {
+        validatePushSubscription(input)
+      } catch (e) {
+        caught = e
+      }
+      expect(caught).toBeInstanceOf(ApiError)
+      expect((caught as ApiError).status).toBe(400)
+    }
+  })
+
+  test("validateEndpointForDelete requires non-empty string", () => {
+    expect(validateEndpointForDelete(" https://push.example/1 ")).toBe("https://push.example/1")
+    expect(() => validateEndpointForDelete("")).toThrow(ApiError)
+    expect(() => validateEndpointForDelete(null)).toThrow(ApiError)
+  })
+
+  test("VAPID subject validation normalizes https origins and enforces real emails", () => {
+    expect(normalizeVapidSubject("https://Confucius.Example.com:443/settings?x=1")).toBe("https://confucius.example.com")
+    expect(normalizeVapidSubject("https://app.example.com:8443/path")).toBe("https://app.example.com:8443")
+    expect(normalizeVapidSubject("mailto:Alerts@Example.COM")).toBe("mailto:Alerts@example.com")
+
+    const invalidSubjects = [
+      "",
+      "http://confucius.example.com",
+      "https://localhost",
+      "https://localhost:3000",
+      "https://app.localhost",
+      "https://deep.sub.localhost:8443",
+      "https://127.0.0.1",
+      "https://0.0.0.0",
+      "https://0.0.0.0:3000",
+      "https://[::1]",
+      "https://user:pass@confucius.example.com",
+      "mailto:",
+      "mailto:notanemail",
+      "mailto:user@localhost",
+      "mailto:user@sub.localhost",
+      "mailto:confucius@example.invalid",
+      "mailto:confucius@invalid",
+      "mailto:user@domain",
+      "mailto:user@example.com?subject=hi",
+    ]
+    for (const s of invalidSubjects) {
+      expect(isValidVapidSubject(s)).toBe(false)
+      expect(normalizeVapidSubject(s)).toBeNull()
+    }
+  })
+
+  test("deriveVapidSubjectFromRequest extracts non-local https origin with Origin header fallback", () => {
+    const forwarded = new Request("http://127.0.0.1:3000/api/push/subscriptions", {
+      headers: { "x-forwarded-proto": "https", host: "confucius.example.com:443" },
+    })
+    expect(deriveVapidSubjectFromRequest(forwarded)).toBe("https://confucius.example.com")
+
+    const directHttps = new Request("https://inbox.example.com/api/push/subscriptions")
+    expect(deriveVapidSubjectFromRequest(directHttps)).toBe("https://inbox.example.com")
+
+    const originFallback = new Request("http://127.0.0.1:3000/api/push/subscriptions", {
+      headers: { origin: "https://pwa.example.com/extra" },
+    })
+    expect(deriveVapidSubjectFromRequest(originFallback)).toBe("https://pwa.example.com")
+
+    const subLocalhost = new Request("https://sub.localhost:3000/api/push/subscriptions")
+    expect(deriveVapidSubjectFromRequest(subLocalhost)).toBeNull()
+
+    const zeroHost = new Request("https://0.0.0.0:3000/api/push/subscriptions")
+    expect(deriveVapidSubjectFromRequest(zeroHost)).toBeNull()
+
+    const localhostHttps = new Request("https://localhost:3000/api/push/subscriptions")
+    expect(deriveVapidSubjectFromRequest(localhostHttps)).toBeNull()
+
+    const badOrigin = new Request("http://127.0.0.1:3000/api/push/subscriptions", {
+      headers: { origin: "https://app.localhost" },
+    })
+    expect(deriveVapidSubjectFromRequest(badOrigin)).toBeNull()
+
+    const mailtoOrigin = new Request("http://127.0.0.1:3000/api/push/subscriptions", {
+      headers: { origin: "mailto:alerts@example.com" },
+    })
+    expect(deriveVapidSubjectFromRequest(mailtoOrigin)).toBeNull()
+
+    const plainHttp = new Request("http://confucius.example.com/api/push/subscriptions")
+    expect(deriveVapidSubjectFromRequest(plainHttp)).toBeNull()
+  })
+})
+
+describe("push persistence and delivery (isolated :memory: DB)", () => {
+  let tempDataDir: string | undefined
+
+  beforeAll(() => {
+    tempDataDir = mkdtempSync(join(tmpdir(), "confucius-push-test-"))
+    process.env.DATA_DIR = tempDataDir
+    delete process.env.CONFUCIUS_SEED_DEMO
+    delete process.env.CONFUCIUS_OWNER_KEY
+    delete process.env.CONFUCIUS_AGENT_KEYS
+  })
+
+  beforeEach(() => {
+    process.env.CONFUCIUS_DB_PATH = ":memory:"
+    if (tempDataDir) process.env.DATA_DIR = tempDataDir
+    delete process.env.CONFUCIUS_SEED_DEMO
+    delete process.env.CONFUCIUS_OWNER_KEY
+    delete process.env.CONFUCIUS_AGENT_KEYS
+    delete process.env.CONFUCIUS_VAPID_PUBLIC_KEY
+    delete process.env.CONFUCIUS_VAPID_PRIVATE_KEY
+    delete process.env.CONFUCIUS_VAPID_SUBJECT
+    resetDbForTest()
+    ensureMigrated()
+  })
+
+  afterEach(() => {
+    delete process.env.CONFUCIUS_VAPID_PUBLIC_KEY
+    delete process.env.CONFUCIUS_VAPID_PRIVATE_KEY
+    delete process.env.CONFUCIUS_VAPID_SUBJECT
+  })
+
+  afterAll(() => {
+    resetDbForTest()
+    if (tempDataDir) {
+      rmSync(tempDataDir, { recursive: true, force: true })
+      tempDataDir = undefined
+    }
+    const restore = (key: string, orig: string | undefined) => {
+      if (orig === undefined) delete process.env[key]
+      else process.env[key] = orig
+    }
+    restore("CONFUCIUS_DB_PATH", origDbPath)
+    restore("DATA_DIR", origDataDir)
+    restore("CONFUCIUS_VAPID_PUBLIC_KEY", origPub)
+    restore("CONFUCIUS_VAPID_PRIVATE_KEY", origPriv)
+    restore("CONFUCIUS_VAPID_SUBJECT", origSub)
+    restore("CONFUCIUS_SEED_DEMO", origSeedDemo)
+    restore("CONFUCIUS_OWNER_KEY", origOwnerKey)
+    restore("CONFUCIUS_AGENT_KEYS", origAgentKeys)
+  })
+
+  test("schema v6 auto-generates persistent VAPID keys and never leaks private key", () => {
+    expect(DB_SCHEMA_VERSION).toBe(6)
+    const first = getPushConfig()
+    const second = getPushConfig()
+    expect(first.publicKey.length).toBeGreaterThan(20)
+    expect(first.publicKey).toBe(second.publicKey)
+    expect(first.subscriptionCount).toBe(0)
+    expect("privateKey" in first).toBe(false)
+  })
+
+  test("upsert, idempotent delete, and wipeEverything clear push_subscriptions", () => {
+    const sub = {
+      endpoint: "https://push.example/device-1",
+      keys: { p256dh: "keyA", auth: "authA" },
+    }
+    upsertPushSubscription(sub, "Agent/1")
+    expect(countPushSubscriptions()).toBe(1)
+
+    // Re-subscribe updates existing row without duplicating
+    upsertPushSubscription({ endpoint: sub.endpoint, keys: { p256dh: "keyB", auth: "authB" } }, "Agent/2")
+    expect(countPushSubscriptions()).toBe(1)
+    const rows = listPushSubscriptions()
+    expect(rows[0].p256dh).toBe("keyB")
+    expect(rows[0].user_agent).toBe("Agent/2")
+
+    expect(deletePushSubscription(sub.endpoint)).toBe(true)
+    expect(deletePushSubscription(sub.endpoint)).toBe(false)
+    expect(countPushSubscriptions()).toBe(0)
+
+    upsertPushSubscription(sub, "Agent/3")
+    expect(countPushSubscriptions()).toBe(1)
+    const avatarsDir = join(tempDataDir!, "avatars")
+    const attachmentsDir = join(tempDataDir!, "attachments")
+    mkdirSync(avatarsDir, { recursive: true })
+    mkdirSync(attachmentsDir, { recursive: true })
+    writeFileSync(join(avatarsDir, "test.png"), "x")
+    writeFileSync(join(attachmentsDir, "test.txt"), "y")
+    wipeEverything()
+    expect(countPushSubscriptions()).toBe(0)
+    expect(existsSync(avatarsDir)).toBe(false)
+    expect(existsSync(attachmentsDir)).toBe(false)
+  })
+
+  test("sendPushToAll counts sent/failed and prunes 404/410 subscriptions", async () => {
+    upsertPushSubscription({ endpoint: "https://push.example/ok", keys: { p256dh: "k1", auth: "a1" } }, "ua")
+    upsertPushSubscription({ endpoint: "https://push.example/gone", keys: { p256dh: "k2", auth: "a2" } }, "ua")
+    upsertPushSubscription({ endpoint: "https://push.example/missing", keys: { p256dh: "k3", auth: "a3" } }, "ua")
+    upsertPushSubscription({ endpoint: "https://push.example/err", keys: { p256dh: "k4", auth: "a4" } }, "ua")
+
+    const sender: PushSender = async (sub) => {
+      if (sub.endpoint.endsWith("/gone")) throw Object.assign(new Error("Gone"), { statusCode: 410 })
+      if (sub.endpoint.endsWith("/missing")) throw Object.assign(new Error("Not found"), { statusCode: 404 })
+      if (sub.endpoint.endsWith("/err")) throw Object.assign(new Error("Server error"), { statusCode: 500 })
+      return { statusCode: 201 }
+    }
+
+    const res = await sendPushToAll(buildCardPushPayload(sampleCard(), 1), { urgency: "high", sender })
+    expect(res).toEqual({ sent: 1, failed: 1, pruned: 2 })
+    expect(listPushSubscriptions().map((s) => s.endpoint)).toEqual([
+      "https://push.example/ok",
+      "https://push.example/err",
+    ])
+  })
+
+  test("sendTestPush throws 409 when there are no subscriptions", async () => {
+    let caught: unknown
+    try {
+      await sendTestPush()
+    } catch (e) {
+      caught = e
+    }
+    expect(caught).toBeInstanceOf(ApiError)
+    expect((caught as ApiError).status).toBe(409)
+  })
+
+  test("openInboxBadgeCount counts only open decide/act/know cards", () => {
+    const db = ensureMigrated()
+    const ins = db.prepare(
+      `INSERT INTO cards (id, schema_version, created_at, updated_at, source_agent, intent, title, summary, urgency, status, dedupe_key)
+       VALUES (?, 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 'sage', ?, 't', 's', 'today', ?, ?)`,
+    )
+    ins.run("c1", "decide", "open", "k1")
+    ins.run("c2", "act", "open", "k2")
+    ins.run("c3", "know", "open", "k3")
+    ins.run("c4", "track", "open", "k4")
+    ins.run("c5", "note", "open", "k5")
+    ins.run("c6", "decide", "snoozed", "k6")
+    ins.run("c7", "decide", "done", "k7")
+    ins.run("c8", "decide", "responded", "k8")
+    expect(openInboxBadgeCount()).toBe(3)
+  })
+
+  test("patchCard wakes a snoozed card when urgency escalates", () => {
+    const agent = { id: "sage", name: "Sage", role: "agent" as const, agentId: "sage" }
+    const owner = { id: "owner", name: "Owner", role: "owner" as const, agentId: "owner" }
+    const created = pushCard(
+      agent,
+      validatePush({
+        intent: "decide",
+        title: "Snooze wake patch test",
+        summary: "Summary",
+        urgency: "normal",
+        dedupe_key: "patch-snooze-wake",
+      }),
+    )
+    const snoozed = snooze(owner, created.id, "2026-12-31T10:00:00.000Z", "later")
+    expect(snoozed.status).toBe("snoozed")
+
+    const woke = patchCard(agent, created.id, { urgency: "urgent", change_note: "Now urgent" })
+    expect(woke.status).toBe("open")
+    expect(woke.snoozed_until).toBeUndefined()
+    expect(woke.urgency).toBe("urgent")
+  })
+
+  test("invalid CONFUCIUS_VAPID_SUBJECT warns and allows request origin derivation", async () => {
+    const warnSpy = spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      process.env.CONFUCIUS_VAPID_SUBJECT = "mailto:bad@example.invalid"
+      const req = new Request("http://127.0.0.1:3000/api/push/subscriptions", {
+        headers: { origin: "https://derived.example.com" },
+      })
+      recordVapidSubjectFromRequest(req)
+
+      upsertPushSubscription({ endpoint: "https://push.example/sub", keys: { p256dh: "k", auth: "a" } }, "ua")
+      let seenSubject = ""
+      const sender: PushSender = async (_sub, _payload, opts) => {
+        seenSubject = opts.vapidDetails?.subject ?? ""
+      }
+      await sendPushToAll(buildCardPushPayload(sampleCard(), 1), { sender })
+      expect(seenSubject).toBe("https://derived.example.com")
+      expect(warnSpy).toHaveBeenCalled()
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
+
+  test("partial or malformed env VAPID keys warn without logging private key and fall back", async () => {
+    const valid = generateVAPIDKeys()
+    expect(isValidVapidKey(valid.publicKey, 65)).toBe(true)
+    expect(isValidVapidKey(valid.privateKey, 32)).toBe(true)
+    expect(isValidVapidKey(`${valid.publicKey}=`, 65)).toBe(false)
+
+    // Baseline generated key stored in DB
+    const generatedPub = getPushConfig().publicKey
+
+    const warnSpy = spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      // Partial pair: only public key set
+      process.env.CONFUCIUS_VAPID_PUBLIC_KEY = valid.publicKey
+      delete process.env.CONFUCIUS_VAPID_PRIVATE_KEY
+      expect(getPushConfig().publicKey).toBe(generatedPub)
+      expect(warnSpy).toHaveBeenCalled()
+
+      // Partial pair: only private key set (never log private key material)
+      warnSpy.mockClear()
+      const secretPrivate = valid.privateKey
+      delete process.env.CONFUCIUS_VAPID_PUBLIC_KEY
+      process.env.CONFUCIUS_VAPID_PRIVATE_KEY = secretPrivate
+      expect(getPushConfig().publicKey).toBe(generatedPub)
+      expect(warnSpy).toHaveBeenCalled()
+      for (const call of warnSpy.mock.calls) {
+        expect(call.join(" ")).not.toContain(secretPrivate)
+      }
+
+      // Malformed pair: wrong byte length / padded base64
+      warnSpy.mockClear()
+      const badSecret = "SUPER_SECRET_PRIVATE_KEY_DO_NOT_LOG"
+      process.env.CONFUCIUS_VAPID_PUBLIC_KEY = `${valid.publicKey}=`
+      process.env.CONFUCIUS_VAPID_PRIVATE_KEY = badSecret
+      expect(getPushConfig().publicKey).toBe(generatedPub)
+      expect(warnSpy).toHaveBeenCalled()
+      for (const call of warnSpy.mock.calls) {
+        expect(call.join(" ")).not.toContain(badSecret)
+      }
+
+      // Valid env pair is used directly
+      warnSpy.mockClear()
+      process.env.CONFUCIUS_VAPID_PUBLIC_KEY = valid.publicKey
+      process.env.CONFUCIUS_VAPID_PRIVATE_KEY = valid.privateKey
+      expect(getPushConfig().publicKey).toBe(valid.publicKey)
+      expect(warnSpy).not.toHaveBeenCalled()
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
+})
