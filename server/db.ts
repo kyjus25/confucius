@@ -8,7 +8,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { publishLive } from "./events"
 
-export const DB_SCHEMA_VERSION = 5
+export const DB_SCHEMA_VERSION = 6
 
 const g = globalThis as typeof globalThis & {
   __confuciusDb?: Database
@@ -181,6 +181,14 @@ CREATE TABLE IF NOT EXISTS wake_targets (
   url TEXT NOT NULL,
   secret TEXT,
   created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  endpoint TEXT PRIMARY KEY,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  user_agent TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL
 );
 `
 
@@ -723,7 +731,8 @@ export function wipeEverything(): void {
   const tx = db.transaction(() => {
     for (const table of [
       "events", "attachments", "chat_messages", "card_responses", "card_history",
-      "cards", "api_keys", "enrollment_tokens", "wake_targets", "agents", "users", "meta",
+      "cards", "api_keys", "enrollment_tokens", "wake_targets", "push_subscriptions",
+      "agents", "users", "meta",
     ]) db.exec(`DELETE FROM ${table}`)
     db.exec("DELETE FROM sqlite_sequence")
     db.prepare("INSERT INTO meta (key, value) VALUES ('schema_version', ?)").run(String(DB_SCHEMA_VERSION))
@@ -738,4 +747,12 @@ export function wipeEverything(): void {
 /** Is `id` a registered agent? (source_agent validation.) */
 export function isKnownAgent(id: string): boolean {
   try { return !!ensureMigrated().prepare("SELECT 1 FROM agents WHERE id=?").get(id) } catch { return AGENT_SEEDS.some((a) => a.id === id) }
+}
+
+/** Close and reset the cached SQLite handle (for isolated unit tests). */
+export function resetDbForTest(): void {
+  try { g.__confuciusDb?.close() } catch {}
+  g.__confuciusDb = undefined
+  g.__confuciusMigrated = false
+  g.__confuciusMigratedVersion = undefined
 }

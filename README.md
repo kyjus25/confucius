@@ -139,6 +139,14 @@ API docs are at `/_swagger`; the OpenAPI spec itself just points
 back to the guide.
 
 
+## Installing as a PWA & notifications
+
+Confucius can be installed as a standalone web app over HTTPS and sends Web Push notifications to each device you enable in **Settings -> Inbox & notifications**. Notifications are opt-in per device and require a secure origin (HTTPS).
+
+- **iOS / iPadOS:** Safari only allows Web Push inside installed home-screen apps. Tap **Share -> Add to Home Screen** first, then open Confucius from your home screen and enable notifications in Settings.
+- **VAPID keys (zero config):** On first use, Confucius generates a VAPID key pair and stores it in SQLite (`meta` table). To supply your own keys instead, set `CONFUCIUS_VAPID_PUBLIC_KEY`, `CONFUCIUS_VAPID_PRIVATE_KEY`, and optionally `CONFUCIUS_VAPID_SUBJECT` (`mailto:...` or `https://...`).
+- **What triggers a notification:** New open `decide`, `act`, or `know` cards; updates that wake a snoozed card, escalate urgency to `urgent`, or move a `track`/`note` card into `decide`/`act`/`know`; follow-up questions that reopen a responded card; and agent chat messages on active cards. Routine in-place updates, `track`/`note` cards, owner actions, and terminal transitions stay silent.
+
 ## Developing
 
 Install [Bun](https://bun.sh/docs/installation), then:
