@@ -14,6 +14,7 @@ import { ThemeProvider } from "next-themes"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { AppSidebar } from "@/components/app-sidebar"
+import { CardDrawerProvider } from "@/components/card/card-drawer"
 import { LazyDevtools, LazyOverlays, LazyToaster } from "@/components/lazy-overlays"
 import { getSessionMe, type Me } from "@/lib/session"
 import { queryKeys, useCards, useMe, useLiveSync } from "@/lib/queries"
@@ -131,26 +132,28 @@ function RootLayout() {
   return (
     <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
       <TooltipProvider delayDuration={300}>
-        {onLogin ? (
-          <Outlet />
-        ) : !me.data ? (
-          // Auth not resolved yet (or just died): never flash app
-          // content. SSR seeds me in beforeLoad, so this only shows
-          // while the client re-checks or redirects to /login.
-          <div className="min-h-svh" aria-hidden />
-        ) : (
-          // Real shell immediately, server-rendered: sidebar nav, page
-          // titles, and static controls are known before any data
-          // lands. Routes skeleton only their data-dependent regions
-          // while queries pend.
-          <SidebarProvider>
-            <AppSidebar />
-            <SidebarInset className="min-w-0">
-              <Outlet />
-            </SidebarInset>
-          </SidebarProvider>
-        )}
-        {!onLogin && me.isSuccess && <LazyOverlays />}
+        <CardDrawerProvider>
+          {onLogin ? (
+            <Outlet />
+          ) : !me.data ? (
+            // Auth not resolved yet (or just died): never flash app
+            // content. SSR seeds me in beforeLoad, so this only shows
+            // while the client re-checks or redirects to /login.
+            <div className="min-h-svh" aria-hidden />
+          ) : (
+            // Real shell immediately, server-rendered: sidebar nav, page
+            // titles, and static controls are known before any data
+            // lands. Routes skeleton only their data-dependent regions
+            // while queries pend.
+            <SidebarProvider>
+              <AppSidebar />
+              <SidebarInset className="min-w-0">
+                <Outlet />
+              </SidebarInset>
+            </SidebarProvider>
+          )}
+          {!onLogin && me.isSuccess && <LazyOverlays />}
+        </CardDrawerProvider>
         {!onLogin && <LazyToaster />}
       </TooltipProvider>
     </ThemeProvider>

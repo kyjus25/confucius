@@ -10,9 +10,11 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 export function CardDrawerContent({
   card,
   onClose,
+  onOpenCard,
 }: {
   card: Card | null
   onClose: () => void
+  onOpenCard?: (cardId: string) => void
 }) {
   return (
     <Sheet open={!!card} onOpenChange={(open) => !open && onClose()}>
@@ -26,7 +28,13 @@ export function CardDrawerContent({
           <>
             <SheetTitle className="sr-only">{card.title}</SheetTitle>
             <SheetDescription className="sr-only">{deriveDisplaySummary(card.summary).short}</SheetDescription>
-            <CardDetailContent key={card.id} card={card} variant="drawer" onClose={onClose} />
+            <CardDetailContent
+              key={card.id}
+              card={card}
+              variant="drawer"
+              onClose={onClose}
+              onOpenCard={onOpenCard}
+            />
           </>
         )}
       </SheetContent>

@@ -1,7 +1,7 @@
 import * as React from "react"
-import { createFileRoute, Link } from "@tanstack/react-router"
+import { createFileRoute } from "@tanstack/react-router"
 import {
-  ArrowUpRightIcon,
+  ChevronRightIcon,
   DownloadIcon,
   FileSpreadsheetIcon,
   FileTextIcon,
@@ -15,6 +15,7 @@ import { agentName } from "@/lib/agents"
 import { relative } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { Page, PageTitle } from "@/components/page"
+import { preloadCardDrawer, useCardDrawer } from "@/components/card/card-drawer"
 import { AgentAvatar } from "@/components/card/meta"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -61,6 +62,7 @@ function fileIcon(mime: Attachment["mime"]) {
 function AttachmentsPage() {
   const { data: cards = [], isPending: cardsPending } = useCards()
   const { data: standalone = [], isPending: attachmentsPending } = useAttachments()
+  const { openCard } = useCardDrawer()
   const isPending = cardsPending || attachmentsPending
   const [kind, setKind] = React.useState<string>("all")
 
@@ -86,7 +88,14 @@ function AttachmentsPage() {
       <PageTitle
         title="Attachments"
       >
-        <ToggleGroup type="single" value={kind} onValueChange={(v) => setKind(v || "all")} variant="outline" size="sm">
+        <ToggleGroup
+          type="single"
+          value={kind}
+          onValueChange={(v) => setKind(v || "all")}
+          variant="outline"
+          size="sm"
+          className="max-w-full flex-nowrap overflow-x-auto"
+        >
           <ToggleGroupItem value="all">All ({isPending ? "\u00a0" : all.length})</ToggleGroupItem>
           <ToggleGroupItem value="csv">CSV</ToggleGroupItem>
           <ToggleGroupItem value="image">Images</ToggleGroupItem>
@@ -155,20 +164,34 @@ function AttachmentsPage() {
                             {f.label} · {r.attachment.size}
                             {r.source === "thread" ? " · in thread" : r.source === "standalone" ? " · standalone" : ""}
                           </p>
-                          <p className="max-w-[10.5rem] truncate text-xs text-muted-foreground sm:hidden">{r.card?.title ?? "Standalone"}</p>
+                          {r.card ? (
+                            <button
+                              type="button"
+                              onClick={() => openCard(r.card!.id)}
+                              onMouseEnter={preloadCardDrawer}
+                              onFocus={preloadCardDrawer}
+                              className="block max-w-[10.5rem] cursor-pointer truncate text-left text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline sm:hidden"
+                            >
+                              {r.card.title}
+                            </button>
+                          ) : (
+                            <p className="max-w-[10.5rem] truncate text-xs text-muted-foreground sm:hidden">Standalone</p>
+                          )}
                         </div>
                       </div>
                     </TableCell>
                     <TableCell className="hidden max-w-xs sm:table-cell">
                       {r.card ? (
-                        <Link
-                          to="/cards/$cardId"
-                          params={{ cardId: r.card.id }}
-                          className="inline-flex max-w-full items-center gap-1 truncate text-sm font-medium hover:text-primary hover:underline underline-offset-4"
+                        <button
+                          type="button"
+                          onClick={() => openCard(r.card!.id)}
+                          onMouseEnter={preloadCardDrawer}
+                          onFocus={preloadCardDrawer}
+                          className="inline-flex max-w-full cursor-pointer items-center gap-1 truncate text-left text-sm font-medium underline-offset-4 hover:text-primary hover:underline"
                         >
                           <span className="truncate">{r.card.title}</span>
-                          <ArrowUpRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
-                        </Link>
+                          <ChevronRightIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+                        </button>
                       ) : (
                         <span className="text-sm text-muted-foreground">Standalone</span>
                       )}

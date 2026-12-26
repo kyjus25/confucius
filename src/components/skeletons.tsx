@@ -94,89 +94,47 @@ export function DashboardCardSkeleton({ lines = 3 }: { lines?: number }) {
 }
 
 export function CardDetailSkeleton() {
-  // Everything here is card data. Header order matches
-  // CardDetailContent: chips, title, buttons, summary. Rail labels
-  // are static, so they render as real text.
+  // Matches the single-column tabbed CardDetailContent page layout:
+  // meta row, title, summary, tab bar, and overview content.
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]" aria-hidden>
-      <div className="min-w-0 space-y-6">
-        <header className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <Skeleton className="h-[22px] w-24 rounded-full" />
-            <Skeleton className="h-[22px] w-20 rounded-full" />
-            <Skeleton className="h-4 w-24" />
-          </div>
-          <Skeleton className="h-8 w-4/5 sm:h-[34px]" />
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Skeleton className="h-9 w-28 rounded-md" />
-            <Skeleton className="h-9 w-28 rounded-md" />
-            <Skeleton className="h-9 w-36 rounded-md" />
-          </div>
-          <div className="space-y-1.5">
-            <Skeleton className="h-[26px] w-full" />
-            <Skeleton className="h-[26px] w-2/3" />
-          </div>
-        </header>
+    <div className="mx-auto w-full max-w-3xl min-w-0" aria-hidden>
+      <header className="space-y-3 pb-4 sm:pb-5">
+        <div className="flex flex-wrap items-center gap-2">
+          <Skeleton className="h-[22px] w-20 rounded-full" />
+          <Skeleton className="h-[22px] w-24 rounded-full" />
+          <Skeleton className="h-4 w-16" />
+        </div>
+        <Skeleton className="h-7 w-4/5 sm:h-8" />
+        <div className="space-y-1.5">
+          <Skeleton className="h-5 w-full" />
+          <Skeleton className="h-5 w-2/3" />
+        </div>
+      </header>
 
-        {/* Blocks card */}
-        <div className="rounded-xl border bg-card py-5 shadow-none">
-          <div className="space-y-2 px-4">
-            <Skeleton className="h-5 w-full" />
-            <Skeleton className="h-5 w-5/6" />
-            <Skeleton className="h-5 w-2/3" />
-          </div>
+      {/* Tab bar */}
+      <div className="flex h-10 items-center gap-5 border-b">
+        <Skeleton className="h-4 w-16" />
+        <Skeleton className="h-4 w-14" />
+        <Skeleton className="h-4 w-14" />
+      </div>
+
+      {/* Overview content */}
+      <div className="space-y-5 py-4 sm:space-y-6 sm:py-5">
+        <div className="space-y-2 rounded-xl border bg-card p-4">
+          <Skeleton className="h-5 w-full" />
+          <Skeleton className="h-5 w-5/6" />
+          <Skeleton className="h-5 w-2/3" />
         </div>
 
-        {/* Question card */}
-        <div className="rounded-xl border bg-card py-4 shadow-none">
-          <div className="space-y-3 px-4">
-            <Skeleton className="h-4 w-20" />
-            <Skeleton className="h-5 w-3/4" />
-            <div className="flex flex-wrap gap-2 pt-1">
-              <Skeleton className="h-9 w-32 rounded-md" />
-              <Skeleton className="h-9 w-32 rounded-md" />
-              <Skeleton className="h-9 w-24 rounded-md" />
-            </div>
+        <div className="space-y-3 rounded-xl border bg-muted/20 p-4">
+          <Skeleton className="h-4 w-20" />
+          <Skeleton className="h-5 w-3/4" />
+          <div className="flex flex-wrap gap-2 pt-1">
+            <Skeleton className="h-9 w-32 rounded-md" />
+            <Skeleton className="h-9 w-32 rounded-md" />
           </div>
         </div>
       </div>
-
-      {/* Right rail */}
-      <aside>
-        <div className="space-y-5 rounded-xl border bg-card p-5">
-          <div className="space-y-4">
-            <div className="space-y-1">
-              <p className="text-xs text-muted-foreground">Owning agent</p>
-              <div className="flex items-center gap-2 pt-0.5">
-                <Skeleton className="size-6 rounded-full" />
-                <div className="space-y-1">
-                  <Skeleton className="h-4 w-20" />
-                  <Skeleton className="h-3.5 w-28" />
-                </div>
-              </div>
-            </div>
-            <div className="space-y-1.5">
-              <p className="text-xs text-muted-foreground">Tags</p>
-              <div className="flex gap-1.5">
-                <Skeleton className="h-5 w-16 rounded-full" />
-                <Skeleton className="h-5 w-20 rounded-full" />
-              </div>
-            </div>
-          </div>
-          <div className="h-px bg-border" />
-          <div className="space-y-2">
-            <p className="text-xs font-semibold text-muted-foreground">Provenance</p>
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-4 w-5/6" />
-          </div>
-          <div className="h-px bg-border" />
-          <div className="space-y-2">
-            <p className="text-xs font-semibold text-muted-foreground">History</p>
-            <Skeleton className="h-4 w-2/3" />
-            <Skeleton className="h-4 w-1/2" />
-          </div>
-        </div>
-      </aside>
     </div>
   )
 }

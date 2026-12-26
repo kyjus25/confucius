@@ -1,11 +1,12 @@
 import * as React from "react"
-import { createFileRoute, Link } from "@tanstack/react-router"
+import { createFileRoute } from "@tanstack/react-router"
 import { BotIcon, HistoryIcon, RotateCwIcon } from "lucide-react"
 import { isClosed } from "@/lib/selectors"
 import { useAgents, useCards, useRetryDelivery } from "@/lib/queries"
 import type { AgentId, Card, Resolution } from "@/lib/types"
 import { clock, dayLabel } from "@/lib/format"
 import { Page, PageTitle, SectionHeading } from "@/components/page"
+import { preloadCardDrawer, useCardDrawer } from "@/components/card/card-drawer"
 import { AgentAvatar, AgentChip, DeliveryBadge, IntentBadge, ResolutionBadge } from "@/components/card/meta"
 import { Button } from "@/components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
@@ -21,6 +22,7 @@ function HistoryPage() {
   const { data: cards = [], isPending } = useCards()
   const retryDelivery = useRetryDelivery()
   const { data: agents = [] } = useAgents()
+  const { openCard } = useCardDrawer()
   const [resolution, setResolution] = React.useState<string>("all")
   const [agent, setAgent] = React.useState<string>("all")
 
@@ -118,7 +120,15 @@ function HistoryPage() {
                 {list.map((c) => {
                   const needsRetry = c.decision && ["retrying", "failed"].includes(c.decision.delivery)
                   return (
-                    <div key={c.id} className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center">
+                    <div
+                      key={c.id}
+                      onMouseEnter={preloadCardDrawer}
+                      onClick={(e) => {
+                        if ((e.target as HTMLElement).closest("button, a")) return
+                        openCard(c.id)
+                      }}
+                      className="flex cursor-pointer flex-col gap-3 px-4 py-3.5 transition-colors hover:bg-muted/40 sm:flex-row sm:items-center"
+                    >
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                           {c.resolution && <ResolutionBadge kind={c.resolution.kind} />}
@@ -126,13 +136,15 @@ function HistoryPage() {
                           <AgentChip id={c.source_agent} />
                           <span className="text-xs text-muted-foreground tabular">{clock(c.resolution?.at ?? c.updated_at)}</span>
                         </div>
-                        <Link
-                          to="/cards/$cardId"
-                          params={{ cardId: c.id }}
-                          className="block text-sm font-medium hover:underline underline-offset-4"
+                        <button
+                          type="button"
+                          onClick={() => openCard(c.id)}
+                          onMouseEnter={preloadCardDrawer}
+                          onFocus={preloadCardDrawer}
+                          className="block max-w-full cursor-pointer text-left text-sm font-medium [overflow-wrap:anywhere] underline-offset-4 hover:text-primary hover:underline"
                         >
                           {c.title}
-                        </Link>
+                        </button>
                         {c.resolution && <p className="text-xs text-muted-foreground">{c.resolution.detail}</p>}
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
