@@ -2,8 +2,23 @@
 // policy, payload builder, and fire-and-forget fan-out).
 // Acyclic import graph: db.ts <- push.ts <- service.ts.
 
+import { randomBytes } from "node:crypto"
+import {
+  chmodSync,
+  closeSync,
+  fsyncSync,
+  linkSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs"
+import { dirname } from "node:path"
 import { generateVAPIDKeys, sendNotification, type RequestOptions } from "web-push"
-import { ensureMigrated } from "./db"
+import { ensureMigrated, vapidKeysPath } from "./db"
 import { badRequest, conflict } from "./errors"
 import type { Card } from "../src/lib/types"
 
@@ -11,6 +26,11 @@ const DEFAULT_VAPID_SUBJECT = "mailto:confucius@example.invalid"
 const DEFAULT_TTL_SECONDS = 86_400
 const TEST_TTL_SECONDS = 3_600
 const SEND_TIMEOUT_MS = 10_000
+/** Distinct subscribed devices per instance (single owner). Refreshing an
+ * existing endpoint never counts against the cap. */
+export const MAX_PUSH_SUBSCRIPTIONS = 20
+/** At the cap, subscriptions unseen this long are pruned to make room. */
+export const PUSH_SUBSCRIPTION_STALE_MS = 180 * 24 * 60 * 60 * 1000
 const BASE64_KEY_RE = /^[A-Za-z0-9+/_-]+={0,2}$/
 const UNPADDED_BASE64URL_RE = /^[A-Za-z0-9_-]+$/
 const EMAIL_LOCAL_RE = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+$/
@@ -37,6 +57,8 @@ export interface StoredPushSubscription {
   last_seen_at: string
 }
 
+export type PushKind = "card" | "chat" | "follow-up" | "test"
+
 export interface PushNotificationPayload {
   title: string
   body: string
@@ -45,6 +67,8 @@ export interface PushNotificationPayload {
   icon: string
   badge: string
   badgeCount: number
+  kind: PushKind
+  cardId?: string
 }
 
 export interface PushSendResult {
@@ -112,58 +136,47 @@ export function pushUrgencyFor(urgency: Card["urgency"]): "high" | "normal" {
   return urgency === "urgent" ? "high" : "normal"
 }
 
-export function buildCardPushPayload(
-  card: Pick<Card, "id" | "title" | "short_title" | "summary" | "change_note">,
-  badgeCount: number,
-  opts?: { bodyOverride?: string },
-): PushNotificationPayload {
-  const title = truncateText(card.short_title?.trim() || card.title || "Confucius", 80)
-  const rawBody = opts?.bodyOverride?.trim() || card.change_note?.trim() || card.summary || ""
+// Payloads are deliberately generic: no card title, summary, change note,
+// follow-up text, sender name, or chat message ever leaves for a push
+// provider. The notification only says something is waiting; opening it
+// loads the card from this instance. The service worker enforces the same
+// generic text on display, so even a stale in-flight payload cannot show
+// card content.
+const GENERIC_PUSH_BODIES: Record<PushKind, string> = {
+  card: "A card needs your attention.",
+  chat: "New message on a card.",
+  "follow-up": "Follow-up questions are waiting.",
+  test: "Push notifications are working on this device.",
+}
+
+function genericPayload(kind: PushKind, url: string, tag: string, badgeCount: number, cardId?: string): PushNotificationPayload {
   return {
-    title,
-    body: truncateText(rawBody, 160),
-    url: `/cards/${card.id}`,
-    tag: `card:${card.id}`,
+    title: "Confucius",
+    body: GENERIC_PUSH_BODIES[kind],
+    url,
+    tag,
     icon: "/icon-192.png",
     badge: "/badge-96.png",
     badgeCount,
+    kind,
+    ...(cardId ? { cardId } : {}),
   }
 }
 
-export function buildChatPushPayload(
-  card: Pick<Card, "id" | "title" | "short_title">,
-  senderName: string,
-  messageBody: string,
-  hasAttachments: boolean,
+export function buildCardPushPayload(
+  card: Pick<Card, "id">,
   badgeCount: number,
+  opts?: { kind?: "card" | "follow-up" },
 ): PushNotificationPayload {
-  const title = truncateText(card.short_title?.trim() || card.title || "Confucius", 80)
-  const text = messageBody.trim()
-    ? `${senderName}: ${messageBody.trim()}`
-    : hasAttachments
-      ? `${senderName} sent an attachment`
-      : `${senderName} sent a message`
-  return {
-    title,
-    body: truncateText(text, 160),
-    url: `/cards/${card.id}`,
-    tag: `card:${card.id}`,
-    icon: "/icon-192.png",
-    badge: "/badge-96.png",
-    badgeCount,
-  }
+  return genericPayload(opts?.kind ?? "card", `/cards/${card.id}`, `card:${card.id}`, badgeCount, card.id)
+}
+
+export function buildChatPushPayload(card: Pick<Card, "id">, badgeCount: number): PushNotificationPayload {
+  return genericPayload("chat", `/cards/${card.id}`, `card:${card.id}`, badgeCount, card.id)
 }
 
 export function buildTestPushPayload(badgeCount: number): PushNotificationPayload {
-  return {
-    title: "Confucius",
-    body: "Push notifications are working on this device.",
-    url: "/settings",
-    tag: "confucius:test",
-    icon: "/icon-192.png",
-    badge: "/badge-96.png",
-    badgeCount,
-  }
+  return genericPayload("test", "/settings", "confucius:test", badgeCount)
 }
 
 function decodeBase64KeyBytes(value: string): Uint8Array | null {
@@ -322,13 +335,213 @@ function writeMeta(key: string, value: string): void {
     .run(key, value)
 }
 
+interface VapidKeys {
+  publicKey: string
+  privateKey: string
+}
+
+function validVapidPair(publicKey: unknown, privateKey: unknown): VapidKeys | null {
+  if (typeof publicKey !== "string" || typeof privateKey !== "string") return null
+  if (!isValidVapidKey(publicKey, 65) || !isValidVapidKey(privateKey, 32)) return null
+  return { publicKey, privateKey }
+}
+
+function readMetaVapidKeys(): VapidKeys | null {
+  return validVapidPair(readMeta("vapid_public_key"), readMeta("vapid_private_key"))
+}
+
+function deleteMetaVapidKeys(): void {
+  const db = ensureMigrated()
+  const tx = db.transaction(() => {
+    db.prepare("DELETE FROM meta WHERE key IN ('vapid_public_key', 'vapid_private_key')").run()
+  })
+  tx()
+}
+
+type VapidFileState = { state: "absent" } | { state: "valid"; keys: VapidKeys } | { state: "invalid" }
+
+function readVapidKeysFile(path: string): VapidFileState {
+  let raw: string
+  try {
+    raw = readFileSync(path, "utf8")
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code === "ENOENT") return { state: "absent" }
+    return { state: "invalid" }
+  }
+  let keys: VapidKeys | null = null
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>
+    keys = validVapidPair(parsed?.publicKey, parsed?.privateKey)
+  } catch {
+    keys = null
+  }
+  if (!keys) return { state: "invalid" }
+  // Tighten permissions on a file an operator created by hand.
+  try {
+    if ((statSync(path).mode & 0o077) !== 0) chmodSync(path, 0o600)
+  } catch {
+    console.warn(`[confucius] Could not tighten permissions on VAPID keys file ${path} to 0600`)
+  }
+  return { state: "valid", keys }
+}
+
+/**
+ * Atomically persist keys with mode 0600: write a temp file in the same
+ * directory, fsync, then link (or rename when repairing) into place so a
+ * crash never leaves a torn keys file. Without overwrite, an existing file
+ * wins and "exists" is returned, so two processes racing to generate keys
+ * converge on one pair instead of rotating each other.
+ */
+function writeVapidKeysFile(path: string, keys: VapidKeys, overwrite: boolean): "written" | "exists" {
+  const dir = dirname(path) || "."
+  mkdirSync(dir, { recursive: true })
+  const tmp = `${path}.tmp-${process.pid}-${randomBytes(6).toString("hex")}`
+  const fd = openSync(tmp, "wx", 0o600)
+  try {
+    writeFileSync(fd, `${JSON.stringify({ publicKey: keys.publicKey, privateKey: keys.privateKey })}\n`)
+    fsyncSync(fd)
+  } catch (err) {
+    rmSync(tmp, { force: true })
+    throw err
+  } finally {
+    closeSync(fd)
+  }
+  try {
+    if (overwrite) {
+      renameSync(tmp, path)
+    } else {
+      try {
+        linkSync(tmp, path)
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException)?.code === "EEXIST") return "exists"
+        throw err
+      }
+    }
+  } finally {
+    rmSync(tmp, { force: true })
+  }
+  chmodSync(path, 0o600)
+  try {
+    const dirFd = openSync(dir, "r")
+    try {
+      fsyncSync(dirFd)
+    } finally {
+      closeSync(dirFd)
+    }
+  } catch {
+    // Directory fsync is best-effort (unsupported on some filesystems).
+  }
+  return "written"
+}
+
+function errMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
+}
+
+/**
+ * Resolve the stored (non-env) VAPID pair. The keys file is canonical; a
+ * pair left in SQLite meta by an older build is migrated to the file with
+ * its exact values preserved (rotating would invalidate every existing
+ * subscription) and then deleted from meta. Failure handling always
+ * prefers preserving the existing pair over generating a new one:
+ * - migration write fails: keep using the meta copy, retry next call
+ * - keys file unreadable/invalid with a meta copy: repair the file from meta
+ * - keys file unreadable/invalid with no meta copy: throw rather than
+ *   silently rotate; the operator fixes/removes the file or sets env keys
+ * - first generation cannot write the file: fall back to meta so the pair
+ *   at least survives restarts, with a warning
+ */
+function resolveStoredVapidKeys(): VapidKeys {
+  const path = vapidKeysPath()
+  const file = readVapidKeysFile(path)
+  const meta = readMetaVapidKeys()
+
+  if (file.state === "valid") {
+    if (meta) {
+      if (meta.publicKey !== file.keys.publicKey || meta.privateKey !== file.keys.privateKey) {
+        console.warn(
+          `[confucius] VAPID keys in SQLite meta differ from ${path}; the file wins and the meta copy is being removed`,
+        )
+      }
+      deleteMetaVapidKeys()
+    }
+    return file.keys
+  }
+
+  if (file.state === "invalid") {
+    if (meta) {
+      try {
+        writeVapidKeysFile(path, meta, true)
+        deleteMetaVapidKeys()
+        console.warn(`[confucius] Repaired unreadable VAPID keys file ${path} from the SQLite meta copy`)
+      } catch (err) {
+        console.warn(
+          `[confucius] VAPID keys file ${path} is unreadable and could not be repaired (${errMessage(err)}); using the SQLite meta copy for now`,
+        )
+      }
+      return meta
+    }
+    throw new Error(
+      `VAPID keys file at ${path} is unreadable or invalid. Refusing to generate replacement keys, which would break existing subscriptions. Fix the file, remove it to generate fresh keys (devices must re-enable notifications), or set CONFUCIUS_VAPID_PUBLIC_KEY and CONFUCIUS_VAPID_PRIVATE_KEY.`,
+    )
+  }
+
+  // No keys file yet.
+  if (meta) {
+    try {
+      const result = writeVapidKeysFile(path, meta, false)
+      const reread = readVapidKeysFile(path)
+      if (reread.state === "valid" && reread.keys.publicKey === meta.publicKey && reread.keys.privateKey === meta.privateKey) {
+        deleteMetaVapidKeys()
+        console.log(`[confucius] Migrated VAPID keys from SQLite meta to ${path} (values unchanged)`)
+        return meta
+      }
+      if (result === "exists" && reread.state === "valid") {
+        // Another process won the race; its pair is canonical now.
+        deleteMetaVapidKeys()
+        return reread.keys
+      }
+      console.warn(
+        `[confucius] VAPID keys migration to ${path} could not be verified; keeping the SQLite meta copy and retrying on next use`,
+      )
+      return meta
+    } catch (err) {
+      console.warn(
+        `[confucius] Could not migrate VAPID keys from SQLite meta to ${path} (${errMessage(err)}); using the meta copy for now and retrying on next use`,
+      )
+      return meta
+    }
+  }
+
+  const generated = generateVAPIDKeys()
+  try {
+    const result = writeVapidKeysFile(path, generated, false)
+    if (result === "exists") {
+      const reread = readVapidKeysFile(path)
+      if (reread.state === "valid") return reread.keys
+      throw new Error(`VAPID keys file at ${path} appeared during generation but is unreadable or invalid`)
+    }
+    return generated
+  } catch (err) {
+    console.warn(
+      `[confucius] Could not write VAPID keys file ${path} (${errMessage(err)}); storing generated keys in SQLite meta as a fallback so they survive restarts`,
+    )
+    const db = ensureMigrated()
+    const tx = db.transaction(() => {
+      writeMeta("vapid_public_key", generated.publicKey)
+      writeMeta("vapid_private_key", generated.privateKey)
+    })
+    tx()
+    return generated
+  }
+}
+
 function getVapidConfig(): VapidConfig {
   const envPub = process.env.CONFUCIUS_VAPID_PUBLIC_KEY?.trim()
   const envPriv = process.env.CONFUCIUS_VAPID_PRIVATE_KEY?.trim()
   const envSub = process.env.CONFUCIUS_VAPID_SUBJECT?.trim()
 
-  let publicKey = ""
-  let privateKey = ""
+  let keys: VapidKeys | null = null
 
   if (envPub || envPriv) {
     if (!envPub || !envPriv) {
@@ -340,29 +553,18 @@ function getVapidConfig(): VapidConfig {
         "[confucius] Ignoring malformed VAPID env key pair (expected unpadded base64url 65-byte public and 32-byte private keys); falling back to stored/generated keys",
       )
     } else {
-      publicKey = envPub
-      privateKey = envPriv
+      keys = { publicKey: envPub, privateKey: envPriv }
+      // An identical meta copy is redundant secret material; drop it. A
+      // differing meta pair stays as the fallback if the env pair is
+      // later removed.
+      const meta = readMetaVapidKeys()
+      if (meta && meta.publicKey === keys.publicKey && meta.privateKey === keys.privateKey) {
+        deleteMetaVapidKeys()
+      }
     }
   }
 
-  if (!publicKey || !privateKey) {
-    const storedPub = readMeta("vapid_public_key")
-    const storedPriv = readMeta("vapid_private_key")
-    if (storedPub && storedPriv && isValidVapidKey(storedPub, 65) && isValidVapidKey(storedPriv, 32)) {
-      publicKey = storedPub
-      privateKey = storedPriv
-    } else {
-      const generated = generateVAPIDKeys()
-      const db = ensureMigrated()
-      const tx = db.transaction(() => {
-        writeMeta("vapid_public_key", generated.publicKey)
-        writeMeta("vapid_private_key", generated.privateKey)
-      })
-      tx()
-      publicKey = generated.publicKey
-      privateKey = generated.privateKey
-    }
-  }
+  if (!keys) keys = resolveStoredVapidKeys()
 
   let subject = DEFAULT_VAPID_SUBJECT
   const normalizedEnvSub = envSub ? normalizeVapidSubject(envSub) : null
@@ -379,9 +581,15 @@ function getVapidConfig(): VapidConfig {
     if (normalizedStoredSub) subject = normalizedStoredSub
   }
 
-  return { publicKey, privateKey, subject }
+  return { publicKey: keys.publicKey, privateKey: keys.privateKey, subject }
 }
 
+/**
+ * Derive the VAPID subject from the request origin once and persist it.
+ * Later subscriptions from another origin must not flip the subject for
+ * every device; an invalid stored value is repaired, a valid one is kept.
+ * CONFUCIUS_VAPID_SUBJECT overrides derivation entirely.
+ */
 export function recordVapidSubjectFromRequest(req: Request): void {
   const envSub = process.env.CONFUCIUS_VAPID_SUBJECT?.trim()
   if (envSub) {
@@ -390,6 +598,8 @@ export function recordVapidSubjectFromRequest(req: Request): void {
       "[confucius] Ignoring invalid CONFUCIUS_VAPID_SUBJECT; deriving VAPID subject from request origin",
     )
   }
+  const storedSub = readMeta("vapid_subject")
+  if (storedSub && normalizeVapidSubject(storedSub)) return
   const origin = deriveVapidSubjectFromRequest(req)
   if (origin) writeMeta("vapid_subject", origin)
 }
@@ -404,10 +614,30 @@ export function getPushConfig(): { publicKey: string; subscriptionCount: number 
   return { publicKey, subscriptionCount: countPushSubscriptions() }
 }
 
+/**
+ * Register or refresh a subscription. Distinct endpoints are capped at
+ * MAX_PUSH_SUBSCRIPTIONS; refreshing a known endpoint always works. At
+ * the cap, subscriptions unseen for PUSH_SUBSCRIPTION_STALE_MS are pruned
+ * first (a quiet device is only evicted under cap pressure, never just
+ * for age). Still full after pruning: 409, and the owner disables an old
+ * device to make room. Dead endpoints are also pruned on 404/410 at send.
+ */
 export function upsertPushSubscription(sub: PushSubscriptionInput, userAgent: string): void {
-  const now = new Date().toISOString()
-  ensureMigrated()
-    .prepare(
+  const db = ensureMigrated()
+  const now = new Date()
+  const nowIso = now.toISOString()
+  const tx = db.transaction(() => {
+    const existing = db.prepare("SELECT 1 FROM push_subscriptions WHERE endpoint = ?").get(sub.endpoint)
+    if (!existing && countPushSubscriptions() >= MAX_PUSH_SUBSCRIPTIONS) {
+      const cutoff = new Date(now.getTime() - PUSH_SUBSCRIPTION_STALE_MS).toISOString()
+      db.prepare("DELETE FROM push_subscriptions WHERE last_seen_at < ?").run(cutoff)
+      if (countPushSubscriptions() >= MAX_PUSH_SUBSCRIPTIONS) {
+        throw conflict(
+          `Too many subscribed devices (${MAX_PUSH_SUBSCRIPTIONS} max). Disable notifications on an old device, then try again.`,
+        )
+      }
+    }
+    db.prepare(
       `INSERT INTO push_subscriptions (endpoint, p256dh, auth, user_agent, created_at, last_seen_at)
        VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT(endpoint) DO UPDATE SET
@@ -415,8 +645,9 @@ export function upsertPushSubscription(sub: PushSubscriptionInput, userAgent: st
          auth = excluded.auth,
          user_agent = excluded.user_agent,
          last_seen_at = excluded.last_seen_at`,
-    )
-    .run(sub.endpoint, sub.keys.p256dh, sub.keys.auth, userAgent.slice(0, 300), now, now)
+    ).run(sub.endpoint, sub.keys.p256dh, sub.keys.auth, userAgent.slice(0, 300), nowIso, nowIso)
+  })
+  tx()
 }
 
 export function deletePushSubscription(endpoint: string): boolean {
@@ -510,7 +741,7 @@ export async function sendTestPush(): Promise<PushSendResult> {
 }
 
 /** Fire-and-forget card notification: never blocks or throws into mutations. */
-export function scheduleCardPush(card: Card, opts?: { bodyOverride?: string }): void {
+export function scheduleCardPush(card: Card, opts?: { kind?: "card" | "follow-up" }): void {
   try {
     if (countPushSubscriptions() === 0) return
     const payload = buildCardPushPayload(card, openInboxBadgeCount(), opts)
@@ -523,10 +754,10 @@ export function scheduleCardPush(card: Card, opts?: { bodyOverride?: string }): 
 }
 
 /** Fire-and-forget chat notification from an agent. */
-export function scheduleChatPush(card: Card, senderName: string, messageBody: string, hasAttachments: boolean): void {
+export function scheduleChatPush(card: Card): void {
   try {
     if (countPushSubscriptions() === 0) return
-    const payload = buildChatPushPayload(card, senderName, messageBody, hasAttachments, openInboxBadgeCount())
+    const payload = buildChatPushPayload(card, openInboxBadgeCount())
     void sendPushToAll(payload, { urgency: pushUrgencyFor(card.urgency) }).catch((err) => {
       console.error("[confucius] chat push dispatch error:", err instanceof Error ? err.message : String(err))
     })

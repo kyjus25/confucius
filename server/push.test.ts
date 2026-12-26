@@ -1,10 +1,10 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { generateVAPIDKeys } from "web-push"
 import { ApiError } from "./errors"
-import { DB_SCHEMA_VERSION, ensureMigrated, resetDbForTest, wipeEverything } from "./db"
+import { DB_SCHEMA_VERSION, ensureMigrated, resetDbForTest, vapidKeysPath, wipeEverything } from "./db"
 import {
   buildCardPushPayload,
   buildChatPushPayload,
@@ -15,6 +15,7 @@ import {
   isValidVapidKey,
   isValidVapidSubject,
   listPushSubscriptions,
+  MAX_PUSH_SUBSCRIPTIONS,
   normalizeVapidSubject,
   openInboxBadgeCount,
   pushUrgencyFor,
@@ -40,6 +41,7 @@ const origDataDir = process.env.DATA_DIR
 const origPub = process.env.CONFUCIUS_VAPID_PUBLIC_KEY
 const origPriv = process.env.CONFUCIUS_VAPID_PRIVATE_KEY
 const origSub = process.env.CONFUCIUS_VAPID_SUBJECT
+const origKeysPath = process.env.CONFUCIUS_VAPID_KEYS_PATH
 const origSeedDemo = process.env.CONFUCIUS_SEED_DEMO
 const origOwnerKey = process.env.CONFUCIUS_OWNER_KEY
 const origAgentKeys = process.env.CONFUCIUS_AGENT_KEYS
@@ -275,49 +277,46 @@ describe("push payload building and truncation", () => {
     expect(pushUrgencyFor("normal")).toBe("normal")
   })
 
-  test("buildCardPushPayload prefers short_title, bodyOverride, then change_note, then summary", () => {
+  test("buildCardPushPayload is generic and carries no card content", () => {
     const c = sampleCard({
       short_title: "Deploy v2.4",
       change_note: "Build passed on retry",
+      summary: "All checks passed. Ready to promote to production.",
     })
     const p1 = buildCardPushPayload(c, 4)
     expect(p1).toEqual({
-      title: "Deploy v2.4",
-      body: "Build passed on retry",
+      title: "Confucius",
+      body: "A card needs your attention.",
       url: "/cards/card-123",
       tag: "card:card-123",
       icon: "/icon-192.png",
       badge: "/badge-96.png",
       badgeCount: 4,
+      kind: "card",
+      cardId: "card-123",
     })
+    const serialized = JSON.stringify(p1)
+    expect(serialized).not.toContain("Deploy v2.4")
+    expect(serialized).not.toContain("Build passed")
+    expect(serialized).not.toContain("promote to production")
+    expect(serialized).not.toContain(c.title)
 
-    const p2 = buildCardPushPayload(c, 2, { bodyOverride: "2 follow-up questions" })
-    expect(p2.body).toBe("2 follow-up questions")
-
-    const longCard = sampleCard({
-      short_title: undefined,
-      title: "A".repeat(120),
-      change_note: undefined,
-      summary: "B".repeat(240),
-    })
-    const p3 = buildCardPushPayload(longCard, 1)
-    expect(p3.title.length).toBeLessThanOrEqual(80)
-    expect(p3.title.endsWith("...")).toBe(true)
-    expect(p3.body.length).toBeLessThanOrEqual(160)
-    expect(p3.body.endsWith("...")).toBe(true)
+    const followUp = buildCardPushPayload(c, 2, { kind: "follow-up" })
+    expect(followUp.body).toBe("Follow-up questions are waiting.")
+    expect(followUp.kind).toBe("follow-up")
+    expect(JSON.stringify(followUp)).not.toContain("Deploy")
   })
 
-  test("buildChatPushPayload formats snippet and attachment fallback", () => {
+  test("buildChatPushPayload is generic and carries no sender or message", () => {
     const c = sampleCard({ short_title: "Deploy v2.4" })
-    const p1 = buildChatPushPayload(c, "Dexter", "Staging looks green now.", false, 3)
-    expect(p1.title).toBe("Deploy v2.4")
-    expect(p1.body).toBe("Dexter: Staging looks green now.")
+    const p1 = buildChatPushPayload(c, 3)
+    expect(p1.title).toBe("Confucius")
+    expect(p1.body).toBe("New message on a card.")
     expect(p1.url).toBe("/cards/card-123")
     expect(p1.tag).toBe("card:card-123")
     expect(p1.badgeCount).toBe(3)
-
-    const p2 = buildChatPushPayload(c, "Dexter", "   ", true, 3)
-    expect(p2.body).toBe("Dexter sent an attachment")
+    expect(p1.kind).toBe("chat")
+    expect(JSON.stringify(p1)).not.toContain("Deploy")
   })
 })
 
@@ -475,6 +474,8 @@ describe("push persistence and delivery (isolated :memory: DB)", () => {
     delete process.env.CONFUCIUS_VAPID_PUBLIC_KEY
     delete process.env.CONFUCIUS_VAPID_PRIVATE_KEY
     delete process.env.CONFUCIUS_VAPID_SUBJECT
+    delete process.env.CONFUCIUS_VAPID_KEYS_PATH
+    if (tempDataDir) rmSync(join(tempDataDir, "vapid-keys.json"), { force: true })
     resetDbForTest()
     ensureMigrated()
   })
@@ -483,6 +484,7 @@ describe("push persistence and delivery (isolated :memory: DB)", () => {
     delete process.env.CONFUCIUS_VAPID_PUBLIC_KEY
     delete process.env.CONFUCIUS_VAPID_PRIVATE_KEY
     delete process.env.CONFUCIUS_VAPID_SUBJECT
+    delete process.env.CONFUCIUS_VAPID_KEYS_PATH
   })
 
   afterAll(() => {
@@ -500,12 +502,13 @@ describe("push persistence and delivery (isolated :memory: DB)", () => {
     restore("CONFUCIUS_VAPID_PUBLIC_KEY", origPub)
     restore("CONFUCIUS_VAPID_PRIVATE_KEY", origPriv)
     restore("CONFUCIUS_VAPID_SUBJECT", origSub)
+    restore("CONFUCIUS_VAPID_KEYS_PATH", origKeysPath)
     restore("CONFUCIUS_SEED_DEMO", origSeedDemo)
     restore("CONFUCIUS_OWNER_KEY", origOwnerKey)
     restore("CONFUCIUS_AGENT_KEYS", origAgentKeys)
   })
 
-  test("schema v6 auto-generates persistent VAPID keys and never leaks private key", () => {
+  test("schema v6 auto-generates persistent VAPID keys in a 0600 file, never in meta", () => {
     expect(DB_SCHEMA_VERSION).toBe(6)
     const first = getPushConfig()
     const second = getPushConfig()
@@ -513,6 +516,87 @@ describe("push persistence and delivery (isolated :memory: DB)", () => {
     expect(first.publicKey).toBe(second.publicKey)
     expect(first.subscriptionCount).toBe(0)
     expect("privateKey" in first).toBe(false)
+
+    const keysPath = vapidKeysPath()
+    expect(keysPath).toBe(join(tempDataDir!, "vapid-keys.json"))
+    expect(statSync(keysPath).mode & 0o777).toBe(0o600)
+    const stored = JSON.parse(readFileSync(keysPath, "utf8")) as { publicKey: string; privateKey: string }
+    expect(stored.publicKey).toBe(first.publicKey)
+    expect(isValidVapidKey(stored.privateKey, 32)).toBe(true)
+
+    const metaRows = ensureMigrated()
+      .prepare("SELECT key FROM meta WHERE key IN ('vapid_public_key', 'vapid_private_key')")
+      .all() as { key: string }[]
+    expect(metaRows).toEqual([])
+  })
+
+  test("legacy meta VAPID keys migrate to the file with exact values preserved", () => {
+    const legacy = generateVAPIDKeys()
+    const db = ensureMigrated()
+    const ins = db.prepare("INSERT INTO meta (key, value) VALUES (?, ?)")
+    ins.run("vapid_public_key", legacy.publicKey)
+    ins.run("vapid_private_key", legacy.privateKey)
+    expect(existsSync(vapidKeysPath())).toBe(false)
+
+    // Same public key out: existing subscriptions stay valid.
+    expect(getPushConfig().publicKey).toBe(legacy.publicKey)
+    const stored = JSON.parse(readFileSync(vapidKeysPath(), "utf8")) as { publicKey: string; privateKey: string }
+    expect(stored).toEqual({ publicKey: legacy.publicKey, privateKey: legacy.privateKey })
+    expect(statSync(vapidKeysPath()).mode & 0o777).toBe(0o600)
+    const metaRows = db
+      .prepare("SELECT key FROM meta WHERE key IN ('vapid_public_key', 'vapid_private_key')")
+      .all() as { key: string }[]
+    expect(metaRows).toEqual([])
+
+    // Stable across calls after migration.
+    expect(getPushConfig().publicKey).toBe(legacy.publicKey)
+  })
+
+  test("migration write failure keeps using the meta pair instead of rotating", () => {
+    const legacy = generateVAPIDKeys()
+    const db = ensureMigrated()
+    const ins = db.prepare("INSERT INTO meta (key, value) VALUES (?, ?)")
+    ins.run("vapid_public_key", legacy.publicKey)
+    ins.run("vapid_private_key", legacy.privateKey)
+    // Keys path under a regular file: mkdir/write must fail.
+    const blocker = join(tempDataDir!, "blocker")
+    writeFileSync(blocker, "x")
+    process.env.CONFUCIUS_VAPID_KEYS_PATH = join(blocker, "vapid-keys.json")
+
+    const warnSpy = spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      expect(getPushConfig().publicKey).toBe(legacy.publicKey)
+      expect(warnSpy).toHaveBeenCalled()
+      for (const call of warnSpy.mock.calls) {
+        expect(call.join(" ")).not.toContain(legacy.privateKey)
+      }
+    } finally {
+      warnSpy.mockRestore()
+    }
+    // Meta copy retained for the retry; nothing rotated.
+    const row = db.prepare("SELECT value FROM meta WHERE key = 'vapid_private_key'").get() as { value: string }
+    expect(row.value).toBe(legacy.privateKey)
+  })
+
+  test("corrupt keys file with no meta copy refuses to rotate; with meta it is repaired", () => {
+    writeFileSync(vapidKeysPath(), "not json")
+    expect(() => getPushConfig()).toThrow(/Refusing to generate replacement keys/)
+    expect(readFileSync(vapidKeysPath(), "utf8")).toBe("not json")
+
+    const legacy = generateVAPIDKeys()
+    const db = ensureMigrated()
+    const ins = db.prepare("INSERT INTO meta (key, value) VALUES (?, ?)")
+    ins.run("vapid_public_key", legacy.publicKey)
+    ins.run("vapid_private_key", legacy.privateKey)
+    const warnSpy = spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      expect(getPushConfig().publicKey).toBe(legacy.publicKey)
+    } finally {
+      warnSpy.mockRestore()
+    }
+    const stored = JSON.parse(readFileSync(vapidKeysPath(), "utf8")) as { publicKey: string; privateKey: string }
+    expect(stored).toEqual({ publicKey: legacy.publicKey, privateKey: legacy.privateKey })
+    expect(statSync(vapidKeysPath()).mode & 0o777).toBe(0o600)
   })
 
   test("upsert, idempotent delete, and wipeEverything clear push_subscriptions", () => {
@@ -536,6 +620,8 @@ describe("push persistence and delivery (isolated :memory: DB)", () => {
 
     upsertPushSubscription(sub, "Agent/3")
     expect(countPushSubscriptions()).toBe(1)
+    const pubBeforeWipe = getPushConfig().publicKey
+    expect(existsSync(vapidKeysPath())).toBe(true)
     const avatarsDir = join(tempDataDir!, "avatars")
     const attachmentsDir = join(tempDataDir!, "attachments")
     mkdirSync(avatarsDir, { recursive: true })
@@ -546,6 +632,9 @@ describe("push persistence and delivery (isolated :memory: DB)", () => {
     expect(countPushSubscriptions()).toBe(0)
     expect(existsSync(avatarsDir)).toBe(false)
     expect(existsSync(attachmentsDir)).toBe(false)
+    expect(existsSync(vapidKeysPath())).toBe(false)
+    // Fresh install, fresh push identity.
+    expect(getPushConfig().publicKey).not.toBe(pubBeforeWipe)
   })
 
   test("sendPushToAll counts sent/failed and prunes 404/410 subscriptions", async () => {
@@ -619,6 +708,81 @@ describe("push persistence and delivery (isolated :memory: DB)", () => {
     expect(woke.urgency).toBe("urgent")
   })
 
+  test("vapid_subject is derived once and never flips on later origins", async () => {
+    const first = new Request("http://127.0.0.1:3000/api/push/subscriptions", {
+      headers: { origin: "https://first.example.com" },
+    })
+    recordVapidSubjectFromRequest(first)
+    const second = new Request("http://127.0.0.1:3000/api/push/subscriptions", {
+      headers: { origin: "https://second.example.com" },
+    })
+    recordVapidSubjectFromRequest(second)
+
+    const row = ensureMigrated().prepare("SELECT value FROM meta WHERE key = 'vapid_subject'").get() as { value: string }
+    expect(row.value).toBe("https://first.example.com")
+
+    upsertPushSubscription({ endpoint: "https://push.example/sub", keys: { p256dh: "k", auth: "a" } }, "ua")
+    let seenSubject = ""
+    const sender: PushSender = async (_sub, _payload, opts) => {
+      seenSubject = opts.vapidDetails?.subject ?? ""
+    }
+    await sendPushToAll(buildCardPushPayload(sampleCard(), 1), { sender })
+    expect(seenSubject).toBe("https://first.example.com")
+  })
+
+  test("invalid stored vapid_subject is repaired from the request origin", () => {
+    ensureMigrated().prepare("INSERT INTO meta (key, value) VALUES ('vapid_subject', 'https://localhost')").run()
+    recordVapidSubjectFromRequest(
+      new Request("http://127.0.0.1:3000/api/push/subscriptions", {
+        headers: { origin: "https://repaired.example.com" },
+      }),
+    )
+    const row = ensureMigrated().prepare("SELECT value FROM meta WHERE key = 'vapid_subject'").get() as { value: string }
+    expect(row.value).toBe("https://repaired.example.com")
+  })
+
+  test("subscription cap rejects new devices, always refreshes known ones, prunes stale at cap", () => {
+    const mk = (i: number) => ({
+      endpoint: `https://push.example/device-${i}`,
+      keys: { p256dh: `k${i}`, auth: `a${i}` },
+    })
+    for (let i = 0; i < MAX_PUSH_SUBSCRIPTIONS; i++) upsertPushSubscription(mk(i), "ua")
+    expect(countPushSubscriptions()).toBe(MAX_PUSH_SUBSCRIPTIONS)
+
+    // One past the cap: 409, count unchanged.
+    let caught: unknown
+    try {
+      upsertPushSubscription(mk(MAX_PUSH_SUBSCRIPTIONS), "ua")
+    } catch (e) {
+      caught = e
+    }
+    expect(caught).toBeInstanceOf(ApiError)
+    expect((caught as ApiError).status).toBe(409)
+    expect(countPushSubscriptions()).toBe(MAX_PUSH_SUBSCRIPTIONS)
+
+    // Refreshing a known endpoint at the cap still works.
+    upsertPushSubscription({ endpoint: mk(0).endpoint, keys: { p256dh: "rotated", auth: "a0" } }, "ua2")
+    expect(countPushSubscriptions()).toBe(MAX_PUSH_SUBSCRIPTIONS)
+    expect(listPushSubscriptions().find((r) => r.endpoint === mk(0).endpoint)?.p256dh).toBe("rotated")
+
+    // A stale device is pruned under cap pressure to make room.
+    const staleIso = new Date(Date.now() - 181 * 24 * 60 * 60 * 1000).toISOString()
+    ensureMigrated().prepare("UPDATE push_subscriptions SET last_seen_at = ? WHERE endpoint = ?").run(staleIso, mk(1).endpoint)
+    upsertPushSubscription(mk(MAX_PUSH_SUBSCRIPTIONS), "ua")
+    expect(countPushSubscriptions()).toBe(MAX_PUSH_SUBSCRIPTIONS)
+    const endpoints = listPushSubscriptions().map((r) => r.endpoint)
+    expect(endpoints).toContain(mk(MAX_PUSH_SUBSCRIPTIONS).endpoint)
+    expect(endpoints).not.toContain(mk(1).endpoint)
+  })
+
+  test("stale subscriptions are not pruned while under the cap", () => {
+    upsertPushSubscription({ endpoint: "https://push.example/quiet", keys: { p256dh: "k", auth: "a" } }, "ua")
+    const staleIso = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString()
+    ensureMigrated().prepare("UPDATE push_subscriptions SET last_seen_at = ?").run(staleIso)
+    upsertPushSubscription({ endpoint: "https://push.example/new", keys: { p256dh: "k", auth: "a" } }, "ua")
+    expect(countPushSubscriptions()).toBe(2)
+  })
+
   test("invalid CONFUCIUS_VAPID_SUBJECT warns and allows request origin derivation", async () => {
     const warnSpy = spyOn(console, "warn").mockImplementation(() => {})
     try {
@@ -647,7 +811,7 @@ describe("push persistence and delivery (isolated :memory: DB)", () => {
     expect(isValidVapidKey(valid.privateKey, 32)).toBe(true)
     expect(isValidVapidKey(`${valid.publicKey}=`, 65)).toBe(false)
 
-    // Baseline generated key stored in DB
+    // Baseline generated key stored in the keys file
     const generatedPub = getPushConfig().publicKey
 
     const warnSpy = spyOn(console, "warn").mockImplementation(() => {})

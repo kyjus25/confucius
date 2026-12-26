@@ -19,6 +19,7 @@ defineRouteMeta({
       "400": { description: "Invalid subscription payload" },
       "401": { description: "Unauthorized" },
       "403": { description: "Forbidden" },
+      "409": { description: "Too many subscribed devices" },
     },
   },
 })

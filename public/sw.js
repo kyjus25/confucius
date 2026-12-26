@@ -34,19 +34,30 @@ function sameByteArray(a, b) {
   return true
 }
 
+// Notifications are generic by design: card content is fetched from the
+// instance when the notification is opened, never carried in the push
+// payload. Display text is chosen here from the payload kind alone, so a
+// stale payload that still contains card text cannot surface it.
+const GENERIC_PUSH_BODIES = {
+  card: "A card needs your attention.",
+  chat: "New message on a card.",
+  "follow-up": "Follow-up questions are waiting.",
+  test: "Push notifications are working on this device.",
+}
+
 self.addEventListener("push", (event) => {
-  let payload = { title: "Confucius", body: "", url: "/" }
+  let payload = { url: "/" }
   if (event.data) {
     try {
       payload = { ...payload, ...event.data.json() }
     } catch {
-      payload.body = event.data.text()
+      // Non-JSON payload: keep the generic notification.
     }
   }
 
-  const title = payload.title || "Confucius"
+  const title = "Confucius"
   const options = {
-    body: payload.body || "",
+    body: GENERIC_PUSH_BODIES[payload.kind] || "Open Confucius to see what needs attention.",
     icon: payload.icon || "/icon-192.png",
     badge: payload.badge || "/badge-96.png",
     tag: payload.tag || undefined,

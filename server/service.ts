@@ -480,7 +480,7 @@ export function addQuestions(p: Principal, id: string, questionsRaw: unknown, no
   const text = note?.trim() || `${agentDisplayName(t.source_agent)}: ${questions.length} follow-up question${questions.length === 1 ? "" : "s"}`
   const next: Card = { ...t, status: "open", questions, updated_at: nowIso(), change_note: text }
   const saved = persistCard(log(next, t.source_agent, "questions", text))
-  if (p.role === "agent" && shouldNotifyFollowUp(saved)) scheduleCardPush(saved, { bodyOverride: text })
+  if (p.role === "agent" && shouldNotifyFollowUp(saved)) scheduleCardPush(saved, { kind: "follow-up" })
   return saved
 }
 
@@ -509,7 +509,7 @@ export function postChat(p: Principal, id: string, body: string, attachmentsRaw?
   const saved = persistCard(next)
   if (p.role === "owner") scheduleWake(saved, "chat")
   else if (shouldNotifyChat(saved, p.role)) {
-    scheduleChatPush(saved, agentDisplayName(p.agentId), body ?? "", Boolean(attachments?.length))
+    scheduleChatPush(saved)
   }
   return saved
 }

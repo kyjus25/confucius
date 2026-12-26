@@ -16,9 +16,28 @@ const g = globalThis as typeof globalThis & {
   __confuciusMigratedVersion?: number
 }
 
+export function dataDir(): string {
+  return process.env.DATA_DIR || "data"
+}
+
 export function dbPath(): string {
   if (process.env.CONFUCIUS_DB_PATH) return process.env.CONFUCIUS_DB_PATH
-  return join(process.env.DATA_DIR || "data", "confucius.db")
+  return join(dataDir(), "confucius.db")
+}
+
+/**
+ * Generated VAPID keys live in a mode-0600 file next to the database (the
+ * /data volume in Docker), never in SQLite. CONFUCIUS_VAPID_KEYS_PATH
+ * overrides the location; with an in-memory database the file goes in
+ * DATA_DIR. Defined here so wipeEverything can remove it without a
+ * db.ts <-> push.ts import cycle.
+ */
+export function vapidKeysPath(): string {
+  const override = process.env.CONFUCIUS_VAPID_KEYS_PATH?.trim()
+  if (override) return override
+  const db = dbPath()
+  if (db !== ":memory:") return join(dirname(db) || ".", "vapid-keys.json")
+  return join(dataDir(), "vapid-keys.json")
 }
 
 export function getDb(): Database {
@@ -291,7 +310,7 @@ export function setupStatus() { return { setupComplete: isSetupComplete(), demoS
 export interface AgentInput { name: string; description?: string; wakeUrl?: string; wakeToken?: string; pfpDataUrl?: string }
 export interface SetupResult { ownerToken: string; agentToken: string | null; agentId: string | null; agents: {id:string;name:string;token:string}[] }
 
-export function avatarDir() { return join(process.env.DATA_DIR || "data", "avatars") }
+export function avatarDir() { return join(dataDir(), "avatars") }
 const AVATAR_MIMES: Record<string,string> = { "image/png":"png", "image/jpeg":"jpg", "image/webp":"webp", "image/gif":"gif" }
 export function saveAvatarDataUrl(kind: string, id: string, dataUrl: string): string {
   const m = /^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl.trim())
@@ -740,7 +759,10 @@ export function wipeEverything(): void {
   tx()
   for (const f of files) rmSync(f, { force: true })
   rmSync(avatarDir(), { recursive: true, force: true })
-  rmSync(join(process.env.DATA_DIR || "data", "attachments"), { recursive: true, force: true })
+  rmSync(join(dataDir(), "attachments"), { recursive: true, force: true })
+  // Fresh install means fresh push identity too: subscriptions are gone
+  // above, so the generated VAPID keys must not carry over to the next owner.
+  rmSync(vapidKeysPath(), { force: true })
   publishLive({ type: "instance.wiped" })
 }
 
