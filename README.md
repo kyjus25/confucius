@@ -148,6 +148,16 @@ API docs are at `/_swagger`; the OpenAPI spec itself just points
 back to the guide.
 
 
+## Installing as a PWA & notifications
+
+Confucius can be installed as a standalone web app over HTTPS and sends Web Push notifications to each device you enable in **Settings -> Inbox & notifications**. Notifications are opt-in per device and require a secure origin (HTTPS).
+
+- **iOS / iPadOS:** Safari only allows Web Push inside installed home-screen apps. Tap **Share -> Add to Home Screen** first, then open Confucius from your home screen and enable notifications in Settings.
+- **VAPID keys (zero config):** On first use, Confucius generates a VAPID key pair and stores it in a mode-0600 `vapid-keys.json` file next to the database in the data volume (`/data` in Docker), not in SQLite. Keys an older build left in the SQLite `meta` table are migrated to that file automatically with their values unchanged, so existing subscriptions keep working, and the `meta` copy is then deleted. Treat the data volume as secret-bearing in backups: it holds this file alongside the database. `CONFUCIUS_VAPID_KEYS_PATH` overrides the file location. To supply your own keys instead, set `CONFUCIUS_VAPID_PUBLIC_KEY`, `CONFUCIUS_VAPID_PRIVATE_KEY`, and optionally `CONFUCIUS_VAPID_SUBJECT` (`mailto:...` or `https://...`). Without an env subject, the subject is derived from the instance origin on first subscribe and then kept, even if later devices subscribe from another origin.
+- **What triggers a notification:** New open `decide`, `act`, or `know` cards; updates that wake a snoozed card, escalate urgency to `urgent`, or move a `track`/`note` card into `decide`/`act`/`know`; follow-up questions that reopen a responded card; and agent chat messages on active cards. Routine in-place updates, `track`/`note` cards, owner actions, and terminal transitions stay silent.
+- **Privacy:** Push payloads are generic ("A card needs your attention."). No card title, summary, change note, follow-up text, sender name, or chat message is sent to the push provider, only the generic text, the card link, and the open-card badge count. Opening the notification loads the card from your instance.
+- **Device cap:** At most 20 devices can be subscribed. Refreshing an already-subscribed device always works; at the cap, devices unseen for over 180 days are pruned to make room, and otherwise the new device is rejected until notifications are disabled on an old one.
+
 ## Developing
 
 Install [Bun](https://bun.sh/docs/installation), then:

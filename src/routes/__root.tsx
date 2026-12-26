@@ -16,8 +16,9 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import { AppSidebar } from "@/components/app-sidebar"
 import { LazyDevtools, LazyOverlays, LazyToaster } from "@/components/lazy-overlays"
 import { getSessionMe, type Me } from "@/lib/session"
-import { queryKeys, useMe, useLiveSync } from "@/lib/queries"
+import { queryKeys, useCards, useMe, useLiveSync } from "@/lib/queries"
 import { setOwnerName } from "@/lib/agents"
+import { clearAppBadge, initInstallPromptCapture, registerServiceWorker, syncAppBadge } from "@/lib/pwa"
 import appCss from "../styles.css?url"
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
@@ -29,10 +30,16 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         content: "width=device-width, initial-scale=1.0, viewport-fit=cover",
       },
       { name: "theme-color", content: "#ea7a2a" },
+      { name: "mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-title", content: "Confucius" },
+      { name: "apple-mobile-web-app-status-bar-style", content: "default" },
       { title: "Confucius" },
     ],
     links: [
       { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
+      { rel: "manifest", href: "/manifest.webmanifest" },
+      { rel: "apple-touch-icon", sizes: "180x180", href: "/apple-touch-icon.png" },
       { rel: "stylesheet", href: appCss },
     ],
   }),
@@ -89,9 +96,30 @@ function RootLayout() {
   })
   const navigate = useNavigate()
   const me = useMe()
-  useLiveSync(me.isSuccess)
-
+  const isOwner = me.isSuccess && me.data?.role === "owner"
   const unauthed = me.isError
+  useLiveSync(me.isSuccess)
+  const { data: cards } = useCards(!onLogin && isOwner)
+
+  // Register the service worker and capture install prompts once on the client.
+  React.useEffect(() => {
+    registerServiceWorker()
+    initInstallPromptCapture()
+  }, [])
+
+  // Keep the app icon badge synced with open inbox cards (decide/act/know)
+  // for owner sessions only; clear on login, unauthenticated, or non-owner.
+  React.useEffect(() => {
+    if (onLogin || unauthed || (me.isSuccess && !isOwner)) {
+      clearAppBadge()
+      return
+    }
+    if (!isOwner || !cards) return
+    const openInboxCount = cards.filter(
+      (c) => c.status === "open" && (c.intent === "decide" || c.intent === "act" || c.intent === "know"),
+    ).length
+    syncAppBadge(openInboxCount)
+  }, [onLogin, unauthed, me.isSuccess, isOwner, cards])
 
   // The beforeLoad gate already redirected during SSR. This only covers
   // a session dying mid-visit (cookie cleared or expired elsewhere).

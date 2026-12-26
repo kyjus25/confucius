@@ -8,7 +8,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { publishLive } from "./events"
 
-export const DB_SCHEMA_VERSION = 5
+export const DB_SCHEMA_VERSION = 6
 
 const g = globalThis as typeof globalThis & {
   __confuciusDb?: Database
@@ -16,9 +16,28 @@ const g = globalThis as typeof globalThis & {
   __confuciusMigratedVersion?: number
 }
 
+export function dataDir(): string {
+  return process.env.DATA_DIR || "data"
+}
+
 export function dbPath(): string {
   if (process.env.CONFUCIUS_DB_PATH) return process.env.CONFUCIUS_DB_PATH
-  return join(process.env.DATA_DIR || "data", "confucius.db")
+  return join(dataDir(), "confucius.db")
+}
+
+/**
+ * Generated VAPID keys live in a mode-0600 file next to the database (the
+ * /data volume in Docker), never in SQLite. CONFUCIUS_VAPID_KEYS_PATH
+ * overrides the location; with an in-memory database the file goes in
+ * DATA_DIR. Defined here so wipeEverything can remove it without a
+ * db.ts <-> push.ts import cycle.
+ */
+export function vapidKeysPath(): string {
+  const override = process.env.CONFUCIUS_VAPID_KEYS_PATH?.trim()
+  if (override) return override
+  const db = dbPath()
+  if (db !== ":memory:") return join(dirname(db) || ".", "vapid-keys.json")
+  return join(dataDir(), "vapid-keys.json")
 }
 
 export function getDb(): Database {
@@ -182,6 +201,14 @@ CREATE TABLE IF NOT EXISTS wake_targets (
   secret TEXT,
   created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  endpoint TEXT PRIMARY KEY,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  user_agent TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL
+);
 `
 
 export interface AgentSeed {
@@ -292,7 +319,7 @@ export interface SetupResult {
   enrollmentTokenExpiresAt: string | null
 }
 
-export function avatarDir() { return join(process.env.DATA_DIR || "data", "avatars") }
+export function avatarDir() { return join(dataDir(), "avatars") }
 const AVATAR_MIMES: Record<string,string> = { "image/png":"png", "image/jpeg":"jpg", "image/webp":"webp", "image/gif":"gif" }
 export function saveAvatarDataUrl(kind: string, id: string, dataUrl: string): string {
   const m = /^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl.trim())
@@ -759,7 +786,8 @@ export function wipeEverything(): void {
   const tx = db.transaction(() => {
     for (const table of [
       "events", "attachments", "chat_messages", "card_responses", "card_history",
-      "cards", "api_keys", "enrollment_tokens", "wake_targets", "agents", "users", "meta",
+      "cards", "api_keys", "enrollment_tokens", "wake_targets", "push_subscriptions",
+      "agents", "users", "meta",
     ]) db.exec(`DELETE FROM ${table}`)
     db.exec("DELETE FROM sqlite_sequence")
     db.prepare("INSERT INTO meta (key, value) VALUES ('schema_version', ?)").run(String(DB_SCHEMA_VERSION))
@@ -767,11 +795,22 @@ export function wipeEverything(): void {
   tx()
   for (const f of files) rmSync(f, { force: true })
   rmSync(avatarDir(), { recursive: true, force: true })
-  rmSync(join(process.env.DATA_DIR || "data", "attachments"), { recursive: true, force: true })
+  rmSync(join(dataDir(), "attachments"), { recursive: true, force: true })
+  // Fresh install means fresh push identity too: subscriptions are gone
+  // above, so the generated VAPID keys must not carry over to the next owner.
+  rmSync(vapidKeysPath(), { force: true })
   publishLive({ type: "instance.wiped" })
 }
 
 /** Is `id` a registered agent? (source_agent validation.) */
 export function isKnownAgent(id: string): boolean {
   try { return !!ensureMigrated().prepare("SELECT 1 FROM agents WHERE id=?").get(id) } catch { return AGENT_SEEDS.some((a) => a.id === id) }
+}
+
+/** Close and reset the cached SQLite handle (for isolated unit tests). */
+export function resetDbForTest(): void {
+  try { g.__confuciusDb?.close() } catch {}
+  g.__confuciusDb = undefined
+  g.__confuciusMigrated = false
+  g.__confuciusMigratedVersion = undefined
 }
