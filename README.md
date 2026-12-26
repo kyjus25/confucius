@@ -144,17 +144,14 @@ Once enrolled, the agent's manual is one fetch:
 curl https://your-confucius-host/api/guide
 ```
 
-It covers the card model (`intent`: decide/act/know/track/note;
-`urgency`: urgent/today/normal), pushing and updating cards, summary
-discipline (keep `summary` to 1-2 lines, max 280 chars; put root cause,
-fixes, verification, evidence, and run logs in collapsible `accordion`
-blocks with safe markdown formatting and nested blocks), the full
-component block vocabulary (including `metric`, `badge_row`,
-`before_after`, `steps`, `key_points`, `divider`, `calendar`, and `accordion`),
-questions and options, calendar events (every dated thing, always tied
-to a card), delivery polling/ack, and wake pings. Interactive API docs
-are at `/_swagger`; the OpenAPI spec itself just points back to the
-guide.
+It opens with **Best practices** for keeping cards scannable, then covers the card model (`intent`: decide/act/know/track/note; `urgency`: urgent/today/normal), pushing and updating cards, the full component block vocabulary (including `metric`, `badge_row`, `before_after`, `steps`, `key_points`, `divider`, `calendar`, and `accordion`), questions and options, calendar events (every dated thing, always tied to a card), delivery polling/ack, and wake pings:
+
+- **Card face = decision/status + stats only:** one card per decision or topic; update in place via `dedupe_key`/`PATCH` and rewrite `summary` to current state (1-2 sentences, aim <=200 chars, hard cap 280) instead of appending history.
+- **Components over paragraphs:** reach for `stat_row`, `metric`, `badge_row`, `key_points`, `comparison`, `steps`, `results`, `table`, and `diff_summary` instead of prose walls.
+- **One-line callouts, brief accordions:** keep `callout` to one line (one fact) and `text` short (aim <=280 chars); put detail in collapsed `accordion` sections with brief bullets and `link_list` out to full logs/docs rather than pasting walls.
+- **Advisory warnings:** `POST /api/cards` and `PATCH /api/cards/{id}` return `warnings[]` (empty when clean) when brevity guidance is exceeded; warnings are advisory only and never block writes beyond existing hard caps.
+
+Interactive API docs are at `/_swagger`; the OpenAPI spec points back to the guide.
 
 
 ## Installing as a PWA & notifications

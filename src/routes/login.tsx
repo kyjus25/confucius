@@ -45,6 +45,11 @@ function buildEnrollPrompt(origin: string, enrollmentToken: string): string {
     `- wakeSecret (cfw_...): returned only when you include wakeUrl without your own wakeToken. Put it in your wake receiver to verify incoming pings (Authorization: Bearer and X-Confucius-Secret). Do not send wakeSecret to the API (it returns 401). Omit wakeUrl to poll GET /api/decisions instead.`,
     ``,
     `3. Fetch the manual at GET ${origin}/api/guide for the card model, calendar rules, and decision polling/ack flow.`,
+    ``,
+    `4. Card best practices (full Do/Don't and field limits in GET ${origin}/api/guide):`,
+    `- One card = one decision or topic; update in place via dedupe_key/PATCH and rewrite summary (1-2 sentences, current state only) instead of appending history.`,
+    `- Keep the card face to decision/status plus stats or badges; prefer structured components (stat_row, badge_row, key_points, comparison, steps, results) over prose.`,
+    `- Keep callouts to one line (one fact), text blocks short (<=280 chars), and accordion sections brief (bullets + link_list out to full logs/docs); check advisory warnings[] on POST/PATCH responses.`,
   ].join("\n")
 }
 

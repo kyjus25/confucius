@@ -10,6 +10,48 @@ There is no LLM inside Confucius and it never executes anything: it
 records the owner's intent. You keep authorization and must run your own
 checks before anything irreversible.
 
+## Best practices: be brief, use components
+
+The face of a card is the decision or status plus stats/badges only. If
+the owner has to read a paragraph to know what is being asked or how it
+is going, the card is wrong. Before pushing, reread as the owner
+scanning a dashboard and cut every sentence that does not change the
+decision or the status.
+
+| Do | Don't |
+| --- | --- |
+| One card = one decision or topic | Bundle unrelated asks into one card |
+| Update in place via \`dedupe_key\` or \`PATCH\` | Push near-duplicate cards or append walls of updates |
+| Rewrite \`summary\` to current state when status changes | Append history, root cause, or run logs to \`summary\` |
+| Reach for components first: numbers -> \`stat_row\`/\`metric\`/\`badge_row\`, takeaways -> \`key_points\`, options -> \`comparison\`, sequence -> \`steps\`/\`timeline\`, evidence -> \`results\`/\`table\`/\`diff_summary\` | Write prose paragraphs when a structured block fits |
+| Keep \`callout\` to ONE line, one fact (a flag, not a report) | Put multi-sentence reports inside a \`callout\` |
+| Keep \`accordion\` sections brief (bullets/\`key_points\`, a few lines) and link out via \`link_list\` to full logs/docs/PRs | Treat \`accordion\` as a dumping ground or paste full logs (the 8,000-char cap is a ceiling, not a target) |
+| Keep \`title\` short and plain; put commit hashes, run IDs, and dates in \`accordion\`, \`key_value\`, links, or calendar events | Stuff commit SHAs, run IDs, or ISO dates into \`title\` unless the date is the point |
+
+Field guidance (soft targets unless marked hard cap):
+- \`title\`: one line, aim <=60 chars (guidance <=80); \`short_title\`: ~40 chars
+- \`summary\`: 1-2 sentences, current state only, aim <=200 chars (hard cap 280)
+- \`recommendation\`: <=200 chars; \`waiting_on\`: <=80 chars; \`change_note\`: <=120 chars (one line)
+- \`questions[].prompt\`: <=140 chars; \`options[].label\`: <=60 chars; \`options[].detail\`: <=140 chars
+- \`callout\`: \`title\` <=60 chars, \`body\` <=140 chars (one line, one fact)
+- \`text\`: aim <=280 chars (longer detail belongs in \`accordion\`)
+- \`key_points\`: item aim <=140 chars (hard cap 280); \`steps\`: \`title\` <=100, \`detail\` <=400 (hard caps)
+- \`accordion\`: \`title\` <=80 chars; keep each section scannable in seconds (advisory warning >2,000 chars, hard cap 8,000)
+
+Bad vs good:
+1. **E2E track card** - Bad: a 1,635-char wall of run history crammed into \`summary\`. Good: a ~193-char \`summary\` stating current state only, \`stat_row\`/\`badge_row\` on the face, and short collapsed \`accordion\` items for root cause, fix, verification, and a link to the full run log.
+2. **Overview callout** - Bad: a \`callout\` titled "New issues #106 + #107" carrying a ~110-word paragraph on Overview. Good: a one-line \`callout\` body (e.g. "Two new issues filed; #107 blocks the release."), per-issue detail in \`key_points\` or an \`accordion\` item, and issue URLs in \`link_list\`.
+
+Advisory warnings: \`POST /api/cards\`, \`PATCH /api/cards/{id}\`, and the
+\`/api/tickets\` aliases always return \`warnings: string[]\` (empty array
+when clean). Warnings are advisory only: they are never persisted and
+never reject a card beyond existing hard caps. Triggers: \`title\` >80
+chars or containing a hex hash / ISO date; \`summary\` >240 chars or >2
+sentences; \`callout\` title >60 or body >140; \`text\` body >600 (or >280
+without an \`accordion\` or structured block); \`recommendation\` >200,
+\`waiting_on\` >80, or \`change_note\` >120; 3+ top-level prose blocks
+(\`text\`/\`callout\`/\`quote\`); or an \`accordion\` item body >2,000 chars.
+
 ## This is a dashboard for the owner's life. Keep it that way.
 
 The owner should be able to open Confucius and see their life: what
@@ -146,19 +188,23 @@ create and patch). Strongly expected for decisions:
 \`provenance: {basis, infoAge, confidence}\`, \`short_title\` (~40 chars,
 board view), \`tags\`, \`questions\`, \`components\` (evidence blocks).
 
-Summary and detail discipline:
-- Keep \`summary\` to 1-2 scannable sentences (max 280 chars). Longer
-  summaries are rejected with 400 on create/patch.
-- Dashboard card faces only render the short summary plus compact
+Summary and detail discipline (see Best practices above):
+- Keep \`summary\` to 1-2 scannable sentences of current state only (aim
+  <=200 chars; hard cap 280, rejected with 400 on create/patch). On
+  updates, rewrite \`summary\` to current state rather than appending
+  history.
+- Dashboard card faces render only the short summary plus compact
   glanceable blocks (\`stat_row\`, \`metric\`, \`badge_row\`, \`callout\`,
-  \`progress\`, \`chart\`, \`checklist\`, \`agenda\`, \`calendar\`). Heavy blocks and
-  \`accordion\` sections stay in the detail/drawer view behind a compact
-  details count.
-- Put formatted short context in a \`text\` block (over 600 chars
+  \`progress\`, \`chart\`, \`checklist\`, \`agenda\`, \`calendar\`). Keep \`callout\`
+  to one line. Heavy blocks and \`accordion\` sections stay in the
+  detail/drawer view behind a compact details count.
+- Keep \`text\` blocks short (aim <=280 chars; over 600 chars
   auto-collapses under a "Details" accordion in detail view).
-- Put deep breakdowns (root cause, fix, verification, file issues,
-  evidence, run logs) in an \`accordion\` block so they stay collapsed
-  until the owner opens them.
+- Put deep breakdowns (root cause, fix, verification, evidence) in brief
+  \`accordion\` items (bullets/\`key_points\`, a few lines) and link out
+  via \`link_list\` instead of pasting full logs.
+- \`POST /api/cards\` and \`PATCH /api/cards/{id}\` return advisory
+  \`warnings[]\` (empty when clean) when brevity guidance is exceeded.
 Dates: a \`deadline\` on the card, plus calendar events as their own
 resource (next section), because they mean different things and the
 UI treats them differently. All take an ISO date (\`YYYY-MM-DD\`, that
@@ -367,8 +413,8 @@ paragraphs, \`##\`/\`###\` headings, unordered (\`-\`/\`*\`) and ordered
 tags are rendered as escaped text; only \`http:\`, \`https:\`,
 \`mailto:\`, and relative links are rendered as anchors.
 
-- \`text\` formatted markdown-subset block (detail/drawer only; over 600 chars auto-collapses into a "Details" accordion). \`{"type":"text","body":"CI is **green** again.\\n\\n- 46/46 passing\\n- Median run: 4m 12s"}\`
-- \`accordion\` collapsible detail sections (collapsed by default in detail/drawer, omitted from dashboard card face). 1-12 items; each item requires \`title\` (max 80 chars) and \`body\` (markdown subset, max 8000 chars) and/or nested \`blocks\` (any block type except \`accordion\`). Use for root cause, fix, verification, file issues, evidence, and run logs. \`{"type":"accordion","items":[{"title":"Root cause","body":"## Token rotation race\\n\\n- Second refresh reused a stale cookie."},{"title":"Verification","blocks":[{"type":"results","rows":[{"name":"auth/refresh-token","status":"pass","meta":"14s"}]}]}]}\`
+- \`text\` short formatted markdown-subset block (detail/drawer only; aim <=280 chars, move longer detail to \`accordion\`; over 600 chars auto-collapses into a "Details" accordion). \`{"type":"text","body":"CI is **green** again.\\n\\n- 46/46 passing\\n- Median run: 4m 12s"}\`
+- \`accordion\` collapsible detail sections (collapsed by default in detail/drawer, omitted from dashboard card face). 1-12 items; each item requires \`title\` (max 80 chars) and \`body\` (markdown subset, max 8000 ceiling, advisory warning >2000) and/or nested \`blocks\` (any block type except \`accordion\`). Keep each section brief (bullets/\`key_points\`, a few lines) and link out via \`link_list\` instead of pasting full logs. \`{"type":"accordion","items":[{"title":"Root cause","body":"## Token rotation race\\n\\n- Second refresh reused a stale cookie."},{"title":"Verification","blocks":[{"type":"results","rows":[{"name":"auth/refresh-token","status":"pass","meta":"14s"}]}]}]}\`
 - \`stat_row\` big-number tiles. \`{"type":"stat_row","stats":[{"label":"Tests","value":"45/46","delta":"-1","tone":"warn","sparkline":[40,42,45]}]}\` tone: ok|warn|bad|neutral.
 - \`table\` columns+rows, cell tones. \`{"type":"table","columns":[{"key":"site","label":"Site"},{"key":"ms","label":"ms","align":"right"}],"rows":[{"site":"a.example","ms":{"value":812,"tone":"bad"}}],"caption":"Slowest routes"}\`
 - \`timeline\` dated events. \`{"type":"timeline","events":[{"at":"2026-12-18T15:00:00Z","title":"CI failed","detail":"auth/refresh-token","tone":"bad"}]}\`
@@ -379,7 +425,7 @@ tags are rendered as escaped text; only \`http:\`, \`https:\`,
 - \`key_value\` \`{"type":"key_value","items":[{"key":"Host","value":"home-01"},{"key":"Cost","value":"$240/yr"}]}\`
 - \`image\` \`{"type":"image","src":"https://…/after.png","alt":"After","caption":"After"}\`
 - \`link_list\` \`{"type":"link_list","title":"Sources","links":[{"label":"PR #412","href":"https://…","kind":"pr"}]}\`
-- \`callout\` one highlighted fact. tone: info|warn|risk|money|deadline (bad/error/danger, warning, ok/success/neutral are accepted and normalized). \`{"type":"callout","tone":"deadline","title":"Lapses tonight","body":"Renewal window closes 23:59."}\`
+- \`callout\` one-line flag for a single highlighted fact (title <=60 chars, body <=140 chars; not a report, move detail to \`key_points\` or \`accordion\`). tone: info|warn|risk|money|deadline (bad/error/danger, warning, ok/success/neutral are accepted and normalized). \`{"type":"callout","tone":"deadline","title":"Lapses tonight","body":"Renewal window closes 23:59."}\`
 - \`chart\` line|bar|area. \`{"type":"chart","variant":"bar","series":[{"key":"kcal","label":"Calories"}],"data":[{"day":"Mon","kcal":2140}],"x":"day","goal":2300,"unit":"kcal"}\`
 - \`comparison\` options as columns (column optionId matches a question option; tapping chooses it). \`{"type":"comparison","columns":[{"optionId":"a","label":"Plan A","recommended":true},{"optionId":"b","label":"Plan B"}],"rows":[{"criterion":"Cost","cells":{"a":"$10/mo","b":["$20/mo","annual only"]}}]}\`
 - \`code\` \`{"type":"code","code":"const x = 1","language":"ts","title":"auth.ts","lineNumbers":true,"highlightLines":[1],"maxLines":12}\`
@@ -391,7 +437,7 @@ tags are rendered as escaped text; only \`http:\`, \`https:\`,
 - \`before_after\` two-panel comparison (collapses to single column on mobile). \`before\` and \`after\` each accept \`label?\` (max 60 chars), \`body?\` (markdown subset, max 4000 chars), and/or \`image?\` (\`{src, alt, caption?}\`); each side requires \`body\` or \`image\`. \`{"type":"before_after","before":{"label":"Before","body":"P95: **1,420ms**"},"after":{"label":"After","body":"P95: **310ms**"}}\`
 - \`metric\` single prominent stat card (use \`stat_row\` for multiple). \`{"type":"metric","label":"Checkout P95","value":"310ms","delta":"-78%","tone":"ok","note":"Across 5,000 requests"}\` tone: ok|warn|bad|neutral.
 - \`steps\` vertical workflow stepper (1-16 items; \`title\` max 100 chars, \`detail?\` inline markdown max 400 chars, \`status?\`: done|current|todo). \`{"type":"steps","items":[{"title":"Run migration","status":"done"},{"title":"Canary deploy","detail":"10% traffic","status":"current"},{"title":"Full rollout","status":"todo"}]}\`
-- \`key_points\` highlighted takeaways list with check icons, distinct from \`checklist\` (no done state; optional \`title\` max 80 chars; 1-12 inline-markdown strings, max 280 chars each). \`{"type":"key_points","title":"Takeaways","items":["All 48 specs green","Zero errors during canary"]}\`
+- \`key_points\` highlighted takeaways list with check icons, distinct from \`checklist\` (no done state; optional \`title\` max 80 chars; 1-12 inline-markdown strings, aim <=140 chars each, max 280). Prefer over prose paragraphs. \`{"type":"key_points","title":"Takeaways","items":["All 48 specs green","Zero errors during canary"]}\`
 - \`calendar\` generic month grid for any daily metric, log, or streak (not tied to any specific domain; use for steps, calories, deploys, spend, sleep, focus hours, or habits). \`month?\` (\`YYYY-MM\`; derived from \`days[0].date\` when omitted, required if \`days\` is empty; up to 62 unique \`YYYY-MM-DD\` entries accepted and out-of-month days are ignored in the grid), \`title?\` (max 80 chars), \`unit?\` (max 24 chars), \`days: [{date, value?, label?, tone?, detail?, blocks?}]\` (\`value\` finite number; \`label\` max 40 chars; \`tone\`: ok|warn|bad|neutral|info, explicit tone wins over value heat tint; \`detail\` max 1000 chars; \`blocks?\` nested \`ContentBlock[]\` shown in the selected-day panel, no nested \`calendar\` or \`accordion\`; composable inside \`accordion\` items). Selecting a day reveals its full date, value+unit, label, detail, and nested blocks below the grid.
 
 Example \`calendar\` block (Dec 2026 steps and calories sample; any daily metric works the same way):

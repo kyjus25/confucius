@@ -45,7 +45,7 @@ export const Route = createFileRoute("/components")({
 const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
   {
     name: "text",
-    purpose: "Safe markdown block (headings, lists, code, links).",
+    purpose: "Short safe markdown block (aim <=280 chars; move longer detail to accordion).",
     block: {
       type: "text",
       body: "The rerun finished with **45 of 46** passing.\n\n- Only failure: `auth/refresh-token` on the second rotation\n- See [relay #412](#) for Orin's read",
@@ -177,7 +177,7 @@ const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
   },
   {
     name: "callout",
-    purpose: "One highlighted fact.",
+    purpose: "One-line flag for one fact (title <=60, body <=140).",
     block: {
       type: "callout",
       tone: "money",
@@ -404,7 +404,7 @@ const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
   },
   {
     name: "accordion",
-    purpose: "Collapsible detail sections (detail/drawer only).",
+    purpose: "Collapsible detail sections (brief bullets, link out to full logs).",
     block: {
       type: "accordion",
       items: [
@@ -621,6 +621,38 @@ function ComponentsPage() {
 
         {/* 1. Typed block vocabulary */}
         <TabsContent value="blocks" className="space-y-4">
+          <UiCard className="gap-3 py-4 shadow-none">
+            <CardHeader className="px-4 pb-0">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <CardTitle className="text-sm">Card best practices</CardTitle>
+                <Badge variant="outline" className="text-xs font-normal text-muted-foreground">
+                  Advisory warnings on POST/PATCH
+                </Badge>
+              </div>
+              <CardDescription className="text-xs">
+                Card face = decision or status plus stats/badges. Prefer structured blocks over paragraphs.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="grid grid-cols-1 gap-2 px-4 text-xs sm:grid-cols-2 lg:grid-cols-4">
+              <div className="rounded-lg border bg-muted/30 p-2.5">
+                <p className="font-medium text-foreground">Summary &amp; title</p>
+                <p className="mt-0.5 text-muted-foreground">Title &lt;=60 chars. Summary 1-2 sentences, current state only.</p>
+              </div>
+              <div className="rounded-lg border bg-muted/30 p-2.5">
+                <p className="font-medium text-foreground">Callout &amp; text</p>
+                <p className="mt-0.5 text-muted-foreground">Callout one line (&lt;=140). Text &lt;=280 chars.</p>
+              </div>
+              <div className="rounded-lg border bg-muted/30 p-2.5">
+                <p className="font-medium text-foreground">Accordion detail</p>
+                <p className="mt-0.5 text-muted-foreground">Brief bullets only; link out to full logs via link_list.</p>
+              </div>
+              <div className="rounded-lg border bg-muted/30 p-2.5">
+                <p className="font-medium text-foreground">One card, in place</p>
+                <p className="mt-0.5 text-muted-foreground">One ask per card. Rewrite on update via dedupe_key.</p>
+              </div>
+            </CardContent>
+          </UiCard>
+
           <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2">
             {BLOCK_SAMPLES.map((s) => (
               <BlockShowcase key={s.name} {...s} />
