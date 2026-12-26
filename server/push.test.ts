@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { generateVAPIDKeys } from "web-push"
@@ -29,6 +29,7 @@ import {
   truncateText,
   upsertPushSubscription,
   validateEndpointForDelete,
+  validateOptionalReplacesEndpoint,
   validatePushSubscription,
   type PushSender,
 } from "./push"
@@ -384,6 +385,23 @@ describe("subscription validation and subject derivation", () => {
     expect(() => validateEndpointForDelete(null)).toThrow(ApiError)
   })
 
+  test("validateOptionalReplacesEndpoint accepts omitted/empty or trimmed string and rejects invalid types", () => {
+    expect(validateOptionalReplacesEndpoint(undefined)).toBeUndefined()
+    expect(validateOptionalReplacesEndpoint(null)).toBeUndefined()
+    expect(validateOptionalReplacesEndpoint("   ")).toBeUndefined()
+    expect(validateOptionalReplacesEndpoint(" https://push.example/old ")).toBe("https://push.example/old")
+    for (const bad of [123, {}, [], `https://push.example/${"a".repeat(2049)}`]) {
+      let caught: unknown
+      try {
+        validateOptionalReplacesEndpoint(bad)
+      } catch (e) {
+        caught = e
+      }
+      expect(caught).toBeInstanceOf(ApiError)
+      expect((caught as ApiError).status).toBe(400)
+    }
+  })
+
   test("VAPID subject validation normalizes https origins and enforces real emails", () => {
     expect(normalizeVapidSubject("https://Confucius.Example.com:443/settings?x=1")).toBe("https://confucius.example.com")
     expect(normalizeVapidSubject("https://app.example.com:8443/path")).toBe("https://app.example.com:8443")
@@ -558,27 +576,53 @@ describe("push persistence and delivery (isolated :memory: DB)", () => {
     const ins = db.prepare("INSERT INTO meta (key, value) VALUES (?, ?)")
     ins.run("vapid_public_key", legacy.publicKey)
     ins.run("vapid_private_key", legacy.privateKey)
-    // Keys path under a regular file: mkdir/write must fail.
-    const blocker = join(tempDataDir!, "blocker")
-    writeFileSync(blocker, "x")
-    process.env.CONFUCIUS_VAPID_KEYS_PATH = join(blocker, "vapid-keys.json")
+    // Read-only dir (0500): read returns ENOENT (absent), write returns EACCES (migration failure).
+    const readonlyDir = join(tempDataDir!, "readonly-migration-dir")
+    mkdirSync(readonlyDir, { recursive: true })
+    chmodSync(readonlyDir, 0o500)
+    process.env.CONFUCIUS_VAPID_KEYS_PATH = join(readonlyDir, "vapid-keys.json")
 
     const warnSpy = spyOn(console, "warn").mockImplementation(() => {})
     try {
       expect(getPushConfig().publicKey).toBe(legacy.publicKey)
       expect(warnSpy).toHaveBeenCalled()
-      for (const call of warnSpy.mock.calls) {
-        expect(call.join(" ")).not.toContain(legacy.privateKey)
+      const messages = warnSpy.mock.calls.map((c) => c.join(" "))
+      expect(messages.some((m) => /Could not migrate VAPID keys/.test(m))).toBe(true)
+      for (const msg of messages) {
+        expect(msg).not.toContain(legacy.privateKey)
       }
     } finally {
       warnSpy.mockRestore()
+      chmodSync(readonlyDir, 0o700)
+      rmSync(readonlyDir, { recursive: true, force: true })
     }
     // Meta copy retained for the retry; nothing rotated.
     const row = db.prepare("SELECT value FROM meta WHERE key = 'vapid_private_key'").get() as { value: string }
     expect(row.value).toBe(legacy.privateKey)
   })
 
-  test("corrupt keys file with no meta copy refuses to rotate; with meta it is repaired", () => {
+  test("generation branch throws without writing meta when path exists on link but is unreadable", () => {
+    const dangling = join(tempDataDir!, "dangling-vapid-keys.json")
+    symlinkSync(join(tempDataDir!, "missing-vapid-target.json"), dangling)
+    process.env.CONFUCIUS_VAPID_KEYS_PATH = dangling
+
+    const warnSpy = spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      // readFileSync follows dangling symlink -> ENOENT (absent), then linkSync fails EEXIST ("exists"),
+      // and reread is not valid -> must throw without falling into catch/meta fallback.
+      expect(() => getPushConfig()).toThrow(/appeared during generation but is unreadable or invalid/)
+      expect(warnSpy).not.toHaveBeenCalled()
+    } finally {
+      warnSpy.mockRestore()
+      rmSync(dangling, { force: true })
+    }
+    const metaRows = ensureMigrated()
+      .prepare("SELECT key FROM meta WHERE key IN ('vapid_public_key', 'vapid_private_key')")
+      .all() as { key: string }[]
+    expect(metaRows).toEqual([])
+  })
+
+  test("corrupt keys file with no meta copy refuses to rotate; with meta it is repaired after verification", () => {
     writeFileSync(vapidKeysPath(), "not json")
     expect(() => getPushConfig()).toThrow(/Refusing to generate replacement keys/)
     expect(readFileSync(vapidKeysPath(), "utf8")).toBe("not json")
@@ -591,12 +635,37 @@ describe("push persistence and delivery (isolated :memory: DB)", () => {
     const warnSpy = spyOn(console, "warn").mockImplementation(() => {})
     try {
       expect(getPushConfig().publicKey).toBe(legacy.publicKey)
+      const messages = warnSpy.mock.calls.map((c) => c.join(" "))
+      expect(messages.some((m) => /Repaired unreadable VAPID keys file/.test(m))).toBe(true)
     } finally {
       warnSpy.mockRestore()
     }
     const stored = JSON.parse(readFileSync(vapidKeysPath(), "utf8")) as { publicKey: string; privateKey: string }
     expect(stored).toEqual({ publicKey: legacy.publicKey, privateKey: legacy.privateKey })
     expect(statSync(vapidKeysPath()).mode & 0o777).toBe(0o600)
+    const metaRows = db
+      .prepare("SELECT key FROM meta WHERE key IN ('vapid_public_key', 'vapid_private_key')")
+      .all() as { key: string }[]
+    expect(metaRows).toEqual([])
+
+    // Repair write failure keeps meta and warns without leaking private key.
+    ins.run("vapid_public_key", legacy.publicKey)
+    ins.run("vapid_private_key", legacy.privateKey)
+    const blocker = join(tempDataDir!, "repair-blocker")
+    writeFileSync(blocker, "x")
+    process.env.CONFUCIUS_VAPID_KEYS_PATH = join(blocker, "vapid-keys.json")
+    const repairWarnSpy = spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      expect(getPushConfig().publicKey).toBe(legacy.publicKey)
+      const messages = repairWarnSpy.mock.calls.map((c) => c.join(" "))
+      expect(messages.some((m) => /could not be repaired/.test(m))).toBe(true)
+      for (const msg of messages) expect(msg).not.toContain(legacy.privateKey)
+    } finally {
+      repairWarnSpy.mockRestore()
+      rmSync(blocker, { force: true })
+    }
+    const retained = db.prepare("SELECT value FROM meta WHERE key = 'vapid_private_key'").get() as { value: string }
+    expect(retained.value).toBe(legacy.privateKey)
   })
 
   test("upsert, idempotent delete, and wipeEverything clear push_subscriptions", () => {
@@ -773,6 +842,77 @@ describe("push persistence and delivery (isolated :memory: DB)", () => {
     const endpoints = listPushSubscriptions().map((r) => r.endpoint)
     expect(endpoints).toContain(mk(MAX_PUSH_SUBSCRIPTIONS).endpoint)
     expect(endpoints).not.toContain(mk(1).endpoint)
+  })
+
+  test("at cap, upsertPushSubscription with replacesEndpoint atomically replaces old endpoint", () => {
+    const mk = (i: number) => ({
+      endpoint: `https://push.example/cap-device-${i}`,
+      keys: { p256dh: `k${i}`, auth: `a${i}` },
+    })
+    for (let i = 0; i < MAX_PUSH_SUBSCRIPTIONS; i++) upsertPushSubscription(mk(i), "ua")
+    expect(countPushSubscriptions()).toBe(MAX_PUSH_SUBSCRIPTIONS)
+
+    const rotated = {
+      endpoint: "https://push.example/cap-device-rotated",
+      keys: { p256dh: "k-rot", auth: "a-rot" },
+    }
+    upsertPushSubscription(rotated, "ua-rot", { replacesEndpoint: mk(0).endpoint })
+    expect(countPushSubscriptions()).toBe(MAX_PUSH_SUBSCRIPTIONS)
+    const endpoints = listPushSubscriptions().map((r) => r.endpoint)
+    expect(endpoints).toContain(rotated.endpoint)
+    expect(endpoints).not.toContain(mk(0).endpoint)
+
+    // Passing the same endpoint as replacesEndpoint refreshes in place without deleting.
+    const createdBefore = listPushSubscriptions().find((r) => r.endpoint === rotated.endpoint)?.created_at
+    upsertPushSubscription(
+      { endpoint: rotated.endpoint, keys: { p256dh: "k-rot-2", auth: "a-rot-2" } },
+      "ua-rot-2",
+      { replacesEndpoint: rotated.endpoint },
+    )
+    expect(countPushSubscriptions()).toBe(MAX_PUSH_SUBSCRIPTIONS)
+    const refreshed = listPushSubscriptions().find((r) => r.endpoint === rotated.endpoint)
+    expect(refreshed?.p256dh).toBe("k-rot-2")
+    expect(refreshed?.created_at).toBe(createdBefore)
+  })
+
+  test("sendPushToAll refreshes last_seen_at on successful delivery so active devices resist cap pruning", async () => {
+    const activeEndpoint = "https://push.example/active"
+    const failingEndpoint = "https://push.example/failing"
+    upsertPushSubscription({ endpoint: activeEndpoint, keys: { p256dh: "k1", auth: "a1" } }, "ua")
+    upsertPushSubscription({ endpoint: failingEndpoint, keys: { p256dh: "k2", auth: "a2" } }, "ua")
+
+    const staleIso = new Date(Date.now() - 181 * 24 * 60 * 60 * 1000).toISOString()
+    ensureMigrated().prepare("UPDATE push_subscriptions SET last_seen_at = ?").run(staleIso)
+
+    const sender: PushSender = async (sub) => {
+      if (sub.endpoint === failingEndpoint) throw Object.assign(new Error("Temporary error"), { statusCode: 500 })
+      return { statusCode: 201 }
+    }
+    const errSpy = spyOn(console, "error").mockImplementation(() => {})
+    try {
+      const res = await sendPushToAll(buildCardPushPayload(sampleCard(), 1), { sender })
+      expect(res).toEqual({ sent: 1, failed: 1, pruned: 0 })
+    } finally {
+      errSpy.mockRestore()
+    }
+
+    const rows = listPushSubscriptions()
+    const activeRow = rows.find((r) => r.endpoint === activeEndpoint)
+    const failingRow = rows.find((r) => r.endpoint === failingEndpoint)
+    expect(activeRow?.last_seen_at).not.toBe(staleIso)
+    expect(Date.parse(activeRow!.last_seen_at)).toBeGreaterThan(Date.parse(staleIso))
+    expect(failingRow?.last_seen_at).toBe(staleIso)
+
+    // Fill to cap and add one more: failing (still stale) is evicted, active survives.
+    for (let i = 0; i < MAX_PUSH_SUBSCRIPTIONS - 2; i++) {
+      upsertPushSubscription({ endpoint: `https://push.example/fill-${i}`, keys: { p256dh: `kf${i}`, auth: `af${i}` } }, "ua")
+    }
+    expect(countPushSubscriptions()).toBe(MAX_PUSH_SUBSCRIPTIONS)
+    upsertPushSubscription({ endpoint: "https://push.example/new-device", keys: { p256dh: "kn", auth: "an" } }, "ua")
+    expect(countPushSubscriptions()).toBe(MAX_PUSH_SUBSCRIPTIONS)
+    const endpoints = listPushSubscriptions().map((r) => r.endpoint)
+    expect(endpoints).toContain(activeEndpoint)
+    expect(endpoints).not.toContain(failingEndpoint)
   })
 
   test("stale subscriptions are not pruned while under the cap", () => {

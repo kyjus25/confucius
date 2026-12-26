@@ -244,6 +244,15 @@ export function validateEndpointForDelete(raw: unknown): string {
   return endpoint
 }
 
+export function validateOptionalReplacesEndpoint(raw: unknown): string | undefined {
+  if (raw === undefined || raw === null) return undefined
+  if (typeof raw !== "string") throw badRequest("replacesEndpoint must be a string")
+  const endpoint = raw.trim()
+  if (!endpoint) return undefined
+  if (endpoint.length > 2048) throw badRequest("replacesEndpoint is too long")
+  return endpoint
+}
+
 function normalizeHttpsVapidSubject(candidate: string): string | null {
   try {
     const u = new URL(candidate)
@@ -472,8 +481,15 @@ function resolveStoredVapidKeys(): VapidKeys {
     if (meta) {
       try {
         writeVapidKeysFile(path, meta, true)
-        deleteMetaVapidKeys()
-        console.warn(`[confucius] Repaired unreadable VAPID keys file ${path} from the SQLite meta copy`)
+        const reread = readVapidKeysFile(path)
+        if (reread.state === "valid" && reread.keys.publicKey === meta.publicKey && reread.keys.privateKey === meta.privateKey) {
+          deleteMetaVapidKeys()
+          console.warn(`[confucius] Repaired unreadable VAPID keys file ${path} from the SQLite meta copy`)
+        } else {
+          console.warn(
+            `[confucius] Repaired VAPID keys file ${path} could not be verified; keeping the SQLite meta copy and retrying on next use`,
+          )
+        }
       } catch (err) {
         console.warn(
           `[confucius] VAPID keys file ${path} is unreadable and could not be repaired (${errMessage(err)}); using the SQLite meta copy for now`,
@@ -514,14 +530,9 @@ function resolveStoredVapidKeys(): VapidKeys {
   }
 
   const generated = generateVAPIDKeys()
+  let result: "written" | "exists"
   try {
-    const result = writeVapidKeysFile(path, generated, false)
-    if (result === "exists") {
-      const reread = readVapidKeysFile(path)
-      if (reread.state === "valid") return reread.keys
-      throw new Error(`VAPID keys file at ${path} appeared during generation but is unreadable or invalid`)
-    }
-    return generated
+    result = writeVapidKeysFile(path, generated, false)
   } catch (err) {
     console.warn(
       `[confucius] Could not write VAPID keys file ${path} (${errMessage(err)}); storing generated keys in SQLite meta as a fallback so they survive restarts`,
@@ -534,6 +545,12 @@ function resolveStoredVapidKeys(): VapidKeys {
     tx()
     return generated
   }
+  if (result === "exists") {
+    const reread = readVapidKeysFile(path)
+    if (reread.state === "valid") return reread.keys
+    throw new Error(`VAPID keys file at ${path} appeared during generation but is unreadable or invalid`)
+  }
+  return generated
 }
 
 function getVapidConfig(): VapidConfig {
@@ -616,17 +633,26 @@ export function getPushConfig(): { publicKey: string; subscriptionCount: number 
 
 /**
  * Register or refresh a subscription. Distinct endpoints are capped at
- * MAX_PUSH_SUBSCRIPTIONS; refreshing a known endpoint always works. At
- * the cap, subscriptions unseen for PUSH_SUBSCRIPTION_STALE_MS are pruned
- * first (a quiet device is only evicted under cap pressure, never just
- * for age). Still full after pruning: 409, and the owner disables an old
+ * MAX_PUSH_SUBSCRIPTIONS; refreshing a known endpoint or atomically
+ * replacing an old one (replacesEndpoint) always works. At the cap,
+ * subscriptions unseen for PUSH_SUBSCRIPTION_STALE_MS are pruned first
+ * (a quiet device is only evicted under cap pressure, never just for
+ * age). Still full after pruning: 409, and the owner disables an old
  * device to make room. Dead endpoints are also pruned on 404/410 at send.
  */
-export function upsertPushSubscription(sub: PushSubscriptionInput, userAgent: string): void {
+export function upsertPushSubscription(
+  sub: PushSubscriptionInput,
+  userAgent: string,
+  opts?: { replacesEndpoint?: string },
+): void {
   const db = ensureMigrated()
   const now = new Date()
   const nowIso = now.toISOString()
+  const replacesEndpoint = opts?.replacesEndpoint?.trim() || undefined
   const tx = db.transaction(() => {
+    if (replacesEndpoint && replacesEndpoint !== sub.endpoint) {
+      db.prepare("DELETE FROM push_subscriptions WHERE endpoint = ?").run(replacesEndpoint)
+    }
     const existing = db.prepare("SELECT 1 FROM push_subscriptions WHERE endpoint = ?").get(sub.endpoint)
     if (!existing && countPushSubscriptions() >= MAX_PUSH_SUBSCRIPTIONS) {
       const cutoff = new Date(now.getTime() - PUSH_SUBSCRIPTION_STALE_MS).toISOString()
@@ -711,6 +737,13 @@ export async function sendPushToAll(
           reqOpts,
         )
         sent++
+        try {
+          ensureMigrated()
+            .prepare("UPDATE push_subscriptions SET last_seen_at = ? WHERE endpoint = ?")
+            .run(new Date().toISOString(), row.endpoint)
+        } catch {
+          // Best-effort freshness update; never fail a completed push send.
+        }
       } catch (err: unknown) {
         const statusCode = typeof err === "object" && err !== null && "statusCode" in err ? Number((err as { statusCode?: unknown }).statusCode) : undefined
         if (statusCode === 404 || statusCode === 410) {

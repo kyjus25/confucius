@@ -23,6 +23,7 @@ process.env.CONFUCIUS_DB_PATH = join(tempDir, "test.db")
 process.env.DATA_DIR = tempDir
 
 const db = await import("./db")
+const enrollHandler = (await import("./routes/api/agents/enroll.post")).default
 
 beforeEach(() => {
   db.wipeEverything()
@@ -104,10 +105,9 @@ describe("assertEnrollableWakeUrl", () => {
     expect(() => db.assertEnrollableWakeUrl("   ")).not.toThrow()
   })
 
-  test("accepts http only for loopback hosts", () => {
+  test("accepts http only for exact loopback hosts", () => {
     for (const url of [
       "http://localhost:18765/wake",
-      "http://receiver.localhost:18765/wake",
       "http://127.0.0.1:18765/wake",
       "http://[::1]:18765/wake",
     ]) {
@@ -115,16 +115,89 @@ describe("assertEnrollableWakeUrl", () => {
     }
   })
 
-  test("rejects plain http and other schemes with a clear error", () => {
+  test("rejects plain http, .localhost subdomains, and other schemes with a clear 400 error", () => {
     for (const url of [
       "http://receiver.example/wake",
       "http://192.168.1.10:18765/wake",
+      "http://.localhost:18765/wake",
+      "http://foo.localhost:18765/wake",
       "http://localhost.evil.example/wake",
       "ftp://receiver.example/wake",
       "ws://receiver.example/wake",
     ]) {
-      expect(() => db.assertEnrollableWakeUrl(url)).toThrow("Wake URL must use https")
+      let caught: any
+      try {
+        db.assertEnrollableWakeUrl(url)
+      } catch (e) {
+        caught = e
+      }
+      expect(caught).toBeInstanceOf(Error)
+      expect(caught.message).toContain("Wake URL must use https")
+      expect(caught.status).toBe(400)
     }
     expect(() => db.assertEnrollableWakeUrl("not a url")).toThrow("Wake URL must be a valid URL")
+  })
+
+  test("rejects embedded credentials for any scheme with a clear 400 error", () => {
+    for (const url of [
+      "https://user:pass@receiver.example/wake",
+      "https://user@receiver.example/wake",
+      "https://:pass@receiver.example/wake",
+      "http://user:pass@localhost:18765/wake",
+    ]) {
+      let caught: any
+      try {
+        db.assertEnrollableWakeUrl(url)
+      } catch (e) {
+        caught = e
+      }
+      expect(caught).toBeInstanceOf(Error)
+      expect(caught.message).toContain("Wake URL must not include embedded credentials")
+      expect(caught.status).toBe(400)
+    }
+  })
+})
+
+describe("POST /api/agents/enroll", () => {
+  test("validates wakeUrl before redeeming the single-use enrollment token", async () => {
+    const setup = db.completeSetup({ firstName: "Justin", lastName: "Test" })
+    const enrollmentToken = setup.enrollmentToken!
+    const callEnroll = (body: Record<string, unknown>) =>
+      enrollHandler({
+        req: new Request("http://localhost/api/agents/enroll", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+      } as any) as Promise<Response>
+
+    // Rejected wake URLs return 400 and leave the single-use token intact.
+    for (const badWakeUrl of [
+      "http://receiver.example/wake",
+      "http://foo.localhost:18765/wake",
+      "https://user:pass@receiver.example/wake",
+    ]) {
+      const res = await callEnroll({ name: "Dexter", wakeUrl: badWakeUrl, enrollmentToken })
+      expect(res.status).toBe(400)
+    }
+
+    // Same token still succeeds with a valid https wakeUrl.
+    const okRes = await callEnroll({
+      name: "Dexter",
+      wakeUrl: "https://receiver.example/wake",
+      enrollmentToken,
+    })
+    expect(okRes.status).toBe(200)
+    const okJson = (await okRes.json()) as { id: string; token: string; wakeSecret?: string }
+    expect(okJson.token).toMatch(/^cfx_/)
+    expect(okJson.wakeSecret).toMatch(/^cfw_/)
+
+    // Token is now consumed and cannot be reused.
+    const reuseRes = await callEnroll({
+      name: "Dexter 2",
+      wakeUrl: "https://receiver.example/wake",
+      enrollmentToken,
+    })
+    expect(reuseRes.status).toBe(401)
   })
 })

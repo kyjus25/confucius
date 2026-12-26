@@ -56,8 +56,12 @@ self.addEventListener("push", (event) => {
   }
 
   const title = "Confucius"
+  const body =
+    typeof payload.kind === "string" && Object.hasOwn(GENERIC_PUSH_BODIES, payload.kind)
+      ? GENERIC_PUSH_BODIES[payload.kind]
+      : "Open Confucius to see what needs attention."
   const options = {
-    body: GENERIC_PUSH_BODIES[payload.kind] || "Open Confucius to see what needs attention.",
+    body,
     icon: payload.icon || "/icon-192.png",
     badge: payload.badge || "/badge-96.png",
     tag: payload.tag || undefined,
@@ -171,6 +175,10 @@ self.addEventListener("pushsubscriptionchange", (event) => {
         return
       }
 
+      const oldEndpoint =
+        event.oldSubscription && event.oldSubscription.endpoint ? event.oldSubscription.endpoint : null
+      const replacesEndpoint = oldEndpoint && oldEndpoint !== json.endpoint ? oldEndpoint : undefined
+
       let postRes
       try {
         postRes = await fetch("/api/push/subscriptions", {
@@ -182,6 +190,7 @@ self.addEventListener("pushsubscriptionchange", (event) => {
               endpoint: json.endpoint,
               keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
             },
+            ...(replacesEndpoint ? { replacesEndpoint } : {}),
           }),
         })
       } catch {
@@ -194,17 +203,6 @@ self.addEventListener("pushsubscriptionchange", (event) => {
           } catch {}
         }
         return
-      }
-
-      const oldEndpoint =
-        event.oldSubscription && event.oldSubscription.endpoint ? event.oldSubscription.endpoint : null
-      if (oldEndpoint && oldEndpoint !== json.endpoint) {
-        await fetch("/api/push/subscriptions", {
-          method: "DELETE",
-          credentials: "same-origin",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ endpoint: oldEndpoint }),
-        }).catch(() => {})
       }
     })().catch(() => {}),
   )

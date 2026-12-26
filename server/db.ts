@@ -429,9 +429,12 @@ export function assertEnrollableWakeUrl(wakeUrl?: string): void {
   const raw = wakeUrl?.trim(); if (!raw) return
   let url: URL
   try { url = new URL(raw) } catch { throw Object.assign(new Error("Wake URL must be a valid URL"), { status: 400 }) }
+  if (url.username || url.password) {
+    throw Object.assign(new Error("Wake URL must not include embedded credentials"), { status: 400 })
+  }
   if (url.protocol === "https:") return
   const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "")
-  const loopback = host === "localhost" || host.endsWith(".localhost") || host === "127.0.0.1" || host === "::1"
+  const loopback = host === "localhost" || host === "127.0.0.1" || host === "::1"
   if (url.protocol === "http:" && loopback) return
   throw Object.assign(new Error("Wake URL must use https (http is allowed only for localhost); omit wakeUrl to poll instead"), { status: 400 })
 }
