@@ -14,6 +14,7 @@ import { SCHEMA_VERSION } from "@/lib/types"
 import { cleanupLocalPushSubscription, usePushNotifications } from "@/lib/pwa"
 import { Page, PageTitle } from "@/components/page"
 import { WebhooksCard } from "@/components/settings/webhooks-card"
+import { BackupSection } from "@/components/backup-section"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
@@ -53,6 +54,8 @@ const ENDPOINTS = [
   ["POST", "/api/cards/:id/snooze", "Defer card"],
   ["GET", "/api/webhooks", "Signed outbound webhooks (owner only)"],
   ["GET", "/api/schema", `Versioned component + card schema (v${SCHEMA_VERSION})`],
+  ["GET", "/api/backup/export?format=json|sqlite", "Export backup (owner only)"],
+  ["POST", "/api/backup/import", "Dry-run or restore backup (owner only)"],
   ["GET", "/health", "Liveness + SQLite WAL status"],
 ] as const
 
@@ -537,6 +540,8 @@ function SettingsPage() {
             </ul>
           </CardContent>
         </Card>
+
+        <BackupSection />
 
         <DangerZoneCard />
       </div>

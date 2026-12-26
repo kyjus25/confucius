@@ -21,6 +21,10 @@ export function dataDir(): string {
   return process.env.DATA_DIR || "data"
 }
 
+export function backupsDir(): string {
+  return join(dataDir(), "backups")
+}
+
 export function dbPath(): string {
   if (process.env.CONFUCIUS_DB_PATH) return process.env.CONFUCIUS_DB_PATH
   return join(dataDir(), "confucius.db")
@@ -987,6 +991,25 @@ export function wipeEverything(): void {
 /** Is `id` a registered agent? (source_agent validation.) */
 export function isKnownAgent(id: string): boolean {
   try { return !!ensureMigrated().prepare("SELECT 1 FROM agents WHERE id=?").get(id) } catch { return AGENT_SEEDS.some((a) => a.id === id) }
+}
+
+/** Close the cached SQLite handle and clear migration state (checkpointing WAL first). */
+export function closeDb(): void {
+  if (g.__confuciusDb) {
+    try {
+      if (dbPath() !== ":memory:") g.__confuciusDb.exec("PRAGMA wal_checkpoint(TRUNCATE)")
+    } catch {}
+    try { g.__confuciusDb.close() } catch {}
+  }
+  g.__confuciusDb = undefined
+  g.__confuciusMigrated = false
+  g.__confuciusMigratedVersion = undefined
+}
+
+/** Safely close and reopen the SQLite handle, running any pending migrations. */
+export function reopenDb(): Database {
+  closeDb()
+  return ensureMigrated()
 }
 
 /** Close and reset the cached SQLite handle (for isolated unit tests). */

@@ -262,8 +262,9 @@ const parseJsonSafe = <T,>(raw: unknown, fallback: T): T => {
   }
 }
 
-/** Rebuild cards_fts from existing cards, chat_messages, and card_history. */
-export function backfillSearchIndex(db: Database): void {
+/** Populate cards_fts from existing cards, chat_messages, and card_history.
+ * Caller may invoke this inside an existing transaction. */
+export function populateSearchIndex(db: Database): void {
   const cards = db
     .prepare("SELECT id, title, short_title, summary, tags, components FROM cards")
     .all() as {
@@ -299,19 +300,24 @@ export function backfillSearchIndex(db: Database): void {
     else histMap.set(h.card_id, [h.note])
   }
 
+  db.exec("DELETE FROM cards_fts")
+  const ins = db.prepare(
+    `INSERT INTO cards_fts (card_id, title, short_title, summary, tags, components_text, chat_text, history_text)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  )
+  for (const c of cards) {
+    const tags = parseJsonSafe<string[]>(c.tags, []).join(" ")
+    const componentsText = extractBlockText(parseJsonSafe<unknown[]>(c.components, []))
+    const chatText = (chatMap.get(c.id) ?? []).join(" ")
+    const historyText = (histMap.get(c.id) ?? []).join(" ")
+    ins.run(c.id, c.title ?? "", c.short_title ?? "", c.summary ?? "", tags, componentsText, chatText, historyText)
+  }
+}
+
+/** Rebuild cards_fts from existing cards, chat_messages, and card_history. */
+export function backfillSearchIndex(db: Database): void {
   const tx = db.transaction(() => {
-    db.exec("DELETE FROM cards_fts")
-    const ins = db.prepare(
-      `INSERT INTO cards_fts (card_id, title, short_title, summary, tags, components_text, chat_text, history_text)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-    for (const c of cards) {
-      const tags = parseJsonSafe<string[]>(c.tags, []).join(" ")
-      const componentsText = extractBlockText(parseJsonSafe<unknown[]>(c.components, []))
-      const chatText = (chatMap.get(c.id) ?? []).join(" ")
-      const historyText = (histMap.get(c.id) ?? []).join(" ")
-      ins.run(c.id, c.title ?? "", c.short_title ?? "", c.summary ?? "", tags, componentsText, chatText, historyText)
-    }
+    populateSearchIndex(db)
   })
   tx()
 }

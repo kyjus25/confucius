@@ -5,6 +5,9 @@ import type {
   Agent,
   Answer,
   Attachment,
+  BackupDryRunResult,
+  BackupFormat,
+  BackupImportResult,
   CalendarEvent,
   Card,
   SearchResponse,
@@ -122,4 +125,25 @@ export const api = {
     req<WebhookDelivery[]>(`/api/webhooks/${encodeURIComponent(id)}/deliveries`),
   testWebhook: (id: string) =>
     post<WebhookDelivery>(`/api/webhooks/${encodeURIComponent(id)}/test`),
+  backupExportUrl: (format: BackupFormat) => `/api/backup/export?format=${encodeURIComponent(format)}`,
+  async dryRunBackupImport(file: File): Promise<BackupDryRunResult> {
+    const form = new FormData()
+    form.append("file", file)
+    form.append("dry_run", "1")
+    form.append("mode", "replace")
+    const res = await fetch("/api/backup/import?dry_run=1", { method: "POST", body: form })
+    const body = (await res.json().catch(() => null)) as (BackupDryRunResult & { error?: string }) | null
+    if (!res.ok) throw new ApiError(res.status, body?.error ?? `Dry-run failed (${res.status})`)
+    return body as BackupDryRunResult
+  },
+  async importBackup(file: File, confirmToken: string): Promise<BackupImportResult> {
+    const form = new FormData()
+    form.append("file", file)
+    form.append("mode", "replace")
+    form.append("confirm_token", confirmToken)
+    const res = await fetch("/api/backup/import", { method: "POST", body: form })
+    const body = (await res.json().catch(() => null)) as (BackupImportResult & { error?: string }) | null
+    if (!res.ok) throw new ApiError(res.status, body?.error ?? `Restore failed (${res.status})`)
+    return body as BackupImportResult
+  },
 }

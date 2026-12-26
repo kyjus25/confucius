@@ -168,6 +168,7 @@ export function useLiveSync(enabled = true) {
         })
       sse.addEventListener("attachment.created", () => { invalidate("attachments"); invalidate("cards") })
       sse.addEventListener("profile.updated", () => invalidate("me"))
+      sse.addEventListener("instance.restored", () => invalidate("all"))
       sse.addEventListener("instance.wiped", () => {
         // Everything is gone, including this session. A cache
         // invalidation alone leaves the shell up with a cached me

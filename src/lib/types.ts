@@ -126,6 +126,23 @@ export const SEARCH_MAX_LIMIT = 100
 export const SEARCH_SNIPPET_MAX_CHARS = 160
 export const SEARCH_QUERY_MAX_CHARS = 500
 
+export const BACKUP_FORMAT = "confucius-backup" as const
+export const BACKUP_VERSION = 1 as const
+export const BACKUP_MAX_IMPORT_BYTES = 50 * 1024 * 1024
+export const BACKUP_MAX_ATTACHMENT_FILE_BYTES = 5 * 1024 * 1024
+export const BACKUP_MAX_ATTACHMENT_TOTAL_BYTES = 25 * 1024 * 1024
+export const BACKUP_CONFIRM_TTL_MS = 10 * 60 * 1000
+export const BACKUP_ROLLBACK_KEEP = 3
+export const BACKUP_JSON_EXCLUDED_SECRETS = [
+  "api_keys",
+  "agents.wake_token",
+  "webhooks.secret",
+  "enrollment_tokens",
+  "wake_targets",
+  "push_subscriptions",
+  "vapid_keys",
+] as const
+
 export type AgentId = "sage" | "atlas" | "wren" | "pm-check" | "pr-watcher" | "e2e-watcher" | "orin" | (string & {})
 
 /** Intent drives placement: decide/act land in the inbox (needs
@@ -608,4 +625,224 @@ export interface Card {
   attachments: Attachment[]
   decision?: Decision
   resolution?: Resolution
+}
+
+// ---- Backup / export / import ----
+
+export type BackupFormat = "json" | "sqlite"
+export type BackupImportMode = "replace"
+
+export interface BackupSkippedAttachment {
+  id: string
+  name: string
+  bytes: number | null
+  reason: string
+}
+
+export interface BackupCounts {
+  cards: number
+  agents: number
+  calendar_events: number
+  chat: number
+  responses: number
+  card_history: number
+  attachments: number
+  attachments_with_data?: number
+  users?: number
+  block_submissions?: number
+  webhooks?: number
+  webhook_deliveries?: number
+}
+
+export interface BackupUserRow {
+  id: string
+  first_name: string
+  last_name: string
+  created_at: string
+}
+
+export interface BackupAgentRow {
+  id: string
+  name: string
+  description: string
+  owner: string | null
+  wake_url: string | null
+  last_seen: string | null
+  created_at: string
+}
+
+export interface BackupCardRow {
+  id: string
+  schema_version: number
+  created_at: string
+  updated_at: string
+  expires_at: string | null
+  deadline: string | null
+  source_agent: string
+  intent: string
+  title: string
+  short_title: string | null
+  summary: string
+  recommendation: string | null
+  waiting_on: string | null
+  urgency: string
+  tags: string
+  status: string
+  snoozed_until: string | null
+  dedupe_key: string
+  change_note: string | null
+  links: string
+  relates_to: string
+  components: string
+  questions: string
+  provenance: string
+  history_summary: string
+  resolution: string | null
+}
+
+export interface BackupCalendarEventRow {
+  id: string
+  card_id: string
+  source_agent: string | null
+  title: string
+  start_at: string
+  end_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface BackupCardHistoryRow {
+  id?: number
+  card_id: string
+  at: string
+  who: string
+  kind: string
+  note: string
+}
+
+export interface BackupResponseRow {
+  id: string
+  card_id: string
+  round: number
+  at: string
+  option_id: string | null
+  option_label: string | null
+  note: string | null
+  delivery: string
+  attempts: number
+  last_attempt_at: string | null
+  answers: string
+}
+
+export interface BackupChatRow {
+  id: string
+  card_id: string
+  at: string
+  from_principal: string
+  body: string
+  suggestion: string | null
+  pending: number
+}
+
+export interface BackupAttachmentRow {
+  id: string
+  card_id: string | null
+  chat_message_id: string | null
+  name: string
+  size: string
+  mime: string
+  from_principal: string
+  bytes: number | null
+  created_at: string
+  data_base64?: string
+}
+
+export interface BackupBlockSubmissionRow {
+  card_id: string
+  block_id: string
+  kind: BlockSubmissionKind
+  payload: string
+  created_at: string
+  updated_at: string
+}
+
+export interface BackupWebhookRow {
+  id: string
+  label: string
+  url: string
+  events: string
+  enabled: number
+  created_at: string
+}
+
+export interface BackupWebhookDeliveryRow {
+  id: string
+  webhook_id: string
+  event_type: string
+  card_id: string | null
+  payload: string
+  status: WebhookDeliveryStatus
+  attempts: number
+  last_status_code: number | null
+  last_error: string | null
+  next_retry_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface BackupJsonEnvelope {
+  format: typeof BACKUP_FORMAT
+  version: typeof BACKUP_VERSION
+  exported_at: string
+  schema_version: number
+  excluded_secrets: readonly string[]
+  tables: {
+    users?: BackupUserRow[]
+    agents: BackupAgentRow[]
+    cards: BackupCardRow[]
+    card_history?: BackupCardHistoryRow[]
+    calendar_events: BackupCalendarEventRow[]
+    chat: BackupChatRow[]
+    responses: BackupResponseRow[]
+    block_submissions?: BackupBlockSubmissionRow[]
+    webhooks?: BackupWebhookRow[]
+    webhook_deliveries?: BackupWebhookDeliveryRow[]
+    attachments: BackupAttachmentRow[]
+  }
+  manifest: {
+    attachments_included: number
+    attachments_total_bytes: number
+    max_file_bytes: number
+    max_total_bytes: number
+    skipped: BackupSkippedAttachment[]
+  }
+}
+
+export interface BackupDryRunResult {
+  dry_run: true
+  format: BackupFormat
+  mode: BackupImportMode
+  schema_version: number
+  current_schema_version: number
+  exported_at: string | null
+  counts: BackupCounts
+  existing_counts: BackupCounts
+  conflicts: string[]
+  skipped: BackupSkippedAttachment[]
+  warnings: string[]
+  confirm_token: string
+  confirm_expires_at: string
+}
+
+export interface BackupImportResult {
+  ok: true
+  format: BackupFormat
+  mode: BackupImportMode
+  schema_version: number
+  counts: BackupCounts
+  skipped: BackupSkippedAttachment[]
+  warnings: string[]
+  rollback_snapshot: string
+  owner_key_preserved: boolean
+  restart_required: boolean
 }
