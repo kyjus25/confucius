@@ -6,7 +6,8 @@ import * as React from "react"
 import { useNavigate, useRouterState } from "@tanstack/react-router"
 import { ChevronsUpDownIcon, KeyboardIcon, LogOutIcon, MonitorIcon, MoonIcon, SettingsIcon, SunIcon } from "lucide-react"
 import { useTheme } from "next-themes"
-import { useLogout, useMe } from "@/lib/queries"
+import { useLiveStatus, useLogout, useMe } from "@/lib/queries"
+import { useInstanceHost } from "@/lib/use-instance-host"
 import { SidebarMenuButton } from "@/components/ui/sidebar"
 import {
   DropdownMenu,
@@ -20,7 +21,6 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { LiveStatusDot, liveStatusMeta } from "@/components/card/meta"
-import { useLiveStatus } from "@/lib/queries"
 
 export function AppSidebarUserMenu({ initialOpen = false }: { initialOpen?: boolean }) {
   const { data: me } = useMe()
@@ -30,6 +30,7 @@ export function AppSidebarUserMenu({ initialOpen = false }: { initialOpen?: bool
   const [open, setOpen] = React.useState(initialOpen)
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const name = me?.name ?? "Owner"
+  const host = useInstanceHost()
   const liveStatus = useLiveStatus()
   // Close on route change and when a card drawer opens; Radix
   // handles outside click and Escape (wired explicitly below too).
@@ -60,7 +61,7 @@ export function AppSidebarUserMenu({ initialOpen = false }: { initialOpen?: bool
           </span>
           <div className="grid flex-1 text-left text-sm leading-tight">
             <span className="truncate font-medium">{name}</span>
-            <span className="truncate text-xs text-muted-foreground">confucius.example.com</span>
+            <span className="truncate text-xs text-muted-foreground">{host || "\u00A0"}</span>
           </div>
           <ChevronsUpDownIcon className="ml-auto size-4" />
         </SidebarMenuButton>
@@ -93,7 +94,7 @@ export function AppSidebarUserMenu({ initialOpen = false }: { initialOpen?: bool
           </span>
           <div className="min-w-0">
             <p className="truncate text-sm font-medium">{name}</p>
-            <p className="truncate text-xs text-muted-foreground">confucius.example.com</p>
+            <p className="truncate text-xs text-muted-foreground">{host || "\u00A0"}</p>
             <p className="mt-1 flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground">
               <span aria-hidden className={`size-1.5 rounded-full ${liveStatusMeta[liveStatus].dot}`} />
               {liveStatusMeta[liveStatus].label}

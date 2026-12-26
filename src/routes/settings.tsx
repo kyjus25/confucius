@@ -5,6 +5,7 @@ import { useTheme } from "next-themes"
 import { toast } from "@/lib/toast"
 import { copyText } from "@/lib/copy"
 import { useAgents, useMe, useRetryDelivery, useCards, queryKeys } from "@/lib/queries"
+import { useInstanceHost } from "@/lib/use-instance-host"
 import { useQueryClient } from "@tanstack/react-query"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -598,10 +599,7 @@ function NotificationsSection() {
 function SettingsPage() {
   const { theme, setTheme } = useTheme()
   const [staleDays, setStaleDays] = React.useState("7")
-  const [host, setHost] = React.useState("")
-  React.useEffect(() => {
-    setHost(window.location.host)
-  }, [])
+  const host = useInstanceHost()
 
   return (
     <Page crumbs={[{ label: "Settings" }]}>
@@ -707,7 +705,7 @@ function SettingsPage() {
           <CardContent className="px-4">
             <dl className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-sm sm:grid-cols-[minmax(8rem,auto)_minmax(0,1fr)]">
               <dt className="text-muted-foreground">Host</dt>
-              <dd className="min-w-0 font-mono text-xs break-all">{host || "—"}</dd>
+              <dd className="min-w-0 font-mono text-xs break-all">{host || "\u00A0"}</dd>
               <dt className="text-muted-foreground">Storage</dt>
               <dd className="inline-flex min-w-0 flex-wrap items-center gap-1.5 text-xs break-all">
                 <DatabaseIcon className="size-3.5 text-muted-foreground" />

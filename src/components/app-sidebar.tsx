@@ -11,6 +11,7 @@ import {
 } from "lucide-react"
 import { groupInbox, isInboxView, type InboxView } from "@/lib/selectors"
 import { useAgents, useCards, useMe } from "@/lib/queries"
+import { useInstanceHost } from "@/lib/use-instance-host"
 import { cn } from "@/lib/utils"
 import {
   Sidebar,
@@ -52,6 +53,7 @@ function UserMenuPlaceholder({
   onActivate?: () => void
 }) {
   const name = me?.name ?? "Owner"
+  const host = useInstanceHost()
   return (
     <SidebarMenuButton
       size="lg"
@@ -72,7 +74,7 @@ function UserMenuPlaceholder({
       </span>
       <div className="grid flex-1 text-left text-sm leading-tight">
         <span className="truncate font-medium">{name}</span>
-        <span className="truncate text-xs text-muted-foreground">confucius.example.com</span>
+        <span className="truncate text-xs text-muted-foreground">{host || "\u00A0"}</span>
       </div>
       <ChevronsUpDownIcon className="ml-auto size-4" />
     </SidebarMenuButton>
