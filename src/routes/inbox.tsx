@@ -371,7 +371,7 @@ function InboxPage() {
           )}
           <span className="ml-auto flex shrink-0 items-center gap-1.5">
             {c.status !== "open" && c.status !== "responded" && c.status !== "snoozed" && <StatusBadge card={c} />}
-            <KindIcon className={cn("size-3.5", intentMeta[c.intent].cls)} aria-label={intentMeta[c.intent].label} />
+            <KindIcon className={cn("size-3.5", (intentMeta[c.intent] ?? intentMeta.note).cls)} aria-label={(intentMeta[c.intent] ?? intentMeta.note).label} />
           </span>
         </span>
         {c.status === "snoozed" && (

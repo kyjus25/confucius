@@ -100,7 +100,7 @@ export const intentMeta: Record<CardIntent, { label: string; icon: typeof HelpCi
 }
 
 export function IntentBadge({ intent }: { intent: CardIntent }) {
-  const m = intentMeta[intent]
+  const m = intentMeta[intent] ?? intentMeta.note
   return (
     <Badge variant="outline" className="gap-1 font-normal text-muted-foreground">
       <m.icon className={cn("size-3", m.cls)} />
@@ -134,7 +134,7 @@ export const deliveryMeta: Record<DeliveryStatus, { label: string; icon: typeof 
 }
 
 export function DeliveryBadge({ status, attempts, className }: { status: DeliveryStatus; attempts?: number; className?: string }) {
-  const m = deliveryMeta[status]
+  const m = deliveryMeta[status] ?? deliveryMeta.recorded
   return (
     <Tooltip>
       <TooltipTrigger asChild>

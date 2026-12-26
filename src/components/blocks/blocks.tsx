@@ -333,8 +333,20 @@ const calloutStyles = {
   money: { icon: BanknoteIcon, cls: "border-primary/30 bg-primary/6 [&_svg]:text-primary" },
   deadline: { icon: AlarmClockIcon, cls: "border-primary/30 bg-primary/6 [&_svg]:text-primary" },
 }
+// Agents sometimes push the generic Tone vocabulary (ok/warn/bad/neutral)
+// here instead of callout tones; map those and fall back to info rather
+// than crashing the whole page on an unknown tone.
+const calloutToneAliases: Record<string, keyof typeof calloutStyles> = {
+  bad: "risk",
+  error: "risk",
+  danger: "risk",
+  warning: "warn",
+  ok: "info",
+  success: "info",
+  neutral: "info",
+}
 function Callout({ tone, title, body }: Extract<Block, { type: "callout" }>) {
-  const s = calloutStyles[tone]
+  const s = calloutStyles[tone] ?? calloutStyles[calloutToneAliases[tone as string]] ?? calloutStyles.info
   return (
     <div className={cn("flex gap-3 rounded-lg border p-4", s.cls)}>
       <s.icon className="mt-0.5 size-4 shrink-0" />

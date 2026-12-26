@@ -350,7 +350,7 @@ goes here; the question and options carry the decision.
 - \`key_value\` \`{"type":"key_value","items":[{"key":"Host","value":"home-01"},{"key":"Cost","value":"$240/yr"}]}\`
 - \`image\` \`{"type":"image","src":"https://…/after.png","alt":"After","caption":"After"}\`
 - \`link_list\` \`{"type":"link_list","title":"Sources","links":[{"label":"PR #412","href":"https://…","kind":"pr"}]}\`
-- \`callout\` one highlighted fact. tone: info|warn|risk|money|deadline. \`{"type":"callout","tone":"deadline","title":"Lapses tonight","body":"Renewal window closes 23:59."}\`
+- \`callout\` one highlighted fact. tone: info|warn|risk|money|deadline (bad/error/danger, warning, ok/success/neutral are accepted and normalized). \`{"type":"callout","tone":"deadline","title":"Lapses tonight","body":"Renewal window closes 23:59."}\`
 - \`chart\` line|bar|area. \`{"type":"chart","variant":"bar","series":[{"key":"kcal","label":"Calories"}],"data":[{"day":"Mon","kcal":2140}],"x":"day","goal":2300,"unit":"kcal"}\`
 - \`comparison\` options as columns (column optionId matches a question option; tapping chooses it). \`{"type":"comparison","columns":[{"optionId":"a","label":"Plan A","recommended":true},{"optionId":"b","label":"Plan B"}],"rows":[{"criterion":"Cost","cells":{"a":"$10/mo","b":["$20/mo","annual only"]}}]}\`
 - \`code\` \`{"type":"code","code":"const x = 1","language":"ts","title":"auth.ts","lineNumbers":true,"highlightLines":[1],"maxLines":12}\`

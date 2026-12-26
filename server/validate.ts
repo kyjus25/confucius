@@ -81,6 +81,32 @@ const BLOCK_REQUIRED_KEYS: Record<(typeof BLOCK_TYPES)[number], string[]> = {
   file: ["attachment_id"],
 }
 
+const CALLOUT_TONES = ["info", "warn", "risk", "money", "deadline"] as const
+// The generic Tone vocabulary (ok/warn/bad/neutral) collides with callout
+// tones; accept those aliases and store the canonical tone. Anything else
+// is rejected so the pushing agent fixes its payload instead of storing a
+// card the renderer cannot style.
+const CALLOUT_TONE_ALIASES: Record<string, (typeof CALLOUT_TONES)[number]> = {
+  bad: "risk",
+  error: "risk",
+  danger: "risk",
+  warning: "warn",
+  ok: "info",
+  success: "info",
+  neutral: "info",
+}
+
+export function normalizeCalloutTone(raw: unknown, index = 0): (typeof CALLOUT_TONES)[number] {
+  if (typeof raw === "string") {
+    if ((CALLOUT_TONES as readonly string[]).includes(raw)) return raw as (typeof CALLOUT_TONES)[number]
+    const alias = CALLOUT_TONE_ALIASES[raw]
+    if (alias) return alias
+  }
+  throw badRequest(
+    `components[${index}] (callout): tone must be one of: ${CALLOUT_TONES.join(", ")} (aliases bad/error/danger, warning, ok/success/neutral also accepted)`,
+  )
+}
+
 export function validateBlocks(raw: unknown): Block[] {
   if (raw === undefined || raw === null) return []
   if (!Array.isArray(raw)) throw badRequest("Field components must be an array")
@@ -90,6 +116,7 @@ export function validateBlocks(raw: unknown): Block[] {
       throw badRequest(`components[${i}]: unknown block type "${b.type}". Known types: ${BLOCK_TYPES.join(", ")}`)
     for (const key of BLOCK_REQUIRED_KEYS[b.type as (typeof BLOCK_TYPES)[number]])
       if (!(key in b)) throw badRequest(`components[${i}] (${b.type}): missing required field "${key}"`)
+    if (b.type === "callout") b.tone = normalizeCalloutTone(b.tone, i)
     return b as unknown as Block
   })
 }
