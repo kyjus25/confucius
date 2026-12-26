@@ -8,7 +8,7 @@ import { Page, SectionHeading } from "@/components/page"
 import { Sunrise } from "@/components/sunrise"
 import { CardList, CardRow } from "@/components/card/card-row"
 import { DashboardCard } from "@/components/card/dashboard-card"
-import { CardDrawer } from "@/components/card/card-drawer"
+import { preloadCardDrawer, useCardDrawer } from "@/components/card/card-drawer"
 import { DashboardCardSkeleton, CardRowsSkeleton } from "@/components/skeletons"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Card, CardAction, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
@@ -25,7 +25,7 @@ function greeting() {
 function Home() {
   const { data: cards = [], isPending } = useCards()
   const { data: me } = useMe()
-  const [drawerId, setDrawerId] = React.useState<string | null>(null)
+  const { openCard } = useCardDrawer()
   const g = groupInbox(cards)
   const today = new Date().toDateString()
   const closedToday = cards.filter((c) => c.resolution && new Date(c.resolution.at).toDateString() === today && c.intent !== "track" && c.intent !== "note")
@@ -117,7 +117,10 @@ function Home() {
               {urgent.map((c) => (
                 <button
                   key={c.id}
-                  onClick={() => setDrawerId(c.id)}
+                  type="button"
+                  onClick={() => openCard(c.id)}
+                  onMouseEnter={preloadCardDrawer}
+                  onFocus={preloadCardDrawer}
                   className="text-left font-medium text-foreground underline-offset-4 hover:underline"
                 >
                   {c.title}
@@ -171,7 +174,13 @@ function Home() {
             {isPending ? (
               <Skeleton className="h-4 w-28" />
             ) : oldest ? (
-              <button onClick={() => setDrawerId(oldest.id)} className="line-clamp-1 min-w-0 text-left hover:text-foreground hover:underline underline-offset-4">
+              <button
+                type="button"
+                onClick={() => openCard(oldest.id)}
+                onMouseEnter={preloadCardDrawer}
+                onFocus={preloadCardDrawer}
+                className="line-clamp-1 min-w-0 text-left hover:text-foreground hover:underline underline-offset-4"
+              >
                 {oldest.title}
               </button>
             ) : (
@@ -247,7 +256,7 @@ function Home() {
           ) : (
             <CardList>
               {needs.map((c) => (
-                <CardRow key={c.id} card={c} onToggle={() => setDrawerId(c.id)} />
+                <CardRow key={c.id} card={c} onToggle={() => openCard(c.id)} />
               ))}
             </CardList>
           )}
@@ -261,7 +270,7 @@ function Home() {
           life && (
             <div>
               <SectionHeading title="Your day" />
-              <DashboardCard card={life} onOpen={() => setDrawerId(life.id)} />
+              <DashboardCard card={life} onOpen={() => openCard(life.id)} />
             </div>
           )
         )}
@@ -283,12 +292,10 @@ function Home() {
               No dashboard cards yet. Agents keep standing summaries here by pushing intent "track" cards.
             </p>
           ) : (
-            otherDash.map((c) => <DashboardCard key={c.id} card={c} onOpen={() => setDrawerId(c.id)} />)
+            otherDash.map((c) => <DashboardCard key={c.id} card={c} onOpen={() => openCard(c.id)} />)
           )}
         </div>
       </section>
-
-      <CardDrawer card={cards.find((c) => c.id === drawerId) ?? null} onClose={() => setDrawerId(null)} />
     </Page>
   )
 }

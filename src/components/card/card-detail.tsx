@@ -57,7 +57,15 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 
-function CardInspectorSections({ card, onNavigate }: { card: Card; onNavigate?: () => void }) {
+function CardInspectorSections({
+  card,
+  onNavigate,
+  onOpenCard,
+}: {
+  card: Card
+  onNavigate?: () => void
+  onOpenCard?: (cardId: string) => void
+}) {
   const hasEvents = (card.events?.length ?? 0) > 0
   const hasAttachments = card.attachments.length > 0
   const hasLinks = card.links.length > 0 || card.relates_to.length > 0
@@ -216,15 +224,26 @@ function CardInspectorSections({ card, onNavigate }: { card: Card; onNavigate?: 
                   {card.relates_to.map((l) => (
                     <li key={l.label}>
                       {l.href.startsWith("/cards/") ? (
-                        <Link
-                          to="/cards/$cardId"
-                          params={{ cardId: l.href.replace("/cards/", "") }}
-                          onClick={onNavigate}
-                          className="-mx-2 flex items-center gap-2 rounded-md px-2 py-1.5 text-xs transition-colors hover:bg-muted"
-                        >
-                          <LinkIcon kind={l.kind} className="size-3.5 shrink-0 text-primary" />
-                          <span className="flex-1 truncate font-medium">{l.label}</span>
-                        </Link>
+                        onOpenCard ? (
+                          <button
+                            type="button"
+                            onClick={() => onOpenCard(l.href.replace("/cards/", ""))}
+                            className="-mx-2 flex w-[calc(100%+1rem)] cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-muted"
+                          >
+                            <LinkIcon kind={l.kind} className="size-3.5 shrink-0 text-primary" />
+                            <span className="flex-1 truncate font-medium">{l.label}</span>
+                          </button>
+                        ) : (
+                          <Link
+                            to="/cards/$cardId"
+                            params={{ cardId: l.href.replace("/cards/", "") }}
+                            onClick={onNavigate}
+                            className="-mx-2 flex items-center gap-2 rounded-md px-2 py-1.5 text-xs transition-colors hover:bg-muted"
+                          >
+                            <LinkIcon kind={l.kind} className="size-3.5 shrink-0 text-primary" />
+                            <span className="flex-1 truncate font-medium">{l.label}</span>
+                          </Link>
+                        )
                       ) : (
                         <a
                           href={l.href}
@@ -286,19 +305,216 @@ function CardInspectorSections({ card, onNavigate }: { card: Card; onNavigate?: 
   )
 }
 
+export type CardDetailTab = "overview" | "thread" | "details"
+
+export function getCardDetailCounts(card: Card) {
+  return {
+    thread: card.chat.length,
+    details: card.attachments.length + card.links.length + card.relates_to.length + (card.events?.length ?? 0),
+  }
+}
+
+interface CardDetailWorkspaceProps {
+  card: Card
+  variant: "page" | "drawer"
+  tab: CardDetailTab
+  onTabChange: (tab: CardDetailTab) => void
+  onNavigate?: () => void
+  onOpenCard?: (cardId: string) => void
+  stale: boolean
+  isUrgent: boolean
+  detail: ReturnType<typeof prepareCardDetail>
+  blockContext: React.ComponentProps<typeof Blocks>["context"]
+  statusBanners: React.ReactNode
+  recommendationBanner: React.ReactNode
+  decisionSection: React.ReactNode
+}
+
+function CardDetailWorkspace({
+  card,
+  variant,
+  tab,
+  onTabChange,
+  onNavigate,
+  onOpenCard,
+  stale,
+  isUrgent,
+  detail,
+  blockContext,
+  statusBanners,
+  recommendationBanner,
+  decisionSection,
+}: CardDetailWorkspaceProps) {
+  const isDrawer = variant === "drawer"
+  const counts = getCardDetailCounts(card)
+  const hasStatusBanners = Boolean(card.resolution || card.status === "snoozed" || (stale && card.status === "open"))
+
+  return (
+    <>
+      {/* Card hero */}
+      <header
+        className={cn(
+          "space-y-3",
+          isDrawer ? "px-4 pt-4 pb-3.5 sm:px-6 sm:pt-5 sm:pb-4" : "pb-4 sm:pb-5",
+        )}
+      >
+        {!isDrawer && (
+          <div className="flex flex-wrap items-center gap-2">
+            <IntentBadge intent={card.intent} />
+            <AgentChip id={card.source_agent} />
+            <span className="text-xs text-muted-foreground tabular">· {relative(card.created_at)}</span>
+            <StatusBadge card={card} className="h-5 text-[11px]" />
+          </div>
+        )}
+
+        <h1
+          className={cn(
+            "leading-snug font-semibold tracking-tight text-pretty [overflow-wrap:anywhere]",
+            isDrawer ? "text-lg sm:text-[1.35rem]" : "text-xl sm:text-2xl",
+          )}
+        >
+          {card.title}
+        </h1>
+
+        {(isUrgent || (card.events?.length ?? 0) > 0 || card.deadline) && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {isUrgent && (
+              <Badge variant="outline" className="h-5 gap-1 border-destructive/30 bg-destructive/10 px-1.5 text-[11px] font-medium text-destructive">
+                <ZapIcon className="size-2.5" />
+                Urgent
+              </Badge>
+            )}
+            <EventChip card={card} className="h-5 text-[11px]" />
+            <DeadlineChip card={card} className="h-5 text-[11px]" />
+          </div>
+        )}
+
+        <Markdown body={detail.shortSummary} className="text-sm text-muted-foreground" />
+
+        <ChangeNote card={card} />
+
+        {hasStatusBanners && <div className="space-y-2.5 pt-1">{statusBanners}</div>}
+      </header>
+
+      {/* Shared tabbed workspace */}
+      <Tabs
+        value={tab}
+        onValueChange={(v) => onTabChange(v as CardDetailTab)}
+        className="gap-0"
+      >
+        <div
+          className={cn(
+            "sticky z-10 border-b bg-background/95 backdrop-blur-sm",
+            isDrawer ? "top-0 px-4 sm:px-6" : "top-14",
+          )}
+        >
+          <TabsList variant="line" className="h-10 max-w-full gap-4 overflow-x-auto p-0 sm:gap-5">
+            <TabsTrigger
+              value="overview"
+              className="flex-none px-0 text-[13px] group-data-[orientation=horizontal]/tabs:after:bottom-0"
+            >
+              Overview
+            </TabsTrigger>
+            <TabsTrigger
+              value="thread"
+              className="flex-none px-0 text-[13px] group-data-[orientation=horizontal]/tabs:after:bottom-0"
+            >
+              Thread
+              {counts.thread > 0 && (
+                <span className="rounded-full bg-muted px-1.5 py-px text-[11px] font-medium text-muted-foreground tabular">
+                  {counts.thread}
+                </span>
+              )}
+            </TabsTrigger>
+            <TabsTrigger
+              value="details"
+              className="flex-none px-0 text-[13px] group-data-[orientation=horizontal]/tabs:after:bottom-0"
+            >
+              Details
+              {counts.details > 0 && (
+                <span className="rounded-full bg-muted px-1.5 py-px text-[11px] font-medium text-muted-foreground tabular">
+                  {counts.details}
+                </span>
+              )}
+            </TabsTrigger>
+          </TabsList>
+        </div>
+
+        <TabsContent
+          value="overview"
+          className={cn(
+            "space-y-5 py-4 sm:space-y-6 sm:py-5",
+            isDrawer && "px-4 sm:px-6",
+          )}
+        >
+          {recommendationBanner}
+
+          {detail.primaryBlocks.length > 0 && (
+            <section>
+              <Blocks blocks={detail.primaryBlocks} context={blockContext} />
+            </section>
+          )}
+
+          {detail.accordionItems.length > 0 && (
+            <section>
+              <AccordionBlock items={detail.accordionItems} context={blockContext} />
+            </section>
+          )}
+
+          {decisionSection}
+
+          {/* Lightweight entry to Thread */}
+          <button
+            type="button"
+            onClick={() => onTabChange("thread")}
+            className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg border bg-muted/20 px-3.5 py-2.5 text-left text-xs transition-colors hover:bg-muted/45"
+          >
+            <span className="flex min-w-0 items-center gap-2 text-muted-foreground">
+              <MessageCircleIcon className="size-3.5 shrink-0" />
+              {counts.thread > 0 ? (
+                <span className="min-w-0 [overflow-wrap:anywhere]">
+                  <span className="font-medium text-foreground">
+                    {counts.thread} {counts.thread === 1 ? "message" : "messages"}
+                  </span>{" "}
+                  in thread with {agentName(card.source_agent)}
+                </span>
+              ) : (
+                <span className="min-w-0 [overflow-wrap:anywhere]">
+                  Ask {agentName(card.source_agent)} a question in the thread
+                </span>
+              )}
+            </span>
+            <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
+          </button>
+        </TabsContent>
+
+        <TabsContent value="thread" className={cn("py-4 sm:py-5", isDrawer && "px-4 sm:px-6")}>
+          <CardChat card={card} />
+        </TabsContent>
+
+        <TabsContent value="details" className={cn("py-4 sm:py-5", isDrawer && "px-4 sm:px-6")}>
+          <CardInspectorSections card={card} onNavigate={onNavigate} onOpenCard={onOpenCard} />
+        </TabsContent>
+      </Tabs>
+    </>
+  )
+}
+
 export function CardDetailContent({
   card,
   variant = "page",
   onClose,
+  onOpenCard,
 }: {
   card: Card
   variant?: "page" | "drawer"
   onClose?: () => void
+  onOpenCard?: (cardId: string) => void
 }) {
   const acknowledge = useAcknowledge()
   const unsnooze = useUnsnooze()
   const retryDelivery = useRetryDelivery()
-  const [drawerTab, setDrawerTab] = React.useState<"overview" | "thread" | "details">("overview")
+  const [tab, setTab] = React.useState<CardDetailTab>("overview")
 
   // Opening an FYI records Acknowledged automatically (PRD 5.9, 5.13).
   React.useEffect(() => {
@@ -407,10 +623,43 @@ export function CardDetailContent({
     </>
   )
 
-  // ───────────── Drawer layout ─────────────
-  if (variant === "drawer") {
-    const detailsCount = card.attachments.length + card.links.length + card.relates_to.length + (card.events?.length ?? 0)
+  const actionsBar = !frozen ? (
+    <div
+      className={cn(
+        "flex flex-wrap items-center gap-2 border-t",
+        variant === "drawer" ? "shrink-0 bg-muted/20 px-4 py-3 sm:px-5" : "mt-2 pt-4",
+      )}
+    >
+      {canSnooze && <SnoozeMenu card={card} align="start" />}
+      <StatusCheckButton card={card} variant="outline" />
+      {canDismiss && (
+        <div className="ml-auto">
+          <DismissButton card={card} variant="ghost" onDone={onClose} />
+        </div>
+      )}
+    </div>
+  ) : null
 
+  const workspace = (
+    <CardDetailWorkspace
+      card={card}
+      variant={variant}
+      tab={tab}
+      onTabChange={setTab}
+      onNavigate={variant === "drawer" ? onClose : undefined}
+      onOpenCard={variant === "drawer" ? onOpenCard : undefined}
+      stale={stale}
+      isUrgent={isUrgent}
+      detail={detail}
+      blockContext={blockContext}
+      statusBanners={statusBanners}
+      recommendationBanner={recommendationBanner}
+      decisionSection={decisionSection}
+    />
+  )
+
+  // Drawer chrome wraps the shared tabbed workspace in a fixed-height scroll shell.
+  if (variant === "drawer") {
     return (
       <div className="flex h-full min-h-0 flex-col">
         {/* Sticky top chrome bar (matches Page header height h-14) */}
@@ -460,210 +709,19 @@ export function CardDetailContent({
         </div>
 
         {/* Scrollable body */}
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          {/* Card hero */}
-          <header className="space-y-3 px-4 pt-4 pb-3.5 sm:px-6 sm:pt-5 sm:pb-4">
-            <h1 className="text-lg leading-snug font-semibold tracking-tight text-pretty [overflow-wrap:anywhere] sm:text-[1.35rem]">
-              {card.title}
-            </h1>
-
-            {(isUrgent || (card.events?.length ?? 0) > 0 || card.deadline) && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                {isUrgent && (
-                  <Badge variant="outline" className="h-5 gap-1 border-destructive/30 bg-destructive/10 px-1.5 text-[11px] font-medium text-destructive">
-                    <ZapIcon className="size-2.5" />
-                    Urgent
-                  </Badge>
-                )}
-                <EventChip card={card} className="h-5 text-[11px]" />
-                <DeadlineChip card={card} className="h-5 text-[11px]" />
-              </div>
-            )}
-
-            <Markdown body={detail.shortSummary} className="text-sm text-muted-foreground" />
-
-            <ChangeNote card={card} />
-
-            {(card.resolution || card.status === "snoozed" || (stale && card.status === "open")) && (
-              <div className="space-y-2.5 pt-1">{statusBanners}</div>
-            )}
-          </header>
-
-          {/* Tabbed workspace */}
-          <Tabs
-            value={drawerTab}
-            onValueChange={(v) => setDrawerTab(v as "overview" | "thread" | "details")}
-            className="gap-0"
-          >
-            <div className="sticky top-0 z-10 border-b bg-background/95 px-4 backdrop-blur-sm sm:px-6">
-              <TabsList variant="line" className="h-10 gap-5 p-0">
-                <TabsTrigger
-                  value="overview"
-                  className="flex-none px-0 text-[13px] group-data-[orientation=horizontal]/tabs:after:bottom-0"
-                >
-                  Overview
-                </TabsTrigger>
-                <TabsTrigger
-                  value="thread"
-                  className="flex-none px-0 text-[13px] group-data-[orientation=horizontal]/tabs:after:bottom-0"
-                >
-                  Thread
-                  {card.chat.length > 0 && (
-                    <span className="rounded-full bg-muted px-1.5 py-px text-[11px] font-medium text-muted-foreground tabular">
-                      {card.chat.length}
-                    </span>
-                  )}
-                </TabsTrigger>
-                <TabsTrigger
-                  value="details"
-                  className="flex-none px-0 text-[13px] group-data-[orientation=horizontal]/tabs:after:bottom-0"
-                >
-                  Details
-                  {detailsCount > 0 && (
-                    <span className="rounded-full bg-muted px-1.5 py-px text-[11px] font-medium text-muted-foreground tabular">
-                      {detailsCount}
-                    </span>
-                  )}
-                </TabsTrigger>
-              </TabsList>
-            </div>
-
-            <TabsContent value="overview" className="space-y-5 px-4 py-4 sm:space-y-6 sm:px-6 sm:py-5">
-              {recommendationBanner}
-
-              {detail.primaryBlocks.length > 0 && (
-                <section>
-                  <Blocks blocks={detail.primaryBlocks} context={blockContext} />
-                </section>
-              )}
-
-              {detail.accordionItems.length > 0 && (
-                <section>
-                  <AccordionBlock items={detail.accordionItems} context={blockContext} />
-                </section>
-              )}
-
-              {decisionSection}
-
-              {/* Lightweight entry to Thread */}
-              <button
-                type="button"
-                onClick={() => setDrawerTab("thread")}
-                className="flex w-full items-center justify-between gap-3 rounded-lg border bg-muted/20 px-3.5 py-2.5 text-left text-xs transition-colors hover:bg-muted/45"
-              >
-                <span className="flex items-center gap-2 text-muted-foreground">
-                  <MessageCircleIcon className="size-3.5 shrink-0" />
-                  {card.chat.length > 0 ? (
-                    <span>
-                      <span className="font-medium text-foreground">
-                        {card.chat.length} {card.chat.length === 1 ? "message" : "messages"}
-                      </span>{" "}
-                      in thread with {agentName(card.source_agent)}
-                    </span>
-                  ) : (
-                    <span>Ask {agentName(card.source_agent)} a question in the thread</span>
-                  )}
-                </span>
-                <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
-              </button>
-            </TabsContent>
-
-            <TabsContent value="thread" className="px-4 py-4 sm:px-6 sm:py-5">
-              <CardChat card={card} />
-            </TabsContent>
-
-            <TabsContent value="details" className="px-4 py-4 sm:px-6 sm:py-5">
-              <CardInspectorSections card={card} onNavigate={onClose} />
-            </TabsContent>
-          </Tabs>
-        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto">{workspace}</div>
 
         {/* Sticky action footer */}
-        {!frozen && (
-          <div className="flex shrink-0 flex-wrap items-center gap-2 border-t bg-muted/20 px-5 py-3">
-            {canSnooze && <SnoozeMenu card={card} align="start" />}
-            <StatusCheckButton card={card} variant="outline" />
-            {canDismiss && (
-              <div className="ml-auto">
-                <DismissButton card={card} variant="ghost" onDone={onClose} />
-              </div>
-            )}
-          </div>
-        )}
+        {actionsBar}
       </div>
     )
   }
 
-  // ───────────── Full page layout (/cards/$cardId) ─────────────
+  // Full page (/cards/$cardId): route provides Page breadcrumb chrome; body uses the same workspace.
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,1fr)_21rem]">
-      {/* Main column */}
-      <div className="min-w-0 space-y-6">
-        <header className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <IntentBadge intent={card.intent} />
-            <AgentChip id={card.source_agent} />
-            {isUrgent && (
-              <Badge variant="outline" className="h-5 gap-1 border-destructive/30 bg-destructive/10 px-1.5 text-[11px] font-medium text-destructive">
-                <ZapIcon className="size-2.5" />
-                Urgent
-              </Badge>
-            )}
-            <EventChip card={card} />
-            <DeadlineChip card={card} />
-            <StatusBadge card={card} />
-            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground tabular">
-              <CalendarIcon className="size-3" />
-              opened {relative(card.created_at)}
-            </span>
-          </div>
-
-          <h1 className="text-2xl leading-tight font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-[1.75rem]">{card.title}</h1>
-
-          {!frozen && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              {canSnooze && <SnoozeMenu card={card} />}
-              <StatusCheckButton card={card} variant="outline" />
-              {canDismiss && <DismissButton card={card} variant="outline" onDone={onClose} />}
-            </div>
-          )}
-
-          <Markdown body={detail.shortSummary} className="max-w-prose text-[0.95rem] text-muted-foreground" />
-          <ChangeNote card={card} />
-        </header>
-
-        {statusBanners}
-
-        {recommendationBanner}
-
-        {detail.primaryBlocks.length > 0 && (
-          <section className="rounded-xl border bg-card p-4 sm:p-5">
-            <Blocks blocks={detail.primaryBlocks} context={blockContext} />
-          </section>
-        )}
-
-        {detail.accordionItems.length > 0 && (
-          <section>
-            <AccordionBlock items={detail.accordionItems} context={blockContext} />
-          </section>
-        )}
-
-        {decisionSection}
-
-        <Separator />
-
-        <section className="space-y-3">
-          <h2 className="text-sm font-semibold">Thread</h2>
-          <CardChat card={card} />
-        </section>
-      </div>
-
-      {/* Unified Right Rail Inspector */}
-      <aside>
-        <div className="rounded-xl border bg-card p-5">
-          <CardInspectorSections card={card} />
-        </div>
-      </aside>
+    <div className="mx-auto w-full max-w-3xl min-w-0">
+      {workspace}
+      {actionsBar}
     </div>
   )
 }

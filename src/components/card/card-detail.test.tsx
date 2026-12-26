@@ -1,0 +1,177 @@
+import * as React from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { describe, expect, test } from "bun:test"
+import { QueryClientProvider } from "@tanstack/react-query"
+import {
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from "@tanstack/react-router"
+import { createQueryClient } from "@/lib/queries"
+import type { Card } from "@/lib/types"
+import { TooltipProvider } from "@/components/ui/tooltip"
+import { CardDetailContent, getCardDetailCounts } from "./card-detail"
+
+function makeCard(overrides: Partial<Card> = {}): Card {
+  return {
+    id: "card-cal-1",
+    schema_version: 2,
+    intent: "decide",
+    source_agent: "aria",
+    dedupe_key: "cal:dentist",
+    title: "Confirm dentist appointment",
+    summary: "Dr. Patel has an opening on Thursday at 2pm.",
+    urgency: "urgent",
+    status: "open",
+    created_at: "2026-12-26T10:00:00.000Z",
+    updated_at: "2026-12-26T10:00:00.000Z",
+    tags: ["health"],
+    deadline: "2026-12-27T18:00:00.000Z",
+    events: [
+      {
+        id: "ev-1",
+        card_id: "card-cal-1",
+        title: "Dentist appointment",
+        start_at: "2026-12-31T14:00:00.000Z",
+        created_at: "2026-12-26T10:00:00.000Z",
+        updated_at: "2026-12-26T10:00:00.000Z",
+      },
+    ],
+    components: [{ type: "text", body: "Confirmation closes tomorrow." }],
+    questions: [],
+    responses: [],
+    attachments: [
+      {
+        id: "att-1",
+        name: "intake.pdf",
+        mime: "application/pdf",
+        size: "42 KB",
+        from: "aria",
+      },
+    ],
+    links: [{ label: "Clinic portal", href: "https://example.com/clinic", kind: "doc" }],
+    relates_to: [{ label: "Insurance check", href: "/cards/card-ins-2", kind: "ticket" }],
+    chat: [
+      { id: "m-1", from: "aria", at: "2026-12-26T10:05:00.000Z", body: "Should I book this slot?" },
+      { id: "m-2", from: "owner", at: "2026-12-26T10:06:00.000Z", body: "Checking my afternoon." },
+    ],
+    provenance: {
+      basis: "Email from clinic front desk",
+      infoAge: "2026-12-26T09:55:00.000Z",
+      confidence: "high",
+    },
+    history_summary: ["Card opened"],
+    history: [{ at: "2026-12-26T10:00:00.000Z", who: "aria", kind: "created", note: "Opened card" }],
+    ...overrides,
+  }
+}
+
+async function renderCardDetail(card: Card, variant: "page" | "drawer") {
+  const qc = createQueryClient()
+  const rootRoute = createRootRoute({
+    component: () => (
+      <QueryClientProvider client={qc}>
+        <TooltipProvider>
+          <CardDetailContent card={card} variant={variant} onClose={() => {}} />
+        </TooltipProvider>
+      </QueryClientProvider>
+    ),
+  })
+  const indexRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/",
+    component: () => null,
+  })
+  const cardRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/cards/$cardId",
+    component: () => null,
+  })
+  const inboxRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/inbox",
+    component: () => null,
+  })
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([indexRoute, cardRoute, inboxRoute]),
+    history: createMemoryHistory({ initialEntries: ["/"] }),
+  })
+  await router.load()
+  return renderToStaticMarkup(<RouterProvider router={router} />)
+}
+
+describe("getCardDetailCounts", () => {
+  test("counts thread messages and details across attachments, links, relates_to, and events", () => {
+    const card = makeCard()
+    expect(getCardDetailCounts(card)).toEqual({
+      thread: 2,
+      details: 4,
+    })
+  })
+
+  test("handles empty metadata collections", () => {
+    const card = makeCard({
+      chat: [],
+      attachments: [],
+      links: [],
+      relates_to: [],
+      events: [],
+    })
+    expect(getCardDetailCounts(card)).toEqual({
+      thread: 0,
+      details: 0,
+    })
+  })
+})
+
+describe("CardDetailContent shared tabbed workspace", () => {
+  test("renders the same overview/thread/details tabs in both page and drawer variants", async () => {
+    const card = makeCard()
+    const [pageHtml, drawerHtml] = await Promise.all([
+      renderCardDetail(card, "page"),
+      renderCardDetail(card, "drawer"),
+    ])
+
+    for (const html of [pageHtml, drawerHtml]) {
+      expect(html).toContain('role="tablist"')
+      expect(html).toContain("Overview")
+      expect(html).toContain("Thread")
+      expect(html).toContain("Details")
+      expect(html).toContain(">2<")
+      expect(html).toContain(">4<")
+      expect(html).toContain(card.title)
+      expect(html).toContain("2 messages")
+      expect(html).toContain("Urgent")
+    }
+
+    // Drawer keeps open-full-page and close controls; page omits drawer-only chrome.
+    expect(drawerHtml).toContain('aria-label="Open full page"')
+    expect(drawerHtml).toContain('aria-label="Close drawer"')
+    expect(drawerHtml).toContain(`/cards/${card.id}`)
+    expect(pageHtml).not.toContain('aria-label="Open full page"')
+    expect(pageHtml).not.toContain('aria-label="Close drawer"')
+  })
+
+  test("omits action bar for closed cards in both variants", async () => {
+    const closedCard = makeCard({
+      status: "done",
+      resolution: {
+        kind: "Done",
+        at: "2026-12-26T11:00:00.000Z",
+        detail: "Booked Thursday 2pm.",
+      },
+    })
+    const [pageHtml, drawerHtml] = await Promise.all([
+      renderCardDetail(closedCard, "page"),
+      renderCardDetail(closedCard, "drawer"),
+    ])
+
+    for (const html of [pageHtml, drawerHtml]) {
+      expect(html).toContain('role="tablist"')
+      expect(html).toContain("Booked Thursday 2pm.")
+      expect(html).not.toContain("Dismiss")
+    }
+  })
+})

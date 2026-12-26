@@ -1,13 +1,14 @@
 import * as React from "react"
-import { createFileRoute, Link } from "@tanstack/react-router"
+import { createFileRoute } from "@tanstack/react-router"
 import { format, isSameDay } from "date-fns"
-import { AlarmClockIcon, ArrowUpRightIcon, BellOffIcon, CalendarIcon, SparklesIcon } from "lucide-react"
+import { AlarmClockIcon, BellOffIcon, CalendarIcon, ChevronRightIcon, SparklesIcon } from "lucide-react"
 import { useCalendarEvents, useCards } from "@/lib/queries"
 import type { CalendarEvent, Card } from "@/lib/types"
 import { agentName } from "@/lib/agents"
 import { clock, dayLabel, eventLabel, parseDeadline, relative } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { Page, PageTitle, SectionHeading } from "@/components/page"
+import { preloadCardDrawer, useCardDrawer } from "@/components/card/card-drawer"
 import { AgentAvatar } from "@/components/card/meta"
 import { Calendar } from "@/components/ui/calendar"
 import { Card as UiCard, CardContent } from "@/components/ui/card"
@@ -126,6 +127,7 @@ export function extractCalendarItems(cards: Card[], calendarEvents?: CalendarEve
 function CalendarPage() {
   const { data: cards = [], isPending } = useCards()
   const { data: calendarEvents } = useCalendarEvents()
+  const { openCard } = useCardDrawer()
   const [selected, setSelected] = React.useState<Date | undefined>(undefined)
   const [filter, setFilter] = React.useState<string>("all")
 
@@ -155,7 +157,14 @@ function CalendarPage() {
       <PageTitle
         title="Calendar"
       >
-        <ToggleGroup type="single" value={filter} onValueChange={(v) => setFilter(v || "all")} variant="outline" size="sm">
+        <ToggleGroup
+          type="single"
+          value={filter}
+          onValueChange={(v) => setFilter(v || "all")}
+          variant="outline"
+          size="sm"
+          className="max-w-full flex-nowrap overflow-x-auto"
+        >
           <ToggleGroupItem value="all">All ({isPending ? "\u00a0" : allItems.length})</ToggleGroupItem>
           <ToggleGroupItem value="deadline">Deadlines</ToggleGroupItem>
           <ToggleGroupItem value="event">Events</ToggleGroupItem>
@@ -165,7 +174,7 @@ function CalendarPage() {
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[auto_minmax(0,1fr)]">
         <div className="space-y-3">
-          <UiCard className="w-fit py-3 shadow-none">
+          <UiCard className="w-fit max-w-full overflow-x-auto py-3 shadow-none">
             <CardContent className="px-3">
               <Calendar
                 mode="single"
@@ -207,13 +216,24 @@ function CalendarPage() {
                 <div className="divide-y overflow-hidden rounded-xl border bg-card">
                   {list.map((it) => {
                     const meta = kindStyle[it.kind]
+                    const card = it.card
                     return (
                       <div
                         key={it.id}
-                        className="group relative flex items-start gap-3 px-4 py-3.5 transition-colors hover:bg-muted/40"
+                        className={cn(
+                          "group relative flex items-start gap-3 px-4 py-3.5 transition-colors",
+                          card && "hover:bg-muted/40",
+                        )}
                       >
-                        {it.card && (
-                          <Link to="/cards/$cardId" params={{ cardId: it.card.id }} className="absolute inset-0" aria-label={it.title} />
+                        {card && (
+                          <button
+                            type="button"
+                            onClick={() => openCard(card.id)}
+                            onMouseEnter={preloadCardDrawer}
+                            onFocus={preloadCardDrawer}
+                            className="absolute inset-0 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
+                            aria-label={it.title}
+                          />
                         )}
                         <div className="w-16 shrink-0 pt-0.5 text-xs font-medium text-muted-foreground tabular">{/^\d{4}-\d{2}-\d{2}$/.test(it.at) ? "All day" : clock(it.at)}</div>
                         <div className="min-w-0 flex-1 space-y-1">
@@ -222,18 +242,30 @@ function CalendarPage() {
                               <meta.icon className="size-3" />
                               {meta.label}
                             </Badge>
-                            {(it.card?.source_agent ?? it.sourceAgent) && (
+                            {(card?.source_agent ?? it.sourceAgent) && (
                               <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                                <AgentAvatar id={(it.card?.source_agent ?? it.sourceAgent)!} className="size-5 text-[9px]" />
-                                {agentName((it.card?.source_agent ?? it.sourceAgent)!)}
+                                <AgentAvatar id={(card?.source_agent ?? it.sourceAgent)!} className="size-5 text-[9px]" />
+                                {agentName((card?.source_agent ?? it.sourceAgent)!)}
                               </span>
                             )}
                             <span className="text-xs text-muted-foreground tabular">{relative(it.date.toISOString())}</span>
                           </div>
-                          <p className="text-sm font-medium text-foreground group-hover:text-primary">{it.title}</p>
-                          {it.detail && <p className="text-xs text-muted-foreground">{it.detail}</p>}
+                          <p
+                            className={cn(
+                              "text-sm font-medium text-foreground [overflow-wrap:anywhere]",
+                              card && "group-hover:text-primary",
+                            )}
+                          >
+                            {it.title}
+                          </p>
+                          {it.detail && <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{it.detail}</p>}
                         </div>
-                        {it.card && <ArrowUpRightIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />}
+                        {card && (
+                          <ChevronRightIcon
+                            aria-hidden
+                            className="mt-0.5 size-4 shrink-0 text-muted-foreground/55 transition-all group-hover:translate-x-0.5 group-hover:text-foreground"
+                          />
+                        )}
                       </div>
                     )
                   })}

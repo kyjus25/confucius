@@ -24,7 +24,7 @@ import { relative } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { Page, PageTitle, SectionHeading } from "@/components/page"
 import { CardList, CardRow } from "@/components/card/card-row"
-import { CardDrawer } from "@/components/card/card-drawer"
+import { preloadCardDrawer, useCardDrawer } from "@/components/card/card-drawer"
 import { BoardCardSkeleton, CardRowsSkeleton } from "@/components/skeletons"
 import { AgentAvatar, DeadlineChip, EventChip, intentMeta, StatusBadge, Tag, UrgencyDot } from "@/components/card/meta"
 import { Button } from "@/components/ui/button"
@@ -67,7 +67,7 @@ function InboxPage() {
   const activeView: InboxView | undefined =
     search.view ?? (search.status === "done" ? "done" : isInboxView(hash) ? hash : undefined)
 
-  const [drawerId, setDrawerId] = React.useState<string | null>(null)
+  const { openCard } = useCardDrawer()
   const [activeId, setActiveId] = React.useState<string | null>(null)
   // Starts as "list" so the first client render matches SSR; the
   // stored choice applies after mount.
@@ -213,7 +213,7 @@ function InboxPage() {
       } else if ((e.key === "e" || e.key === "o" || e.key === "Enter") && activeId) {
         if (e.key === "Enter" && t.closest("button, a")) return
         e.preventDefault()
-        setDrawerId(activeId)
+        openCard(activeId)
       } else if (e.key === "s" && activeId) {
         const c = filtered.find((x) => x.id === activeId)
         if (c && c.status === "open" && c.intent !== "know") {
@@ -225,7 +225,7 @@ function InboxPage() {
         const c = filtered.find((x) => x.id === activeId)
         if (c && c.status === "open" && c.intent !== "know") {
           e.preventDefault()
-          setDrawerId(c.id)
+          openCard(c.id)
         }
       } else if (e.key === "r" && activeId) {
         e.preventDefault()
@@ -234,7 +234,7 @@ function InboxPage() {
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [flatIds, activeId, filtered, snooze.mutate, statusCheck.mutate])
+  }, [flatIds, activeId, filtered, openCard, snooze.mutate, statusCheck.mutate])
 
   const hasSubFilters = !!(search.agent || search.tag || search.intent)
   const hasAnyFilter = hasSubFilters || !!activeView
@@ -273,7 +273,7 @@ function InboxPage() {
           onFocus={() => setActiveId(c.id)}
           onToggle={() => {
             setActiveId(c.id)
-            setDrawerId(c.id)
+            openCard(c.id)
           }}
         />
       ))}
@@ -296,10 +296,13 @@ function InboxPage() {
           </span>
           <div className="min-w-0 flex-1 space-y-0.5">
             <button
+              type="button"
               onClick={() => {
                 setActiveId(c.id)
-                setDrawerId(c.id)
+                openCard(c.id)
               }}
+              onMouseEnter={preloadCardDrawer}
+              onFocus={preloadCardDrawer}
               className="block max-w-full truncate text-left text-sm font-medium text-foreground hover:underline underline-offset-4"
             >
               {c.title}
@@ -325,11 +328,16 @@ function InboxPage() {
     return (
       <button
         key={c.id}
+        type="button"
         onClick={() => {
           setActiveId(c.id)
-          setDrawerId(c.id)
+          openCard(c.id)
         }}
-        onFocus={() => setActiveId(c.id)}
+        onMouseEnter={preloadCardDrawer}
+        onFocus={() => {
+          setActiveId(c.id)
+          preloadCardDrawer()
+        }}
         className={cn(
           "group relative block w-full overflow-hidden rounded-lg border bg-card px-3.5 py-3 text-left transition-all hover:border-foreground/20 hover:shadow-xs",
           isUrgent && "before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-r-full before:bg-destructive",
@@ -651,11 +659,6 @@ function InboxPage() {
           )}
         </div>
       )}
-
-      <CardDrawer
-        card={cards.find((c) => c.id === drawerId) ?? null}
-        onClose={() => setDrawerId(null)}
-      />
     </Page>
   )
 }

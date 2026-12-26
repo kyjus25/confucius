@@ -49,7 +49,11 @@ function CardDetailPage() {
 
   return (
     <Page crumbs={[backTo, { label: card.title }]}>
-      <CardDetailContent card={card} onClose={() => navigate({ to: card.intent === "track" ? "/" : card.intent === "note" ? "/calendar" : "/inbox" })} />
+      <CardDetailContent
+        key={card.id}
+        card={card}
+        onClose={() => navigate({ to: card.intent === "track" ? "/" : card.intent === "note" ? "/calendar" : "/inbox" })}
+      />
     </Page>
   )
 }

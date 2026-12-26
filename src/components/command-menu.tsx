@@ -6,6 +6,7 @@ import { useCards } from "@/lib/queries"
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator, CommandShortcut } from "@/components/ui/command"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
+import { preloadCardDrawer, useCardDrawer } from "./card/card-drawer"
 import { UrgencyDot } from "./card/meta"
 
 // Navigation-only palette. Per PRD §5.12 the UI does not search card content -
@@ -14,7 +15,12 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean }) 
   const [open, setOpen] = React.useState(initialOpen)
   const navigate = useNavigate()
   const { data: cards = [] } = useCards()
+  const { openCard } = useCardDrawer()
   const { setTheme, resolvedTheme } = useTheme()
+
+  React.useEffect(() => {
+    if (open) preloadCardDrawer()
+  }, [open])
 
   React.useEffect(() => {
     const h = (e: KeyboardEvent) => {
@@ -36,6 +42,10 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean }) 
     setOpen(false)
     navigate({ to, params } as never)
   }
+  const openCardItem = (cardId: string) => {
+    setOpen(false)
+    requestAnimationFrame(() => openCard(cardId))
+  }
   const open_ = cards.filter((c) => c.status === "open" && c.intent !== "track" && c.intent !== "note")
 
   return (
@@ -56,7 +66,7 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean }) 
         <CommandSeparator />
         <CommandGroup heading="Open cards">
           {open_.map((c) => (
-            <CommandItem key={c.id} value={c.title} onSelect={() => go("/cards/$cardId", { cardId: c.id })}>
+            <CommandItem key={c.id} value={c.title} onSelect={() => openCardItem(c.id)}>
               <UrgencyDot urgency={c.urgency} />
               <span className="truncate">{c.title}</span>
             </CommandItem>
