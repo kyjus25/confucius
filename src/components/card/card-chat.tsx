@@ -66,7 +66,7 @@ export function CardChat({ card }: { card: Card }) {
   const [files, setFiles] = React.useState<File[]>([])
   const fileInput = React.useRef<HTMLInputElement>(null)
   const endRef = React.useRef<HTMLDivElement>(null)
-  const frozen = card.status !== "open" && card.status !== "snoozed"
+  const frozen = card.status !== "open" && card.status !== "snoozed" && card.status !== "responded"
 
   // Scroll to the newest message only when one arrives, never on open:
   // the drawer/detail page should start at the headline.
