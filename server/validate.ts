@@ -5,6 +5,7 @@
 
 import { badRequest } from "./errors"
 import { answerDisplayLabel } from "../src/lib/response"
+import { parseSearchParams, type ParsedSearchParams } from "../src/lib/search"
 import { isKnownAgent } from "./db"
 import {
   ACCORDION_BODY_MAX_CHARS,
@@ -1547,4 +1548,14 @@ export function validateWebhookPatch(body: Record<string, unknown>): WebhookPatc
     patch.enabled = body.enabled
   }
   return patch
+}
+
+// --- Search ------------------------------------------------------------------
+
+export function validateSearchParams(
+  input: URLSearchParams | Record<string, string | number | undefined | null>,
+): ParsedSearchParams {
+  const parsed = parseSearchParams(input)
+  if (!parsed.ok) throw badRequest(parsed.error)
+  return parsed.value
 }

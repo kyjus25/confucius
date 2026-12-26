@@ -7,10 +7,12 @@ import type {
   Attachment,
   CalendarEvent,
   Card,
+  SearchResponse,
   Webhook,
   WebhookDelivery,
   WebhookWithSecret,
 } from "./types"
+import { buildSearchQueryString, type SearchFilterState } from "./search"
 import { getSessionMe, type Me } from "./session"
 
 export type { Me }
@@ -54,6 +56,10 @@ export const api = {
     await fetch("/api/session", { method: "DELETE" }).catch(() => undefined)
   },
   listCards: () => req<Card[]>("/api/cards"),
+  searchCards: (params: Partial<SearchFilterState> & { limit?: number }, signal?: AbortSignal) => {
+    const qs = buildSearchQueryString(params)
+    return req<SearchResponse>(`/api/search${qs ? `?${qs}` : ""}`, { signal })
+  },
   getCard: (id: string) => req<Card>(`/api/cards/${encodeURIComponent(id)}`),
   // Calendar events (own resource; /api/events is the SSE stream).
   listCalendarEvents: (cardId?: string) =>

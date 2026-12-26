@@ -1,7 +1,7 @@
 // Everything overlay-shaped that used to sit in the initial bundle:
 // command palette (cmdk + dialog), shortcuts dialog, toaster
 // (sonner), and React Query devtools. None of it is fetched on first
-// load. The palette/dialog mount on first intent (⌘K, ?, the Go to
+// load. The palette/dialog mount on first intent (⌘K, ?, the Search
 // button, sidebar menu) with hover preload; toaster and devtools
 // mount on idle after first paint. The light keyboard handlers that
 // must work before those chunks exist (⌘K, ?, g-then-key navigation)
