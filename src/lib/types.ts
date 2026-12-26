@@ -284,17 +284,45 @@ export type BlockSubmission =
       updated_at: string
     }
 
+export type AgentScope = "own-cards"
+
+export interface AgentCapability {
+  id: string
+  label: string
+  allowed: boolean
+}
+
+export interface AgentCardStats {
+  total: number
+  open: number
+  responded: number
+  snoozed: number
+  done: number
+  byStatus: Record<CardStatus, number>
+  byIntent: Record<CardIntent, number>
+}
 export interface Agent {
   id: AgentId
   name: string
   description: string
-  owner?: string
+  owner?: string | null
   keyPrefix: string
   lastSeen: string
   online: boolean
   pfpUrl?: string
   wakeUrl?: string
   hasWakeToken?: boolean
+  // Owner-only directory fields (present when authenticated as owner).
+  createdAt?: string
+  hasWakeUrl?: boolean
+  hasWakeSecret?: boolean
+  hasKey?: boolean
+  keyRevoked?: boolean
+  keyRevokedAt?: string | null
+  lastCardActivity?: string | null
+  scope?: AgentScope
+  capabilities?: AgentCapability[]
+  stats?: AgentCardStats
 }
 
 export const LINK_KINDS = ["board", "pr", "issue", "email", "ticket", "slack", "doc", "confucius"] as const

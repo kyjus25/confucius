@@ -7,7 +7,14 @@
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { badRequest, conflict, forbidden, notFound } from "./errors"
-import { listAgents, type Principal } from "./db"
+import {
+  listAgentDirectoryRaw,
+  listAgents,
+  ONLINE_WINDOW_MS,
+  type AgentCardAggregateRow,
+  type AgentRow,
+  type Principal,
+} from "./db"
 import {
   deleteCalendarEvent,
   findCardsByDedupe,
@@ -58,7 +65,22 @@ import {
   type PushPayload,
 } from "./validate"
 import { buildResponseRound, answerSummary } from "../src/lib/response"
-import { SCHEMA_VERSION, type Attachment, type CalendarEvent, type ChatMessage, type HistoryEntry, type Question, type SearchResponse, type Card } from "../src/lib/types"
+import {
+  SCHEMA_VERSION,
+  type Agent,
+  type AgentCapability,
+  type AgentCardStats,
+  type AgentScope,
+  type Attachment,
+  type CalendarEvent,
+  type Card,
+  type CardIntent,
+  type CardStatus,
+  type ChatMessage,
+  type HistoryEntry,
+  type Question,
+  type SearchResponse,
+} from "../src/lib/types"
 import type { ParsedSearchParams } from "../src/lib/search"
 
 const TERMINAL: Card["status"][] = ["done", "dismissed", "resolved", "withdrawn", "acknowledged"]
@@ -127,6 +149,150 @@ function assertOwner(p: Principal, action: string) {
 function assertOwningAgentOrOwner(t: Card, p: Principal, action: string) {
   if (p.role === "agent" && t.source_agent !== p.agentId)
     throw forbidden(`Only the owning agent (${agentDisplayName(t.source_agent)}) can ${action}; cross-agent changes are suggestions via chat`)
+}
+
+/** Explicit scope & capability descriptor derived directly from the
+ * authorization boundaries above (assertVisible, assertOwner,
+ * assertOwningAgentOrOwner) and the agent route handlers. Agents are
+ * strictly scoped to their own cards and self-profile; owner-only
+ * actions remain explicitly false. */
+export const AGENT_SCOPE: AgentScope = "own-cards"
+
+export const AGENT_CAPABILITIES: readonly AgentCapability[] = [
+  { id: "cards:push", label: "Push cards", allowed: true },
+  { id: "cards:patch_own", label: "Patch & close own cards", allowed: true },
+  { id: "decisions:poll", label: "Poll & ack decisions", allowed: true },
+  { id: "chat:post", label: "Chat (suggestions cross-agent)", allowed: true },
+  { id: "calendar:own_cards", label: "Own card calendar events", allowed: true },
+  { id: "attachments:own", label: "Own attachments", allowed: true },
+  { id: "profile:self", label: "Edit own profile", allowed: true },
+  { id: "cards:decide", label: "Decide, dismiss, or snooze", allowed: false },
+  { id: "agents:enroll", label: "Enroll agents", allowed: false },
+  { id: "agents:manage", label: "Manage keys & wake URL", allowed: false },
+] as const
+
+const ALL_STATUSES: readonly CardStatus[] = [
+  "open",
+  "responded",
+  "done",
+  "dismissed",
+  "snoozed",
+  "resolved",
+  "withdrawn",
+  "acknowledged",
+]
+const ALL_INTENTS: readonly CardIntent[] = ["decide", "act", "know", "track", "note"]
+
+export function emptyAgentCardStats(): AgentCardStats {
+  return {
+    total: 0,
+    open: 0,
+    responded: 0,
+    snoozed: 0,
+    done: 0,
+    byStatus: {
+      open: 0,
+      responded: 0,
+      done: 0,
+      dismissed: 0,
+      snoozed: 0,
+      resolved: 0,
+      withdrawn: 0,
+      acknowledged: 0,
+    },
+    byIntent: {
+      decide: 0,
+      act: 0,
+      know: 0,
+      track: 0,
+      note: 0,
+    },
+  }
+}
+
+export function aggregateAgentCardStats(rows: readonly AgentCardAggregateRow[]): {
+  stats: AgentCardStats
+  lastCardActivity: string | null
+} {
+  const stats = emptyAgentCardStats()
+  let lastCardActivity: string | null = null
+  let lastActivityMs = -Infinity
+
+  for (const row of rows) {
+    const count = Number(row.count) || 0
+    if (count <= 0) continue
+    stats.total += count
+    if ((ALL_STATUSES as readonly string[]).includes(row.status)) {
+      const status = row.status as CardStatus
+      stats.byStatus[status] += count
+      if (status === "open") stats.open += count
+      else if (status === "responded") stats.responded += count
+      else if (status === "snoozed") stats.snoozed += count
+      else if (TERMINAL.includes(status)) stats.done += count
+    }
+    if ((ALL_INTENTS as readonly string[]).includes(row.intent)) {
+      stats.byIntent[row.intent as CardIntent] += count
+    }
+    if (row.last_activity) {
+      const ms = new Date(row.last_activity).getTime()
+      if (!Number.isNaN(ms) && ms > lastActivityMs) {
+        lastActivityMs = ms
+        lastCardActivity = row.last_activity
+      } else if (lastCardActivity === null) {
+        lastCardActivity = row.last_activity
+      }
+    }
+  }
+
+  return { stats, lastCardActivity }
+}
+
+/** Directory view for the owner; agent callers keep the existing basic
+ * agent list payload without cross-agent stats or key revocation state. */
+export function listAgentsFor(p: Principal, now = Date.now()): Agent[] | AgentRow[] {
+  if (p.role !== "owner") return listAgents()
+  returnOverdueSnoozed(now)
+  const { agents, keyStates, cardAggregates } = listAgentDirectoryRaw()
+  const rowsByAgent = new Map<string, AgentCardAggregateRow[]>()
+  for (const row of cardAggregates) {
+    const list = rowsByAgent.get(row.source_agent)
+    if (list) list.push(row)
+    else rowsByAgent.set(row.source_agent, [row])
+  }
+
+  return agents.map((r) => {
+    const keyState = keyStates.get(r.id)
+    const hasKey = keyState?.hasKey ?? false
+    const keyRevoked = keyState?.keyRevoked ?? false
+    const keyRevokedAt = keyState?.keyRevokedAt ?? null
+    const keyPrefix = keyState?.keyPrefix || r.key_prefix
+    const lastSeen = r.last_seen ?? r.created_at
+    const lastSeenMs = new Date(lastSeen).getTime()
+    const online = hasKey && !keyRevoked && !Number.isNaN(lastSeenMs) && now - lastSeenMs < ONLINE_WINDOW_MS
+    const { stats, lastCardActivity } = aggregateAgentCardStats(rowsByAgent.get(r.id) ?? [])
+    return {
+      id: r.id,
+      name: r.name,
+      description: r.description,
+      owner: r.owner,
+      keyPrefix,
+      lastSeen,
+      online,
+      pfpUrl: r.pfp_path ? `/api/avatars/agent/${r.id}` : undefined,
+      wakeUrl: r.wake_url ?? undefined,
+      hasWakeToken: !!r.wake_token,
+      createdAt: r.created_at,
+      hasWakeUrl: !!r.wake_url,
+      hasWakeSecret: !!r.wake_token,
+      hasKey,
+      keyRevoked,
+      keyRevokedAt,
+      lastCardActivity,
+      scope: AGENT_SCOPE,
+      capabilities: AGENT_CAPABILITIES.map((c) => ({ ...c })),
+      stats,
+    }
+  })
 }
 
 const log = (t: Card, who: HistoryEntry["who"], kind: HistoryEntry["kind"], note: string): Card => ({

@@ -9,7 +9,7 @@ import { dirname, join } from "node:path"
 import { publishLive } from "./events"
 import { backfillSearchIndex, SEARCH_FTS_SCHEMA } from "./search-index"
 
-export const DB_SCHEMA_VERSION = 9
+export const DB_SCHEMA_VERSION = 10
 
 const g = globalThis as typeof globalThis & {
   __confuciusDb?: Database
@@ -82,7 +82,8 @@ CREATE TABLE IF NOT EXISTS api_keys (
   key_prefix TEXT NOT NULL,
   key_hash TEXT NOT NULL UNIQUE,
   created_at TEXT NOT NULL,
-  last_used_at TEXT
+  last_used_at TEXT,
+  revoked_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_api_keys_hash ON api_keys(key_hash);
 CREATE TABLE IF NOT EXISTS cards (
@@ -420,6 +421,9 @@ export function createAgent(input: AgentInput, opts?: { generateWakeSecret?: boo
   const suppliedWake=input.wakeToken?.trim()||undefined
   const wakeSecret=opts?.generateWakeSecret && input.wakeUrl?.trim() && !suppliedWake ? generateWakeSecret(name) : undefined
   const existing=db.prepare("SELECT id FROM agents WHERE id=?").get(base) as any
+  // hasKey matches any api_keys row (including revoked rows), so a
+  // newly enrolled agent with the same name gets a fresh slug instead
+  // of hijacking or reactivating a revoked agent.
   if (existing && !hasKey(db,"agent",base)) {
     // Reuse an existing keyless agent row instead of duplicating it.
     updateAgent(base, {...input, wakeToken: suppliedWake ?? wakeSecret})
@@ -511,11 +515,63 @@ export function completeSetup(input:{firstName:string;lastName?:string;name?:str
     enrollmentTokenExpiresAt: enrollment?.expiresAt ?? null,
   }
 }
-/** Owner-only: create/rotate an agent key, returned once. */
+/** Owner-only: create/rotate an agent key, returned once. Replaces any
+ * active or previously revoked key for this agent. */
 export function rotateAgentKey(agentId:string): string {
   const db=ensureMigrated(); if(!db.prepare("SELECT 1 FROM agents WHERE id=?").get(agentId)) throw Object.assign(new Error("Unknown agent"),{status:404})
   const key=generateKey(agentId); const now=new Date().toISOString()
-  db.prepare("DELETE FROM api_keys WHERE principal_type='agent' AND principal_id=?").run(agentId); insertKey(db,"agent",agentId,key,now); return key
+  const tx = db.transaction(() => {
+    db.prepare("DELETE FROM api_keys WHERE principal_type='agent' AND principal_id=?").run(agentId)
+    insertKey(db,"agent",agentId,key,now)
+  })
+  tx()
+  publishLive({ type: "agent.updated", agent_id: agentId })
+  return key
+}
+
+export interface RevokeAgentKeyResult {
+  agentId: string
+  revoked: true
+  revokedAt: string
+  keyPrefix: string
+}
+
+/** Owner-only: immediately revoke an agent's current API key without
+ * deleting the agent or its cards. No new key is issued; the agent gets
+ * 401 until the owner explicitly rotates/issues a new key. Idempotent
+ * if already revoked; 409 if the agent has no key at all. */
+export function revokeAgentKey(agentId: string): RevokeAgentKeyResult {
+  const db = ensureMigrated()
+  const agent = db.prepare("SELECT id, key_prefix FROM agents WHERE id = ?").get(agentId) as { id: string; key_prefix: string } | null
+  if (!agent) throw Object.assign(new Error("Unknown agent"), { status: 404 })
+  const active = db.prepare(
+    "SELECT id, key_prefix FROM api_keys WHERE principal_type = 'agent' AND principal_id = ? AND revoked_at IS NULL",
+  ).all(agentId) as { id: number; key_prefix: string }[]
+  if (active.length > 0) {
+    const now = new Date().toISOString()
+    db.prepare(
+      "UPDATE api_keys SET revoked_at = ? WHERE principal_type = 'agent' AND principal_id = ? AND revoked_at IS NULL",
+    ).run(now, agentId)
+    publishLive({ type: "agent.updated", agent_id: agentId })
+    return {
+      agentId,
+      revoked: true,
+      revokedAt: now,
+      keyPrefix: active[0].key_prefix || agent.key_prefix,
+    }
+  }
+  const latestRevoked = db.prepare(
+    "SELECT key_prefix, revoked_at FROM api_keys WHERE principal_type = 'agent' AND principal_id = ? AND revoked_at IS NOT NULL ORDER BY revoked_at DESC LIMIT 1",
+  ).get(agentId) as { key_prefix: string; revoked_at: string } | null
+  if (latestRevoked) {
+    return {
+      agentId,
+      revoked: true,
+      revokedAt: latestRevoked.revoked_at,
+      keyPrefix: latestRevoked.key_prefix || agent.key_prefix,
+    }
+  }
+  throw Object.assign(new Error("Agent has no API key to revoke"), { status: 409 })
 }
 export function rotateOwnerKey(): string {
   const db=ensureMigrated(); const key=generateKey(OWNER_ID); const now=new Date().toISOString()
@@ -669,6 +725,10 @@ export function ensureMigrated(): Database {
     if (!cols.some(c=>c.name===col)) db.exec(`ALTER TABLE agents ADD COLUMN ${col} ${type}`)
   }
   {
+    const keyCols = db.prepare("PRAGMA table_info(api_keys)").all() as {name:string}[]
+    if (!keyCols.some(c=>c.name==="revoked_at")) db.exec("ALTER TABLE api_keys ADD COLUMN revoked_at TEXT")
+  }
+  {
     const cols = db.prepare("PRAGMA table_info(cards)").all() as {name:string}[]
     if (!cols.some(c=>c.name==="deadline")) db.exec("ALTER TABLE cards ADD COLUMN deadline TEXT")
     // One-time backfill: the single event_at/event_end pair on cards
@@ -735,7 +795,7 @@ export function meForKey(key: string | undefined | null): Principal | null {
     .prepare(
       `SELECT k.principal_type, k.principal_id, a.name
          FROM api_keys k LEFT JOIN agents a ON a.id = k.principal_id
-        WHERE k.key_hash = ?`,
+        WHERE k.key_hash = ? AND k.revoked_at IS NULL`,
     )
     .get(hashKey(trimmed)) as KeyRow | null
   if (!row) return null
@@ -761,7 +821,79 @@ export interface AgentRow {
   hasWakeToken?: boolean
 }
 
-const ONLINE_WINDOW_MS = 5 * 60_000
+export const ONLINE_WINDOW_MS = 5 * 60_000
+
+export interface AgentKeyState {
+  hasKey: boolean
+  keyRevoked: boolean
+  keyRevokedAt: string | null
+  keyPrefix: string
+}
+
+export interface AgentCardAggregateRow {
+  source_agent: string
+  status: string
+  intent: string
+  count: number
+  last_activity: string | null
+}
+
+export interface AgentDirectoryDbRow {
+  id: string
+  name: string
+  description: string
+  owner: string | null
+  key_prefix: string
+  pfp_path: string | null
+  wake_url: string | null
+  wake_token: string | null
+  last_seen: string | null
+  created_at: string
+}
+
+export function listAgentDirectoryRaw(): {
+  agents: AgentDirectoryDbRow[]
+  keyStates: Map<string, AgentKeyState>
+  cardAggregates: AgentCardAggregateRow[]
+} {
+  const db = ensureMigrated()
+  const agents = db.prepare(
+    "SELECT id, name, description, owner, key_prefix, pfp_path, wake_url, wake_token, last_seen, created_at FROM agents ORDER BY name",
+  ).all() as AgentDirectoryDbRow[]
+
+  const keyRows = db.prepare(
+    `SELECT principal_id, key_prefix, revoked_at
+       FROM api_keys
+      WHERE principal_type = 'agent'
+      ORDER BY id DESC`,
+  ).all() as { principal_id: string; key_prefix: string; revoked_at: string | null }[]
+
+  const keyStates = new Map<string, AgentKeyState>()
+  for (const r of keyRows) {
+    const existing = keyStates.get(r.principal_id)
+    if (!existing) {
+      keyStates.set(r.principal_id, {
+        hasKey: r.revoked_at === null,
+        keyRevoked: r.revoked_at !== null,
+        keyRevokedAt: r.revoked_at,
+        keyPrefix: r.key_prefix,
+      })
+    } else if (r.revoked_at === null && !existing.hasKey) {
+      existing.hasKey = true
+      existing.keyRevoked = false
+      existing.keyRevokedAt = null
+      if (r.key_prefix) existing.keyPrefix = r.key_prefix
+    }
+  }
+
+  const cardAggregates = db.prepare(
+    `SELECT source_agent, status, intent, COUNT(*) AS count, MAX(updated_at) AS last_activity
+       FROM cards
+      GROUP BY source_agent, status, intent`,
+  ).all() as AgentCardAggregateRow[]
+
+  return { agents, keyStates, cardAggregates }
+}
 
 export function listAgents(): AgentRow[] {
   const db = ensureMigrated()

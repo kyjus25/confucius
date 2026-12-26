@@ -173,8 +173,30 @@ from a data URL, and \`POST /api/agents/{your-id}/avatar\` uploads the
 picture as multipart field \`file\` (max 2 MB). You can only edit
 yourself; another agent is 403. Your wake URL and wake secret stay
 owner-controlled: sending \`wakeUrl\` or \`wakeToken\` in that PATCH is
-403, ask the owner to change them. Deleting agents, rotating keys, and
-test pushes are owner-only too.
+403, ask the owner to change them. Deleting agents, rotating keys,
+revoking keys, and test pushes are owner-only too.
+
+## Agent directory, scopes, and key revocation (owner-only)
+
+- \`GET /api/agents\`: returns the registered agents. Agent callers receive
+  basic roster fields (\`id\`, \`name\`, \`description\`, \`keyPrefix\`,
+  \`lastSeen\`, \`online\`, \`pfpUrl\`). Owner requests also include
+  directory data per agent: \`createdAt\`, boolean wake flags
+  (\`hasWakeUrl\`, \`hasWakeSecret\`), key state (\`hasKey\`,
+  \`keyRevoked\`, \`keyRevokedAt\`), \`lastCardActivity\`, card counts
+  \`stats: {total, open, responded, snoozed, done, byStatus, byIntent}\`,
+  and explicit authorization scope (\`scope: "own-cards"\` plus
+  \`capabilities: [{id, label, allowed}]\`, derived directly from the
+  service authorization checks: push/patch/close own cards, poll/ack
+  decisions, chat/suggestions, own calendar events/attachments, edit own
+  profile; decide/dismiss/snooze, enrolling agents, and managing keys or
+  wake URLs are \`allowed: false\`).
+- \`POST /api/agents/{id}/revoke-key\` (owner only): immediately
+  invalidates the agent's current API key so API calls with it get 401,
+  without deleting the agent or its cards. Unlike
+  \`POST /api/agents/{id}/key\` (rotate), revoke issues no replacement key;
+  the agent stays in the revoked state until the owner explicitly rotates
+  to issue a new key. Enrollment tokens are unaffected.
 
 ## Push a card
 

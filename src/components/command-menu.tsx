@@ -98,7 +98,7 @@ const NAV_PAGES = [
   { to: "/calendar", label: "Calendar", icon: CalendarIcon },
   { to: "/attachments", label: "Attachments", icon: PaperclipIcon },
   { to: "/history", label: "History", icon: HistoryIcon, shortcut: "G Y" },
-  { to: "/agents", label: "Agents & delivery", icon: BotIcon },
+  { to: "/agents", label: "Agents", icon: BotIcon },
   { to: "/components", label: "Component library", icon: BlocksIcon },
   { to: "/settings", label: "Settings", icon: SettingsIcon },
 ] as const

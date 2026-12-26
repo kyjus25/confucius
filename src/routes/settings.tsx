@@ -1,10 +1,10 @@
 import * as React from "react"
-import { createFileRoute } from "@tanstack/react-router"
-import { BellIcon, DatabaseIcon, DownloadIcon, KeyboardIcon, MonitorIcon, MoonIcon, ServerIcon, SunIcon } from "lucide-react"
+import { createFileRoute, Link } from "@tanstack/react-router"
+import { ArrowUpRightIcon, BellIcon, DatabaseIcon, DownloadIcon, KeyboardIcon, MonitorIcon, MoonIcon, ServerIcon, SunIcon } from "lucide-react"
 import { useTheme } from "next-themes"
 import { toast } from "@/lib/toast"
-import { copyText } from "@/lib/copy"
 import { useAgents, useMe, useRetryDelivery, useCards, queryKeys } from "@/lib/queries"
+import { TokenReveal } from "@/components/token-reveal"
 import { useQueryClient } from "@tanstack/react-query"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -63,20 +63,6 @@ async function apiJson(path: string, init?: RequestInit) {
   if (!res.ok) throw new Error(body?.error ?? "Request failed")
   return body
 }
-function TokenReveal({ label, token }: { label: string; token: string }) {
-  return (
-    <div className="space-y-1.5 rounded-lg border border-warning/40 bg-warning/5 p-3">
-      <p className="text-xs font-medium">{label} — save it now, it will not be shown again.</p>
-      <div className="flex gap-2">
-        <Input readOnly value={token} className="font-mono text-xs" onFocus={(e) => e.target.select()} />
-        <Button size="sm" variant="outline" onClick={async () => {
-          if (await copyText(token)) toast.success("Copied")
-          else toast.error("Copy failed, select the token and copy manually")
-        }}>Copy</Button>
-      </div>
-    </div>
-  )
-}
 function ProfileCard() {
   const { data: me } = useMe()
   const qc = useQueryClient()
@@ -129,7 +115,15 @@ function AgentsCard() {
   const run = async (fn: () => Promise<void>) => { try { await fn(); refresh() } catch (e) { toast.error(e instanceof Error ? e.message : "Failed") } }
   return (
     <Card className="py-5 shadow-none">
-      <CardHeader className="px-4"><CardTitle className="text-sm">Agents</CardTitle></CardHeader>
+      <CardHeader className="flex flex-row items-center justify-between gap-2 px-4">
+        <CardTitle className="text-sm">Agents</CardTitle>
+        <Button size="xs" variant="outline" asChild>
+          <Link to="/agents">
+            Open directory
+            <ArrowUpRightIcon className="size-3.5" />
+          </Link>
+        </Button>
+      </CardHeader>
       <CardContent className="space-y-4 px-4">
         {token && <TokenReveal label={token.label} token={token.token} />}
         {agents.map((a) => {
@@ -141,7 +135,9 @@ function AgentsCard() {
                 <AgentAvatar id={a.id} className="size-20 rounded-2xl text-2xl" />
                 <div className="min-w-0">
                   <p className="truncate text-base font-medium">{a.name}</p>
-                  <p className="font-mono text-xs text-muted-foreground">{a.id} · {a.keyPrefix || "no key"}</p>
+                  <p className="font-mono text-xs text-muted-foreground">
+                    {a.id} · {a.keyRevoked ? `${a.keyPrefix || "key"} (revoked)` : a.keyPrefix || "no key"}
+                  </p>
                 </div>
                 <Button size="sm" variant="ghost" className="absolute top-0 right-0 text-destructive"
                   onClick={() => run(async () => { await apiJson(`/api/agents/${a.id}`, { method: "DELETE" }); toast.success("Agent removed") })}>Remove</Button>

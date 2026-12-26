@@ -87,9 +87,16 @@ wizard instead of a login form:
    enable or manage notifications anytime in **Settings -> Inbox &
    notifications**.
 
-After setup you land on the dashboard. Profile, agents, notifications,
-key rotation, and the danger-zone wipe live in **Settings** (account
-menu, bottom of the sidebar).
+After setup you land on the dashboard. Profile, agent configuration,
+notifications, key rotation, and the danger-zone wipe live in **Settings**
+(account menu, bottom of the sidebar). The **Agents** directory page
+(`/agents`, in the sidebar) shows each agent's scope and capabilities,
+last-seen and card activity, open/responded/done/total card counts with
+links to filtered inbox views, wake configuration status, and key actions
+(test push, rotate key, and owner-only key revocation via
+`POST /api/agents/{id}/revoke-key`, which invalidates an agent's key
+immediately without deleting the agent or its cards until a new key is
+issued).
 
 ### 2. Have an agent self-enroll
 

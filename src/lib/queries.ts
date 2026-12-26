@@ -529,3 +529,43 @@ export function useTestWebhook() {
   })
 }
 
+export function useRotateAgentKey() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => (await loadApi()).rotateAgentKey(id),
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not rotate key"),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.agents }),
+  })
+}
+
+export function useRevokeAgentKey() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => (await loadApi()).revokeAgentKey(id),
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not revoke key"),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.agents }),
+  })
+}
+
+export function useTestPushAgent() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => (await loadApi()).testPushAgent(id),
+    onSuccess: (r) => {
+      toast.success("Test card pushed", {
+        description:
+          r.wake === "sent"
+            ? "Wake ping sent."
+            : r.wake === "failed"
+              ? "Wake ping failed; agent can still poll."
+              : "No wake URL; agent polls for decisions.",
+      })
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Test push failed"),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.cards })
+      qc.invalidateQueries({ queryKey: queryKeys.agents })
+    },
+  })
+}
+

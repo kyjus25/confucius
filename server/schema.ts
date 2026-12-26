@@ -80,6 +80,14 @@ export const schemaDocument = {
       updated_at: "ISO timestamp",
     },
   },
+  agents: {
+    scope: "own-cards",
+    endpoints: [
+      "GET /api/agents (owner gets directory stats, lastCardActivity, boolean wake flags, keyRevoked state, and explicit scope/capabilities; agents receive basic roster fields)",
+      "POST /api/agents/{id}/key (owner only; rotate/issue replacement API key, shown once)",
+      "POST /api/agents/{id}/revoke-key (owner only; immediately invalidate API key without deleting agent or cards; no new key issued until rotated)",
+    ],
+  },
   blocks: BLOCK_TYPES,
   statuses: ["open", "responded", "done", "dismissed", "snoozed", "resolved", "withdrawn", "acknowledged"],
   webhooks: {
