@@ -1,9 +1,10 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import * as React from "react"
-import { CameraIcon, CheckIcon, ChevronDownIcon, CopyIcon, KeyRoundIcon, Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react"
+import { BellIcon, CameraIcon, CheckCircle2Icon, CheckIcon, ChevronDownIcon, CopyIcon, DownloadIcon, KeyRoundIcon, Loader2Icon, PlusIcon, SmartphoneIcon, Trash2Icon } from "lucide-react"
 import { useLogin } from "@/lib/queries"
 import { copyText } from "@/lib/copy"
 import { toast } from "@/lib/toast"
+import { dismissPushPrompt, getWizardPushPresentation, usePushNotifications } from "@/lib/pwa"
 import { LogoMark } from "@/components/logo"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
@@ -154,6 +155,148 @@ function EnrollPromptBlock({ prompt, defaultOpen }: { prompt: string; defaultOpe
   )
 }
 
+const SETUP_STEPS = ["Your profile", "Your agents", "Your tokens", "Notifications"] as const
+
+function WizardNotificationsStep({ onBack, onDone }: { onBack: () => void; onDone: () => void }) {
+  const push = usePushNotifications({
+    enabled: true,
+    isOwner: true,
+    sessionKey: "owner",
+    refreshOnMount: true,
+    toasts: false,
+  })
+  const presentation = getWizardPushPresentation(push.state, push.canInstall)
+
+  const skipAndFinish = () => {
+    dismissPushPrompt()
+    onDone()
+  }
+
+  const icon =
+    presentation.mode === "loading" ? (
+      <Loader2Icon className="size-4 animate-spin text-muted-foreground" />
+    ) : presentation.mode === "enabled" ? (
+      <CheckCircle2Icon className="size-4 text-success" />
+    ) : presentation.mode === "ios-install" ? (
+      <SmartphoneIcon className="size-4 text-primary" />
+    ) : (
+      <BellIcon className="size-4 text-primary" />
+    )
+
+  const copy = (() => {
+    switch (presentation.mode) {
+      case "loading":
+        return {
+          title: "Push notifications",
+          body: "Checking notification support on this device...",
+        }
+      case "ready":
+        return {
+          title: "Get notified on this device",
+          body: "Receive alerts for new cards, escalations, follow-ups, and agent chat.",
+        }
+      case "ios-install":
+        return {
+          title: "Add to Home Screen for notifications",
+          body: "On iOS, tap Share then Add to Home Screen, reopen Confucius from your Home Screen, and enable notifications in Settings.",
+        }
+      case "insecure":
+        return {
+          title: "Notifications require HTTPS",
+          body: "Open Confucius over HTTPS to enable push notifications in Settings later.",
+        }
+      case "unsupported":
+        return {
+          title: "Notifications unavailable here",
+          body: "This browser does not support web push notifications. You can enable them on another device in Settings.",
+        }
+      case "denied":
+        return {
+          title: "Notifications are blocked",
+          body: "Allow notifications in your browser settings and enable them in Settings later.",
+        }
+      case "enabled":
+        return {
+          title: "Notifications enabled",
+          body: "This device will receive alerts for new cards, escalations, follow-ups, and agent chat.",
+        }
+    }
+  })()
+
+  return (
+    <div className="space-y-4">
+      <section className="space-y-4 rounded-xl border bg-card p-5">
+        <div className="flex items-start gap-3">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+            {icon}
+          </span>
+          <div className="min-w-0 space-y-1">
+            <h2 className="text-sm font-medium">{copy.title}</h2>
+            <p className="text-xs leading-relaxed text-muted-foreground">{copy.body}</p>
+          </div>
+        </div>
+
+        {push.feedback && (
+          <p className={push.feedback.tone === "error" ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>
+            {push.feedback.message}
+          </p>
+        )}
+
+        {(presentation.canEnable || presentation.canOfferInstall) && (
+          <div className="flex flex-col gap-2">
+            {presentation.canOfferInstall && (
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full"
+                disabled={push.busy !== null}
+                onClick={() => void push.installApp()}
+              >
+                <DownloadIcon className="size-4" />
+                {push.busy === "install" ? "Installing..." : "Install app"}
+              </Button>
+            )}
+            {presentation.canEnable && (
+              <Button
+                type="button"
+                className="w-full"
+                disabled={push.busy !== null}
+                onClick={() => void push.enable()}
+              >
+                {push.busy === "enable" ? <Loader2Icon className="animate-spin" /> : <BellIcon />}
+                {push.busy === "enable" ? "Enabling..." : "Enable notifications"}
+              </Button>
+            )}
+          </div>
+        )}
+      </section>
+
+      <div className="flex gap-2">
+        <Button type="button" variant="outline" onClick={onBack} disabled={push.busy !== null}>
+          Back
+        </Button>
+        {presentation.mode === "ready" ? (
+          <Button type="button" variant="outline" className="flex-1" disabled={push.busy !== null} onClick={skipAndFinish}>
+            Not now
+          </Button>
+        ) : presentation.mode === "ios-install" ? (
+          <Button type="button" className="flex-1" disabled={push.busy !== null} onClick={skipAndFinish}>
+            Skip and open Confucius
+          </Button>
+        ) : presentation.mode === "loading" ? (
+          <Button type="button" variant="outline" className="flex-1" onClick={onDone}>
+            Skip for now
+          </Button>
+        ) : (
+          <Button type="button" className="flex-1" onClick={onDone}>
+            Open Confucius
+          </Button>
+        )}
+      </div>
+    </div>
+  )
+}
+
 function SetupWizard() {
   const navigate = useNavigate()
   const [step, setStep] = React.useState(0)
@@ -193,9 +336,9 @@ function SetupWizard() {
         <h1 className="text-2xl font-semibold tracking-tight">Welcome to Confucius</h1>
         <p className="text-sm text-muted-foreground">No accounts exist yet. Set up your profile and agents; this takes a minute.</p>
         <ol className="flex flex-wrap gap-x-2 gap-y-1 text-xs" aria-label="Setup progress">
-          {["Your profile", "Your agents", "Your tokens"].map((label, i) => (
+          {SETUP_STEPS.map((label, i) => (
             <li key={label} className={i === step ? "font-semibold text-foreground" : "text-muted-foreground"}>
-              {i + 1}. {label}{i < 2 ? " ·" : ""}
+              {i + 1}. {label}{i < SETUP_STEPS.length - 1 ? " ·" : ""}
             </li>
           ))}
         </ol>
@@ -269,8 +412,12 @@ function SetupWizard() {
               <EnrollPromptBlock prompt={enrollPrompt} defaultOpen />
             </section>
           )}
-          <Button className="w-full" onClick={() => navigate({ to: "/" })}>Open Confucius</Button>
+          <Button className="w-full" onClick={() => setStep(3)}>Continue</Button>
         </div>
+      )}
+
+      {step === 3 && result && (
+        <WizardNotificationsStep onBack={() => setStep(2)} onDone={() => navigate({ to: "/" })} />
       )}
     </div>
   )

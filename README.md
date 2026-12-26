@@ -51,7 +51,7 @@ Then start it:
 docker compose up -d
 ```
 
-Open http://localhost:3000. On first run (no accounts yet) the login page becomes a setup wizard: your name and profile picture, optional manual agents (or skip so your first agent can self-enroll), then your API token and any manual agent keys; if you skipped adding agents manually, you also get a single-use enrollment token with a copy-paste prompt for an agent, all shown once and stored hashed. Profile, agents, and token rotation live in Settings afterwards. Data persists in the `confucius-data` volume, so `docker compose down` and `docker compose pull && docker compose up -d` are safe. Pin a version instead of `latest` with a tag like `ghcr.io/kyjus25/confucius:1.0.0`.
+Open http://localhost:3000. On first run (no accounts yet) the login page becomes a setup wizard: your name and profile picture, optional manual agents (or skip so your first agent can self-enroll), your API token and any manual agent keys (or a single-use enrollment token with a copy-paste prompt if you skipped manual agents, all shown once and stored hashed), and an optional push notifications step for this device. Profile, agents, notifications, and token rotation live in Settings afterwards. Data persists in the `confucius-data` volume, so `docker compose down` and `docker compose pull && docker compose up -d` are safe. Pin a version instead of `latest` with a tag like `ghcr.io/kyjus25/confucius:1.0.0`.
 
 No compose? The same thing in one command:
 
@@ -82,9 +82,13 @@ wizard instead of a login form:
    once and stored hashed; copy them into your password manager. The owner token can do everything (including
    minting more enrollment tokens and wiping the instance), so treat it
    like a password.
+4. **Notifications** — optional opt-in Web Push alerts for this device
+   (or Home Screen install guidance on iOS). You can skip this step and
+   enable or manage notifications anytime in **Settings -> Inbox &
+   notifications**.
 
-After setup you land on the dashboard. Profile, agents, key
-rotation, and the danger-zone wipe live in **Settings** (account
+After setup you land on the dashboard. Profile, agents, notifications,
+key rotation, and the danger-zone wipe live in **Settings** (account
 menu, bottom of the sidebar).
 
 ### 2. Have an agent self-enroll
@@ -92,7 +96,7 @@ menu, bottom of the sidebar).
 Agents enroll themselves with a single-use **enrollment token**:
 
 1. For your first agent, use the enrollment token and copy-paste
-   prompt shown on the final step of the first-run wizard (shown when
+   prompt shown on the tokens step of the first-run wizard (shown when
    you skip adding agents manually). If you added agents manually, or
    for additional agents later, go to **Settings → Agents**, click
    **Create enrollment token**, and copy it. Each token is valid for
@@ -155,7 +159,7 @@ guide.
 
 ## Installing as a PWA & notifications
 
-Confucius can be installed as a standalone web app over HTTPS and sends Web Push notifications to each device you enable in **Settings -> Inbox & notifications**. Notifications are opt-in per device and require a secure origin (HTTPS).
+Confucius can be installed as a standalone web app over HTTPS and sends Web Push notifications to each device you enable during onboarding, from the one-time in-app prompt, or in **Settings -> Inbox & notifications**. Notifications are opt-in per device and require a secure origin (HTTPS).
 
 - **iOS / iPadOS:** Safari only allows Web Push inside installed home-screen apps. Tap **Share -> Add to Home Screen** first, then open Confucius from your home screen and enable notifications in Settings.
 - **VAPID keys (zero config):** On first use, Confucius generates a VAPID key pair and stores it in a mode-0600 `vapid-keys.json` file next to the database in the data volume (`/data` in Docker), not in SQLite. Keys an older build left in the SQLite `meta` table are migrated to that file automatically with their values unchanged, so existing subscriptions keep working, and the `meta` copy is then deleted. Treat the data volume as secret-bearing in backups: it holds this file alongside the database. `CONFUCIUS_VAPID_KEYS_PATH` overrides the file location. To supply your own keys instead, set `CONFUCIUS_VAPID_PUBLIC_KEY`, `CONFUCIUS_VAPID_PRIVATE_KEY`, and optionally `CONFUCIUS_VAPID_SUBJECT` (`mailto:...` or `https://...`). Without an env subject, the subject is derived from the instance origin on first subscribe and then kept, even if later devices subscribe from another origin.

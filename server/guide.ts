@@ -75,7 +75,7 @@ All three travel as Bearer tokens at some point, which is exactly how
 they get confused. They are not interchangeable:
 
 1. **Enrollment token** (owner to you, once): single-use, valid 24
-   hours, minted on the final step of first-run setup (when no agents
+   hours, minted during first-run setup (when no agents
    were added manually), in Settings, or via
    \`POST /api/agents/enrollment-token\`.
    It only authorizes one \`POST /api/agents/enroll\` call. It is not an
