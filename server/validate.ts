@@ -6,13 +6,82 @@
 import { badRequest } from "./errors"
 import { answerDisplayLabel } from "../src/lib/response"
 import { isKnownAgent } from "./db"
-import { SCHEMA_VERSION, type Answer, type Attachment, type Block, type Question, type Card } from "../src/lib/types"
+import {
+  ACCORDION_BODY_MAX_CHARS,
+  ACCORDION_MAX_ITEMS,
+  ACCORDION_TITLE_MAX_CHARS,
+  BADGE_LABEL_MAX_CHARS,
+  BADGE_ROW_MAX_ITEMS,
+  BEFORE_AFTER_BODY_MAX_CHARS,
+  BEFORE_AFTER_CAPTION_MAX_CHARS,
+  BEFORE_AFTER_LABEL_MAX_CHARS,
+  DIVIDER_LABEL_MAX_CHARS,
+  KEY_POINTS_ITEM_MAX_CHARS,
+  KEY_POINTS_MAX_ITEMS,
+  KEY_POINTS_TITLE_MAX_CHARS,
+  METRIC_DELTA_MAX_CHARS,
+  METRIC_LABEL_MAX_CHARS,
+  METRIC_NOTE_MAX_CHARS,
+  METRIC_VALUE_MAX_CHARS,
+  SCHEMA_VERSION,
+  STEPS_DETAIL_MAX_CHARS,
+  STEPS_MAX_ITEMS,
+  STEPS_TITLE_MAX_CHARS,
+  SUMMARY_MAX_CHARS,
+  type AccordionBlock,
+  type AccordionBlockItem,
+  type Answer,
+  type Attachment,
+  type BadgeTone,
+  type BeforeAfterImage,
+  type BeforeAfterSide,
+  type Block,
+  type Card,
+  type ContentBlock,
+  type Question,
+  type StepStatus,
+  type Tone,
+} from "../src/lib/types"
+
+export {
+  ACCORDION_BODY_MAX_CHARS,
+  ACCORDION_MAX_ITEMS,
+  ACCORDION_TITLE_MAX_CHARS,
+  BADGE_LABEL_MAX_CHARS,
+  BADGE_ROW_MAX_ITEMS,
+  BEFORE_AFTER_BODY_MAX_CHARS,
+  BEFORE_AFTER_CAPTION_MAX_CHARS,
+  BEFORE_AFTER_LABEL_MAX_CHARS,
+  DIVIDER_LABEL_MAX_CHARS,
+  KEY_POINTS_ITEM_MAX_CHARS,
+  KEY_POINTS_MAX_ITEMS,
+  KEY_POINTS_TITLE_MAX_CHARS,
+  METRIC_DELTA_MAX_CHARS,
+  METRIC_LABEL_MAX_CHARS,
+  METRIC_NOTE_MAX_CHARS,
+  METRIC_VALUE_MAX_CHARS,
+  STEPS_DETAIL_MAX_CHARS,
+  STEPS_MAX_ITEMS,
+  STEPS_TITLE_MAX_CHARS,
+  SUMMARY_MAX_CHARS,
+}
 
 export const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v)
 
 export function reqString(body: Record<string, unknown>, field: string): string {
   const v = body[field]
   if (typeof v !== "string" || !v.trim()) throw badRequest(`Missing or empty field: ${field}`)
+  return v
+}
+
+export function validateSummary(body: Record<string, unknown>): string {
+  const v = reqString(body, "summary")
+  const len = v.trim().length
+  if (len > SUMMARY_MAX_CHARS) {
+    throw badRequest(
+      `Field summary must be at most ${SUMMARY_MAX_CHARS} characters (got ${len}). Keep summary to 1-2 short lines and put details in an accordion block in components[].`,
+    )
+  }
   return v
 }
 
@@ -58,6 +127,8 @@ function linkArray(body: Record<string, unknown>, field: string): Card["links"] 
 export const BLOCK_TYPES = [
   "text", "stat_row", "table", "timeline", "checklist", "diff_summary", "quote", "progress",
   "key_value", "image", "link_list", "callout", "chart", "comparison", "code", "results", "agenda", "file",
+  "divider", "badge_row", "before_after", "metric", "steps", "key_points",
+  "accordion",
 ] as const
 
 const BLOCK_REQUIRED_KEYS: Record<(typeof BLOCK_TYPES)[number], string[]> = {
@@ -79,6 +150,205 @@ const BLOCK_REQUIRED_KEYS: Record<(typeof BLOCK_TYPES)[number], string[]> = {
   results: ["rows"],
   agenda: ["items"],
   file: ["attachment_id"],
+  divider: [],
+  badge_row: ["badges"],
+  before_after: ["before", "after"],
+  metric: ["label", "value"],
+  steps: ["items"],
+  key_points: ["items"],
+  accordion: ["items"],
+}
+
+const TONES: readonly Tone[] = ["ok", "warn", "bad", "neutral"]
+const BADGE_TONES: readonly BadgeTone[] = ["ok", "warn", "bad", "neutral", "info"]
+const STEP_STATUSES: readonly StepStatus[] = ["done", "current", "todo"]
+
+function rejectUnknownKeys(obj: Record<string, unknown>, allowed: readonly string[], path: string): void {
+  const unknown = Object.keys(obj).filter((k) => !allowed.includes(k))
+  if (unknown.length > 0) {
+    throw badRequest(`${path}: unknown field(s) ${unknown.map((k) => `"${k}"`).join(", ")}. Allowed: ${allowed.join(", ")}`)
+  }
+}
+
+function reqBoundedString(obj: Record<string, unknown>, field: string, maxChars: number, path: string): string {
+  const raw = obj[field]
+  if (typeof raw !== "string" || !raw.trim()) {
+    throw badRequest(`${path}: missing or empty ${field}`)
+  }
+  const trimmed = raw.trim()
+  if (trimmed.length > maxChars) {
+    throw badRequest(`${path}: ${field} must be at most ${maxChars} characters (got ${trimmed.length})`)
+  }
+  return trimmed
+}
+
+function optBoundedString(obj: Record<string, unknown>, field: string, maxChars: number, path: string): string | undefined {
+  const raw = obj[field]
+  if (raw === undefined || raw === null) return undefined
+  if (typeof raw !== "string") {
+    throw badRequest(`${path}: ${field} must be a string`)
+  }
+  const trimmed = raw.trim()
+  if (!trimmed) return undefined
+  if (trimmed.length > maxChars) {
+    throw badRequest(`${path}: ${field} must be at most ${maxChars} characters (got ${trimmed.length})`)
+  }
+  return trimmed
+}
+
+function validateDividerBlock(b: Record<string, unknown>, path: string): Extract<ContentBlock, { type: "divider" }> {
+  const blockPath = `${path} (divider)`
+  rejectUnknownKeys(b, ["type", "label"], blockPath)
+  const label = optBoundedString(b, "label", DIVIDER_LABEL_MAX_CHARS, blockPath)
+  return label !== undefined ? { type: "divider", label } : { type: "divider" }
+}
+
+function validateBadgeRowBlock(b: Record<string, unknown>, path: string): Extract<ContentBlock, { type: "badge_row" }> {
+  const blockPath = `${path} (badge_row)`
+  rejectUnknownKeys(b, ["type", "badges"], blockPath)
+  const rawBadges = b.badges
+  if (!Array.isArray(rawBadges) || rawBadges.length === 0) {
+    throw badRequest(`${blockPath}: badges must be a non-empty array (1-${BADGE_ROW_MAX_ITEMS} items)`)
+  }
+  if (rawBadges.length > BADGE_ROW_MAX_ITEMS) {
+    throw badRequest(`${blockPath}: badges may have at most ${BADGE_ROW_MAX_ITEMS} entries (got ${rawBadges.length})`)
+  }
+  const badges = rawBadges.map((raw, j) => {
+    const itemPath = `${blockPath}.badges[${j}]`
+    if (!isRecord(raw)) throw badRequest(`${itemPath} must be an object with label and optional tone`)
+    rejectUnknownKeys(raw, ["label", "tone"], itemPath)
+    const label = reqBoundedString(raw, "label", BADGE_LABEL_MAX_CHARS, itemPath)
+    let tone: BadgeTone | undefined
+    if (raw.tone !== undefined && raw.tone !== null) {
+      if (typeof raw.tone !== "string" || !BADGE_TONES.includes(raw.tone as BadgeTone)) {
+        throw badRequest(`${itemPath}: tone must be one of: ${BADGE_TONES.join(", ")}`)
+      }
+      tone = raw.tone as BadgeTone
+    }
+    return tone !== undefined ? { label, tone } : { label }
+  })
+  return { type: "badge_row", badges }
+}
+
+function validateBeforeAfterSide(raw: unknown, sidePath: string): BeforeAfterSide {
+  if (!isRecord(raw)) {
+    throw badRequest(`${sidePath} must be an object with body and/or image`)
+  }
+  rejectUnknownKeys(raw, ["label", "body", "image"], sidePath)
+  const label = optBoundedString(raw, "label", BEFORE_AFTER_LABEL_MAX_CHARS, sidePath)
+  let body: string | undefined
+  if (raw.body !== undefined && raw.body !== null) {
+    if (typeof raw.body !== "string") throw badRequest(`${sidePath}: body must be a string`)
+    if (raw.body.length > BEFORE_AFTER_BODY_MAX_CHARS) {
+      throw badRequest(`${sidePath}: body must be at most ${BEFORE_AFTER_BODY_MAX_CHARS} characters (got ${raw.body.length})`)
+    }
+    if (raw.body.trim().length > 0) body = raw.body
+  }
+  let image: BeforeAfterImage | undefined
+  if (raw.image !== undefined && raw.image !== null) {
+    const imgPath = `${sidePath}.image`
+    if (!isRecord(raw.image)) throw badRequest(`${imgPath} must be an object with src and alt strings`)
+    rejectUnknownKeys(raw.image, ["src", "alt", "caption"], imgPath)
+    const src = reqBoundedString(raw.image, "src", 2048, imgPath)
+    const alt = reqBoundedString(raw.image, "alt", BEFORE_AFTER_CAPTION_MAX_CHARS, imgPath)
+    const caption = optBoundedString(raw.image, "caption", BEFORE_AFTER_CAPTION_MAX_CHARS, imgPath)
+    image = caption !== undefined ? { src, alt, caption } : { src, alt }
+  }
+  if (!body && !image) {
+    throw badRequest(`${sidePath}: must include a non-empty body or image`)
+  }
+  const side: BeforeAfterSide = {}
+  if (label !== undefined) side.label = label
+  if (body !== undefined) side.body = body
+  if (image !== undefined) side.image = image
+  return side
+}
+
+function validateBeforeAfterBlock(b: Record<string, unknown>, path: string): Extract<ContentBlock, { type: "before_after" }> {
+  const blockPath = `${path} (before_after)`
+  rejectUnknownKeys(b, ["type", "before", "after"], blockPath)
+  return {
+    type: "before_after",
+    before: validateBeforeAfterSide(b.before, `${blockPath}.before`),
+    after: validateBeforeAfterSide(b.after, `${blockPath}.after`),
+  }
+}
+
+function validateMetricBlock(b: Record<string, unknown>, path: string): Extract<ContentBlock, { type: "metric" }> {
+  const blockPath = `${path} (metric)`
+  rejectUnknownKeys(b, ["type", "label", "value", "delta", "tone", "note"], blockPath)
+  const label = reqBoundedString(b, "label", METRIC_LABEL_MAX_CHARS, blockPath)
+  const value = reqBoundedString(b, "value", METRIC_VALUE_MAX_CHARS, blockPath)
+  const delta = optBoundedString(b, "delta", METRIC_DELTA_MAX_CHARS, blockPath)
+  const note = optBoundedString(b, "note", METRIC_NOTE_MAX_CHARS, blockPath)
+  let tone: Tone | undefined
+  if (b.tone !== undefined && b.tone !== null) {
+    if (typeof b.tone !== "string" || !TONES.includes(b.tone as Tone)) {
+      throw badRequest(`${blockPath}: tone must be one of: ${TONES.join(", ")}`)
+    }
+    tone = b.tone as Tone
+  }
+  const out: Extract<ContentBlock, { type: "metric" }> = { type: "metric", label, value }
+  if (delta !== undefined) out.delta = delta
+  if (tone !== undefined) out.tone = tone
+  if (note !== undefined) out.note = note
+  return out
+}
+
+function validateStepsBlock(b: Record<string, unknown>, path: string): Extract<ContentBlock, { type: "steps" }> {
+  const blockPath = `${path} (steps)`
+  rejectUnknownKeys(b, ["type", "items"], blockPath)
+  const rawItems = b.items
+  if (!Array.isArray(rawItems) || rawItems.length === 0) {
+    throw badRequest(`${blockPath}: items must be a non-empty array (1-${STEPS_MAX_ITEMS} items)`)
+  }
+  if (rawItems.length > STEPS_MAX_ITEMS) {
+    throw badRequest(`${blockPath}: items may have at most ${STEPS_MAX_ITEMS} entries (got ${rawItems.length})`)
+  }
+  const items = rawItems.map((raw, j) => {
+    const itemPath = `${blockPath}.items[${j}]`
+    if (!isRecord(raw)) throw badRequest(`${itemPath} must be an object with title and optional detail/status`)
+    rejectUnknownKeys(raw, ["title", "detail", "status"], itemPath)
+    const title = reqBoundedString(raw, "title", STEPS_TITLE_MAX_CHARS, itemPath)
+    const detail = optBoundedString(raw, "detail", STEPS_DETAIL_MAX_CHARS, itemPath)
+    let status: StepStatus | undefined
+    if (raw.status !== undefined && raw.status !== null) {
+      if (typeof raw.status !== "string" || !STEP_STATUSES.includes(raw.status as StepStatus)) {
+        throw badRequest(`${itemPath}: status must be one of: ${STEP_STATUSES.join(", ")}`)
+      }
+      status = raw.status as StepStatus
+    }
+    const item: Extract<ContentBlock, { type: "steps" }>["items"][number] = { title }
+    if (detail !== undefined) item.detail = detail
+    if (status !== undefined) item.status = status
+    return item
+  })
+  return { type: "steps", items }
+}
+
+function validateKeyPointsBlock(b: Record<string, unknown>, path: string): Extract<ContentBlock, { type: "key_points" }> {
+  const blockPath = `${path} (key_points)`
+  rejectUnknownKeys(b, ["type", "title", "items"], blockPath)
+  const title = optBoundedString(b, "title", KEY_POINTS_TITLE_MAX_CHARS, blockPath)
+  const rawItems = b.items
+  if (!Array.isArray(rawItems) || rawItems.length === 0) {
+    throw badRequest(`${blockPath}: items must be a non-empty array (1-${KEY_POINTS_MAX_ITEMS} items)`)
+  }
+  if (rawItems.length > KEY_POINTS_MAX_ITEMS) {
+    throw badRequest(`${blockPath}: items may have at most ${KEY_POINTS_MAX_ITEMS} entries (got ${rawItems.length})`)
+  }
+  const items = rawItems.map((raw, j) => {
+    const itemPath = `${blockPath}.items[${j}]`
+    if (typeof raw !== "string" || !raw.trim()) {
+      throw badRequest(`${itemPath} must be a non-empty string`)
+    }
+    const trimmed = raw.trim()
+    if (trimmed.length > KEY_POINTS_ITEM_MAX_CHARS) {
+      throw badRequest(`${itemPath} must be at most ${KEY_POINTS_ITEM_MAX_CHARS} characters (got ${trimmed.length})`)
+    }
+    return trimmed
+  })
+  return title !== undefined ? { type: "key_points", title, items } : { type: "key_points", items }
 }
 
 const CALLOUT_TONES = ["info", "warn", "risk", "money", "deadline"] as const
@@ -107,18 +377,79 @@ export function normalizeCalloutTone(raw: unknown, index = 0): (typeof CALLOUT_T
   )
 }
 
-export function validateBlocks(raw: unknown): Block[] {
+function validateAccordionBlock(b: Record<string, unknown>, path: string): AccordionBlock {
+  const rawItems = b.items
+  if (!Array.isArray(rawItems) || rawItems.length === 0) {
+    throw badRequest(`${path} (accordion): items must be a non-empty array (1-${ACCORDION_MAX_ITEMS} items)`)
+  }
+  if (rawItems.length > ACCORDION_MAX_ITEMS) {
+    throw badRequest(`${path} (accordion): items may have at most ${ACCORDION_MAX_ITEMS} entries (got ${rawItems.length})`)
+  }
+  const items: AccordionBlockItem[] = rawItems.map((raw, j) => {
+    const itemPath = `${path} (accordion).items[${j}]`
+    if (!isRecord(raw)) throw badRequest(`${itemPath} must be an object with title and body and/or blocks`)
+    if (typeof raw.title !== "string" || !raw.title.trim()) {
+      throw badRequest(`${itemPath}: missing or empty title`)
+    }
+    const title = raw.title.trim()
+    if (title.length > ACCORDION_TITLE_MAX_CHARS) {
+      throw badRequest(`${itemPath}: title must be at most ${ACCORDION_TITLE_MAX_CHARS} characters (got ${title.length})`)
+    }
+    let body: string | undefined
+    if (raw.body !== undefined && raw.body !== null) {
+      if (typeof raw.body !== "string") throw badRequest(`${itemPath}: body must be a string`)
+      if (raw.body.length > ACCORDION_BODY_MAX_CHARS) {
+        throw badRequest(`${itemPath}: body must be at most ${ACCORDION_BODY_MAX_CHARS} characters (got ${raw.body.length})`)
+      }
+      if (raw.body.trim().length > 0) body = raw.body
+    }
+    let blocks: ContentBlock[] | undefined
+    if (raw.blocks !== undefined && raw.blocks !== null) {
+      if (!Array.isArray(raw.blocks)) throw badRequest(`${itemPath}: blocks must be an array`)
+      if (raw.blocks.length > 0) {
+        blocks = validateBlocksInternal(raw.blocks, false, `${itemPath}.blocks`) as ContentBlock[]
+      }
+    }
+    if (!body && (!blocks || blocks.length === 0)) {
+      throw badRequest(`${itemPath}: must include a non-empty body or at least one block`)
+    }
+    const item: AccordionBlockItem = { title }
+    if (body !== undefined) item.body = body
+    if (blocks !== undefined) item.blocks = blocks
+    return item
+  })
+  return { type: "accordion", items }
+}
+
+function validateBlocksInternal(raw: unknown, allowAccordion: boolean, path: string): Block[] {
   if (raw === undefined || raw === null) return []
-  if (!Array.isArray(raw)) throw badRequest("Field components must be an array")
+  if (!Array.isArray(raw)) throw badRequest(`Field ${path} must be an array`)
   return raw.map((b, i) => {
-    if (!isRecord(b) || typeof b.type !== "string") throw badRequest(`components[${i}] must be a block object with a type`)
-    if (!(BLOCK_TYPES as readonly string[]).includes(b.type))
-      throw badRequest(`components[${i}]: unknown block type "${b.type}". Known types: ${BLOCK_TYPES.join(", ")}`)
+    const entryPath = `${path}[${i}]`
+    if (!isRecord(b) || typeof b.type !== "string") throw badRequest(`${entryPath} must be a block object with a type`)
+    if (b.type === "accordion" && !allowAccordion) {
+      throw badRequest(`${entryPath}: nested accordion blocks are not allowed`)
+    }
+    if (!(BLOCK_TYPES as readonly string[]).includes(b.type)) {
+      const known = allowAccordion ? BLOCK_TYPES : BLOCK_TYPES.filter((t) => t !== "accordion")
+      throw badRequest(`${entryPath}: unknown block type "${b.type}". Known types: ${known.join(", ")}`)
+    }
     for (const key of BLOCK_REQUIRED_KEYS[b.type as (typeof BLOCK_TYPES)[number]])
-      if (!(key in b)) throw badRequest(`components[${i}] (${b.type}): missing required field "${key}"`)
-    if (b.type === "callout") b.tone = normalizeCalloutTone(b.tone, i)
+      if (!(key in b)) throw badRequest(`${entryPath} (${b.type}): missing required field "${key}"`)
+    if (b.type === "accordion") return validateAccordionBlock(b, entryPath)
+    if (b.type === "divider") return validateDividerBlock(b, entryPath)
+    if (b.type === "badge_row") return validateBadgeRowBlock(b, entryPath)
+    if (b.type === "before_after") return validateBeforeAfterBlock(b, entryPath)
+    if (b.type === "metric") return validateMetricBlock(b, entryPath)
+    if (b.type === "steps") return validateStepsBlock(b, entryPath)
+    if (b.type === "key_points") return validateKeyPointsBlock(b, entryPath)
+    if (b.type === "callout") return { ...b, tone: normalizeCalloutTone(b.tone, i) } as unknown as Block
     return b as unknown as Block
   })
+}
+
+export function validateBlocks(raw: unknown): Block[] {
+  return validateBlocksInternal(raw, true, "components")
 }
 
 export function validateQuestions(raw: unknown): Question[] {
@@ -334,7 +665,7 @@ export function validatePush(body: Record<string, unknown>): PushPayload {
     intent: intentField(body),
     title: reqString(body, "title"),
     short_title: optString(body, "short_title"),
-    summary: reqString(body, "summary"),
+    summary: validateSummary(body),
     recommendation: optString(body, "recommendation"),
     waiting_on: optString(body, "waiting_on"),
     urgency: urgencyField(body),
@@ -362,7 +693,7 @@ export function validatePatch(body: Record<string, unknown>): Partial<PushPayloa
     if (value !== undefined) patch[key] = value
   }
   if (body.title !== undefined) maybe("title", reqString(body, "title"))
-  if (body.summary !== undefined) maybe("summary", reqString(body, "summary"))
+  if (body.summary !== undefined) maybe("summary", validateSummary(body))
   if (body.intent !== undefined || body.kind !== undefined) maybe("intent", intentField(body))
   if (body.urgency !== undefined) maybe("urgency", urgencyField(body))
   if (body.tags !== undefined) maybe("tags", stringArray(body, "tags"))

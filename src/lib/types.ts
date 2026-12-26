@@ -3,6 +3,28 @@
 
 export const SCHEMA_VERSION = 1
 
+export const SUMMARY_MAX_CHARS = 280
+export const ACCORDION_MAX_ITEMS = 12
+export const ACCORDION_TITLE_MAX_CHARS = 80
+export const ACCORDION_BODY_MAX_CHARS = 8000
+
+export const DIVIDER_LABEL_MAX_CHARS = 80
+export const BADGE_ROW_MAX_ITEMS = 12
+export const BADGE_LABEL_MAX_CHARS = 40
+export const BEFORE_AFTER_LABEL_MAX_CHARS = 60
+export const BEFORE_AFTER_BODY_MAX_CHARS = 4000
+export const BEFORE_AFTER_CAPTION_MAX_CHARS = 200
+export const METRIC_LABEL_MAX_CHARS = 80
+export const METRIC_VALUE_MAX_CHARS = 60
+export const METRIC_DELTA_MAX_CHARS = 60
+export const METRIC_NOTE_MAX_CHARS = 240
+export const STEPS_MAX_ITEMS = 16
+export const STEPS_TITLE_MAX_CHARS = 100
+export const STEPS_DETAIL_MAX_CHARS = 400
+export const KEY_POINTS_MAX_ITEMS = 12
+export const KEY_POINTS_TITLE_MAX_CHARS = 80
+export const KEY_POINTS_ITEM_MAX_CHARS = 280
+
 export type AgentId = "sage" | "atlas" | "wren" | "pm-check" | "pr-watcher" | "e2e-watcher" | "orin" | (string & {})
 
 /** Intent drives placement: decide/act land in the inbox (needs
@@ -29,6 +51,20 @@ export type CardStatus =
 export type DeliveryStatus = "recorded" | "pinging" | "delivered" | "acked" | "retrying" | "failed"
 
 export type Tone = "ok" | "warn" | "bad" | "neutral"
+export type BadgeTone = Tone | "info"
+export type StepStatus = "done" | "current" | "todo"
+
+export interface BeforeAfterImage {
+  src: string
+  alt: string
+  caption?: string
+}
+
+export interface BeforeAfterSide {
+  label?: string
+  body?: string
+  image?: BeforeAfterImage
+}
 
 export interface Agent {
   id: AgentId
@@ -93,7 +129,7 @@ export interface Answer {
 }
 
 // ---- Component vocabulary (section 6) ----
-export type Block =
+export type ContentBlock =
   | { type: "text"; body: string }
   | {
       type: "stat_row"
@@ -173,6 +209,25 @@ export type Block =
       }[]
     }
   | { type: "file"; attachment_id: string }
+  | { type: "divider"; label?: string }
+  | { type: "badge_row"; badges: { label: string; tone?: BadgeTone }[] }
+  | { type: "before_after"; before: BeforeAfterSide; after: BeforeAfterSide }
+  | { type: "metric"; label: string; value: string; delta?: string; tone?: Tone; note?: string }
+  | { type: "steps"; items: { title: string; detail?: string; status?: StepStatus }[] }
+  | { type: "key_points"; title?: string; items: string[] }
+
+export interface AccordionBlockItem {
+  title: string
+  body?: string
+  blocks?: ContentBlock[]
+}
+
+export type AccordionBlock = {
+  type: "accordion"
+  items: AccordionBlockItem[]
+}
+
+export type Block = ContentBlock | AccordionBlock
 
 export type BlockType = Block["type"]
 

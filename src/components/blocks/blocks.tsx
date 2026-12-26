@@ -24,17 +24,18 @@ import {
 } from "lucide-react"
 import { toast } from "@/lib/toast"
 import { copyText } from "@/lib/copy"
-import type { AgentId, Attachment, Block, Link, Option, Tone } from "@/lib/types"
+import type { AccordionBlockItem, AgentId, Attachment, BadgeTone, BeforeAfterSide, Block, Link, Option, Tone } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { clock, relative } from "@/lib/format"
 import { agentName } from "@/lib/agents"
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { Button } from "@/components/ui/button"
 import { LinkIcon } from "@/components/card/link-icon"
 import { ConfirmPickDialog, preloadDialogs, type PendingPick } from "@/components/card/lazy-dialogs"
-import { MarkdownLite } from "./markdown-lite"
+import { Markdown, MarkdownLite } from "./markdown-lite"
 
-export { MarkdownLite }
+export { Markdown, MarkdownLite }
 
 /** Card-scoped context threaded through Blocks so interactive blocks
  * (comparison, file) can act on the card they belong to. */
@@ -65,12 +66,234 @@ const toneBg: Record<Tone, string> = {
   neutral: "bg-muted-foreground/40",
 }
 
+const badgeToneStyles: Record<BadgeTone, string> = {
+  ok: "border-success/35 bg-success/10 text-success",
+  warn: "border-warning/40 bg-warning/10 text-warning",
+  bad: "border-destructive/35 bg-destructive/10 text-destructive",
+  info: "border-info/35 bg-info/10 text-info",
+  neutral: "border-border bg-muted/60 text-muted-foreground",
+}
+
 function TextBlock({ body }: { body: string }) {
+  return <Markdown body={body} />
+}
+
+// ---------- divider ----------
+function DividerBlock({ label }: Extract<Block, { type: "divider" }>) {
+  if (!label) {
+    return <hr className="border-t border-border/80" />
+  }
   return (
-    <div className="space-y-3 text-sm leading-relaxed text-muted-foreground">
-      {body.split(/\n\n+/).map((para, i) => (
-        <p key={i}><MarkdownLite body={para} /></p>
+    <div className="flex min-w-0 items-center gap-3" role="separator" aria-label={label}>
+      <span className="h-px flex-1 bg-border/80" aria-hidden />
+      <span className="max-w-[75%] text-center text-[11px] font-medium tracking-wide text-muted-foreground uppercase [overflow-wrap:anywhere]">
+        {label}
+      </span>
+      <span className="h-px flex-1 bg-border/80" aria-hidden />
+    </div>
+  )
+}
+
+// ---------- badge_row ----------
+function BadgeRowBlock({ badges }: Extract<Block, { type: "badge_row" }>) {
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+      {badges.map((b, i) => (
+        <span
+          key={`${i}-${b.label}`}
+          className={cn(
+            "inline-flex max-w-full items-center rounded-full border px-2.5 py-0.5 text-xs leading-tight font-medium [overflow-wrap:anywhere]",
+            badgeToneStyles[b.tone ?? "neutral"],
+          )}
+        >
+          {b.label}
+        </span>
       ))}
+    </div>
+  )
+}
+
+// ---------- before_after ----------
+function BeforeAfterPanel({ side, fallbackLabel, accent }: { side: BeforeAfterSide; fallbackLabel: string; accent?: boolean }) {
+  return (
+    <div className="flex min-w-0 flex-col overflow-hidden rounded-lg border bg-card">
+      <div
+        className={cn(
+          "border-b px-3.5 py-2 text-xs font-medium [overflow-wrap:anywhere]",
+          accent ? "bg-primary/[0.06] text-foreground" : "bg-muted/50 text-muted-foreground",
+        )}
+      >
+        {side.label ?? fallbackLabel}
+      </div>
+      <div className="min-w-0 space-y-3 p-3.5">
+        {side.image && (
+          <figure className="space-y-1.5">
+            <img src={side.image.src} alt={side.image.alt} className="w-full rounded-md border bg-muted object-cover" />
+            {side.image.caption && (
+              <figcaption className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                {side.image.caption}
+              </figcaption>
+            )}
+          </figure>
+        )}
+        {side.body && <Markdown body={side.body} />}
+      </div>
+    </div>
+  )
+}
+
+function BeforeAfterBlock({ before, after }: Extract<Block, { type: "before_after" }>) {
+  return (
+    <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+      <BeforeAfterPanel side={before} fallbackLabel="Before" />
+      <BeforeAfterPanel side={after} fallbackLabel="After" accent />
+    </div>
+  )
+}
+
+// ---------- metric ----------
+function MetricBlock({ label, value, delta, tone, note }: Extract<Block, { type: "metric" }>) {
+  const t = tone ?? "neutral"
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5 rounded-lg border bg-card px-3 py-2.5 sm:p-4">
+      <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 sm:contents">
+        <p className="min-w-0 text-xs font-medium text-muted-foreground [overflow-wrap:anywhere]">{label}</p>
+        <div className="ml-auto flex min-w-0 flex-wrap items-baseline justify-end gap-x-2 gap-y-1 sm:ml-0 sm:justify-start sm:gap-x-2.5">
+          <span className="tabular text-lg leading-none font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-3xl">
+            {value}
+          </span>
+          {delta && (
+            <span
+              className={cn(
+                "inline-flex max-w-full items-center rounded-full border px-2 py-0.5 text-xs font-medium tabular [overflow-wrap:anywhere]",
+                badgeToneStyles[t],
+              )}
+            >
+              {delta}
+            </span>
+          )}
+        </div>
+      </div>
+      {note && <p className="text-xs leading-snug text-muted-foreground [overflow-wrap:anywhere] sm:leading-relaxed">{note}</p>}
+    </div>
+  )
+}
+
+// ---------- steps ----------
+function StepsBlock({ items }: Extract<Block, { type: "steps" }>) {
+  return (
+    <ol className="min-w-0">
+      {items.map((item, i) => {
+        const status = item.status ?? "todo"
+        const isLast = i === items.length - 1
+        return (
+          <li key={i} className="relative flex gap-3 pb-4 last:pb-0">
+            {!isLast && (
+              <span
+                aria-hidden
+                className={cn(
+                  "absolute top-6 bottom-0 left-[11px] w-px",
+                  status === "done" ? "bg-success/45" : "bg-border",
+                )}
+              />
+            )}
+            <span
+              aria-hidden
+              className={cn(
+                "relative z-10 mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold tabular",
+                status === "done" && "border-success/40 bg-success/15 text-success",
+                status === "current" && "border-primary bg-primary text-primary-foreground ring-4 ring-primary/15",
+                status === "todo" && "border-border bg-background text-muted-foreground",
+              )}
+            >
+              {status === "done" ? <CheckIcon className="size-3.5" strokeWidth={2.75} /> : i + 1}
+            </span>
+            <div className="min-w-0 flex-1 pt-0.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <p
+                  className={cn(
+                    "text-sm leading-snug font-medium [overflow-wrap:anywhere]",
+                    status === "todo" && "text-muted-foreground",
+                  )}
+                >
+                  {item.title}
+                </p>
+                {status === "current" && (
+                  <span className="rounded-full border border-primary/30 bg-primary/10 px-1.5 py-px text-[10px] font-medium text-primary">
+                    Current
+                  </span>
+                )}
+              </div>
+              {item.detail && (
+                <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
+                  <MarkdownLite body={item.detail} />
+                </p>
+              )}
+            </div>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+// ---------- key_points ----------
+function KeyPointsBlock({ title, items }: Extract<Block, { type: "key_points" }>) {
+  return (
+    <div className="min-w-0 space-y-2 rounded-lg border border-primary/20 bg-primary/[0.03] p-3.5 sm:p-4">
+      {title && <p className="text-xs font-semibold tracking-tight text-foreground [overflow-wrap:anywhere]">{title}</p>}
+      <ul className="space-y-2">
+        {items.map((item, i) => (
+          <li key={i} className="flex items-start gap-2.5 text-sm leading-relaxed text-foreground/90">
+            <span
+              className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary"
+              aria-hidden
+            >
+              <CheckIcon className="size-2.5" strokeWidth={3} />
+            </span>
+            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+              <MarkdownLite body={item} />
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+// ---------- accordion ----------
+export function AccordionBlock({
+  items,
+  context,
+}: {
+  items: AccordionBlockItem[]
+  context?: BlockContext
+}) {
+  if (items.length === 0) return null
+  return (
+    <div className="overflow-hidden rounded-lg border bg-card">
+      <Accordion type="multiple" defaultValue={[]}>
+        {items.map((item, i) => {
+          const nestedBlocks = item.blocks?.filter((b) => (b as Block).type !== "accordion") ?? []
+          return (
+            <AccordionItem
+              key={`${i}-${item.title}`}
+              value={`item-${i}`}
+              className="border-b border-border/70 last:border-b-0"
+            >
+              <AccordionTrigger className="px-3.5 py-3 text-sm font-medium hover:bg-muted/40 hover:no-underline sm:px-4">
+                <span className="min-w-0 flex-1 text-left leading-snug [overflow-wrap:anywhere]">{item.title}</span>
+              </AccordionTrigger>
+              <AccordionContent className="px-3.5 pt-0.5 pb-3.5 sm:px-4 sm:pb-4">
+                <div className="space-y-4">
+                  {item.body && item.body.trim().length > 0 && <Markdown body={item.body} />}
+                  {nestedBlocks.length > 0 && <Blocks blocks={nestedBlocks} context={context} className="gap-4" />}
+                </div>
+              </AccordionContent>
+            </AccordionItem>
+          )
+        })}
+      </Accordion>
     </div>
   )
 }
@@ -93,15 +316,22 @@ function Sparkline({ data, className }: { data: number[]; className?: string }) 
 
 function StatRow({ stats }: Extract<Block, { type: "stat_row" }>) {
   return (
-    <div className="grid grid-cols-[repeat(2,minmax(0,1fr))] overflow-hidden rounded-lg border sm:grid-cols-[repeat(auto-fit,minmax(min(9rem,100%),1fr))]">
+    <div className="grid min-w-0 grid-cols-1 gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-[repeat(auto-fit,minmax(min(9rem,100%),1fr))]">
       {stats.map((s, i) => (
-        <div key={i} className={cn("flex min-w-0 flex-col gap-1 border-b border-r p-3 last:border-r-0 sm:p-4 sm:border-b-0 [&:nth-child(2n)]:border-r-0 sm:[&:nth-child(2n)]:border-r sm:last:border-r-0", stats.length % 2 === 1 && i === stats.length - 1 && "col-span-2 border-r-0 sm:col-span-1")}>
-          <span className="text-xs text-muted-foreground">{s.label}</span>
-          <div className="flex flex-wrap items-end justify-between gap-x-2 gap-y-1">
-            <span className="tabular text-xl font-semibold tracking-tight">{s.value}</span>
-            {s.sparkline && <Sparkline data={s.sparkline} className={toneText[s.tone ?? "neutral"]} />}
+        <div
+          key={i}
+          className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 bg-card px-3 py-2 sm:flex-col sm:flex-nowrap sm:items-stretch sm:justify-start sm:gap-1 sm:p-4"
+        >
+          <span className="min-w-0 text-xs text-muted-foreground [overflow-wrap:anywhere]">{s.label}</span>
+          <div className="ml-auto flex min-w-0 flex-wrap items-baseline justify-end gap-x-2 gap-y-0.5 sm:contents">
+            <div className="flex min-w-0 items-baseline gap-2 sm:flex-wrap sm:items-end sm:justify-between sm:gap-x-2 sm:gap-y-1">
+              <span className="tabular text-base/5 font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-xl/7">
+                {s.value}
+              </span>
+              {s.sparkline && <Sparkline data={s.sparkline} className={cn("hidden sm:block", toneText[s.tone ?? "neutral"])} />}
+            </div>
+            {s.delta && <span className={cn("tabular text-xs [overflow-wrap:anywhere]", toneText[s.tone ?? "neutral"])}>{s.delta}</span>}
           </div>
-          {s.delta && <span className={cn("tabular text-xs", toneText[s.tone ?? "neutral"])}>{s.delta}</span>}
         </div>
       ))}
     </div>
@@ -117,50 +347,81 @@ function TableBlock({ columns, rows, caption }: Extract<Block, { type: "table" }
   const sorted = React.useMemo(() => {
     if (!sort) return rows
     return [...rows].sort((a, b) => {
-      const av = cellValue(a[sort.key])
-      const bv = cellValue(b[sort.key])
+      const av = a[sort.key] !== undefined ? cellValue(a[sort.key]) : ""
+      const bv = b[sort.key] !== undefined ? cellValue(b[sort.key]) : ""
       return (typeof av === "number" && typeof bv === "number" ? av - bv : String(av).localeCompare(String(bv))) * sort.dir
     })
   }, [rows, sort])
   return (
     <div className="min-w-0 overflow-hidden rounded-lg border">
-      <Table className={columns.length > 2 ? "sm:min-w-[28rem]" : undefined}>
-        {caption && <TableCaption className="mt-0 border-t py-2 text-xs">{caption}</TableCaption>}
-        <TableHeader className="bg-muted/50">
-          <TableRow>
+      {/* Mobile (<sm): stacked single-column rows so columns never squeeze */}
+      <div className="divide-y sm:hidden">
+        {sorted.map((row, i) => (
+          <dl key={i} className="space-y-2 p-3 text-sm">
             {columns.map((col) => {
-              const active = sort?.key === col.key
-              const Icon = !active ? ArrowUpDownIcon : sort.dir === 1 ? ArrowUpIcon : ArrowDownIcon
+              const c = row[col.key]
+              const tone = typeof c === "object" && c !== null ? c.tone : undefined
               return (
-                <TableHead key={col.key} className={cn("h-9 text-xs whitespace-normal", col.align === "right" && "text-right")}>
-                  <button
-                    className={cn("inline-flex items-center gap-1 hover:text-foreground", active && "text-foreground")}
-                    onClick={() => setSort((s) => (s?.key === col.key ? (s.dir === 1 ? { key: col.key, dir: -1 } : null) : { key: col.key, dir: 1 }))}
+                <div key={col.key} className="min-w-0 space-y-0.5">
+                  <dt className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{col.label}</dt>
+                  <dd
+                    className={cn(
+                      "min-w-0 [overflow-wrap:anywhere]",
+                      col.align === "right" && "tabular",
+                      tone && cn(toneText[tone], "font-medium"),
+                    )}
                   >
-                    {col.label}
-                    <Icon className="size-3 opacity-60" />
-                  </button>
-                </TableHead>
+                    {c !== undefined && c !== null ? cellValue(c) : "-"}
+                  </dd>
+                </div>
               )
             })}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {sorted.map((row, i) => (
-            <TableRow key={i}>
+          </dl>
+        ))}
+        {caption && <p className="border-t bg-muted/30 px-3 py-2 text-center text-xs text-muted-foreground">{caption}</p>}
+      </div>
+
+      {/* sm+: sortable table with internal horizontal scroll for wide tables */}
+      <div className="hidden sm:block">
+        <Table className={columns.length > 2 ? "min-w-[28rem]" : undefined}>
+          {caption && <TableCaption className="mt-0 border-t py-2 text-xs">{caption}</TableCaption>}
+          <TableHeader className="bg-muted/50">
+            <TableRow>
               {columns.map((col) => {
-                const c = row[col.key]
-                const tone = typeof c === "object" ? c.tone : undefined
+                const active = sort?.key === col.key
+                const Icon = !active ? ArrowUpDownIcon : sort.dir === 1 ? ArrowUpIcon : ArrowDownIcon
                 return (
-                  <TableCell key={col.key} className={cn("whitespace-normal text-sm break-words", col.align === "right" && "tabular text-right", tone && cn(toneText[tone], "font-medium"))}>
-                    {cellValue(c)}
-                  </TableCell>
+                  <TableHead key={col.key} className={cn("h-9 text-xs whitespace-normal", col.align === "right" && "text-right")}>
+                    <button
+                      type="button"
+                      className={cn("inline-flex items-center gap-1 hover:text-foreground", active && "text-foreground")}
+                      onClick={() => setSort((s) => (s?.key === col.key ? (s.dir === 1 ? { key: col.key, dir: -1 } : null) : { key: col.key, dir: 1 }))}
+                    >
+                      {col.label}
+                      <Icon className="size-3 opacity-60" />
+                    </button>
+                  </TableHead>
                 )
               })}
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+          </TableHeader>
+          <TableBody>
+            {sorted.map((row, i) => (
+              <TableRow key={i}>
+                {columns.map((col) => {
+                  const c = row[col.key]
+                  const tone = typeof c === "object" && c !== null ? c.tone : undefined
+                  return (
+                    <TableCell key={col.key} className={cn("whitespace-normal text-sm [overflow-wrap:anywhere]", col.align === "right" && "tabular text-right", tone && cn(toneText[tone], "font-medium"))}>
+                      {c !== undefined && c !== null ? cellValue(c) : "-"}
+                    </TableCell>
+                  )
+                })}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
     </div>
   )
 }
@@ -173,12 +434,12 @@ function TimelineBlock({ events }: Extract<Block, { type: "timeline" }>) {
         <li key={i} className="relative">
           <span className={cn("absolute top-1.5 -left-5 size-[11px] rounded-full border-2 border-background", e.tone ? toneBg[e.tone] : i === 0 ? "bg-primary" : "bg-muted-foreground/30")} />
           <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-            <p className="text-sm font-medium">{e.title}</p>
-            <time suppressHydrationWarning className="text-xs text-muted-foreground tabular" title={new Date(e.at).toLocaleString()}>
+            <p className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{e.title}</p>
+            <time suppressHydrationWarning className="shrink-0 text-xs text-muted-foreground tabular" title={new Date(e.at).toLocaleString()}>
               {relative(e.at)}
             </time>
           </div>
-          {e.detail && <p className="text-xs text-muted-foreground">{e.detail}</p>}
+          {e.detail && <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{e.detail}</p>}
         </li>
       ))}
     </ol>
@@ -196,7 +457,7 @@ function ChecklistBlock({ items }: Extract<Block, { type: "checklist" }>) {
             <span className={cn("mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-[5px] border", it.done ? "border-primary bg-primary text-primary-foreground" : "border-input")}>
               {it.done && <CheckIcon className="size-3" strokeWidth={3} />}
             </span>
-            <span className={cn(it.done && "text-muted-foreground line-through decoration-muted-foreground/40")}>{it.label}</span>
+            <span className={cn("min-w-0 flex-1 [overflow-wrap:anywhere]", it.done && "text-muted-foreground line-through decoration-muted-foreground/40")}>{it.label}</span>
           </li>
         ))}
       </ul>
@@ -226,8 +487,8 @@ function DiffSummary({ files, href }: Extract<Block, { type: "diff_summary" }>) 
               <span className="tabular font-mono text-success">+{f.added}</span>
               <span className="tabular font-mono text-destructive">−{f.removed}</span>
               <span className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-muted sm:flex">
-                <span className="bg-success" style={{ width: `${(f.added / total) * 100}%` }} />
-                <span className="bg-destructive" style={{ width: `${(f.removed / total) * 100}%` }} />
+                <span className="bg-success" style={{ width: `${total > 0 ? (f.added / total) * 100 : 0}%` }} />
+                <span className="bg-destructive" style={{ width: `${total > 0 ? (f.removed / total) * 100 : 0}%` }} />
               </span>
             </li>
           )
@@ -245,13 +506,13 @@ function DiffSummary({ files, href }: Extract<Block, { type: "diff_summary" }>) 
 // ---------- quote ----------
 function QuoteBlock({ body, author, source }: Extract<Block, { type: "quote" }>) {
   return (
-    <figure className="rounded-lg border-l-2 border-primary/60 bg-muted/40 py-3 pr-4 pl-4">
-      <blockquote className="text-[0.95rem] leading-relaxed text-foreground/90">“{body}”</blockquote>
+    <figure className="min-w-0 rounded-lg border-l-2 border-primary/60 bg-muted/40 py-3 pr-4 pl-4">
+      <blockquote className="text-[0.95rem] leading-relaxed text-foreground/90 [overflow-wrap:anywhere]">“{body}”</blockquote>
       <figcaption className="mt-2 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-        <span>{author}</span>
-        <a href={source.href} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
-          <LinkIcon kind={source.kind} className="size-3" />
-          {source.label}
+        <span className="min-w-0 [overflow-wrap:anywhere]">{author}</span>
+        <a href={source.href} className="inline-flex min-w-0 items-center gap-1 font-medium text-primary hover:underline">
+          <LinkIcon kind={source.kind} className="size-3 shrink-0" />
+          <span className="[overflow-wrap:anywhere]">{source.label}</span>
         </a>
       </figcaption>
     </figure>
@@ -260,13 +521,13 @@ function QuoteBlock({ body, author, source }: Extract<Block, { type: "quote" }>)
 
 // ---------- progress ----------
 function ProgressBlock({ label, value, max, tone, note }: Extract<Block, { type: "progress" }>) {
-  const pct = Math.round((value / max) * 100)
+  const pct = max > 0 ? Math.min(100, Math.max(0, Math.round((value / max) * 100))) : 0
   const complete = value >= max
   return (
-    <div className="space-y-1.5">
-      <div className="flex items-baseline justify-between gap-3 text-sm">
-        <span className="font-medium">{label}</span>
-        <span className="tabular text-xs text-muted-foreground">
+    <div className="min-w-0 space-y-1.5">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-sm">
+        <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{label}</span>
+        <span className="shrink-0 tabular text-xs text-muted-foreground">
           {value.toLocaleString()} / {max.toLocaleString()} · {pct}%
         </span>
       </div>
@@ -276,7 +537,7 @@ function ProgressBlock({ label, value, max, tone, note }: Extract<Block, { type:
           style={{ width: `${pct}%` }}
         />
       </div>
-      {note && <p className="text-xs text-muted-foreground">{note}</p>}
+      {note && <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{note}</p>}
     </div>
   )
 }
@@ -284,12 +545,12 @@ function ProgressBlock({ label, value, max, tone, note }: Extract<Block, { type:
 // ---------- key_value ----------
 function KeyValue({ items }: Extract<Block, { type: "key_value" }>) {
   return (
-    <dl className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-4 gap-y-2 text-sm">
-      {items.map((it) => (
-        <React.Fragment key={it.key}>
-          <dt className="min-w-0 break-words text-muted-foreground">{it.key}</dt>
-          <dd className="min-w-0 break-words font-medium">{it.value}</dd>
-        </React.Fragment>
+    <dl className="grid min-w-0 grid-cols-1 gap-y-2.5 text-sm sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] sm:gap-x-4 sm:gap-y-2">
+      {items.map((it, i) => (
+        <div key={`${i}-${it.key}`} className="min-w-0 space-y-0.5 sm:contents">
+          <dt className="min-w-0 text-xs text-muted-foreground [overflow-wrap:anywhere] sm:text-sm">{it.key}</dt>
+          <dd className="min-w-0 font-medium [overflow-wrap:anywhere]">{it.value}</dd>
+        </div>
       ))}
     </dl>
   )
@@ -348,11 +609,11 @@ const calloutToneAliases: Record<string, keyof typeof calloutStyles> = {
 function Callout({ tone, title, body }: Extract<Block, { type: "callout" }>) {
   const s = calloutStyles[tone] ?? calloutStyles[calloutToneAliases[tone as string]] ?? calloutStyles.info
   return (
-    <div className={cn("flex gap-3 rounded-lg border p-4", s.cls)}>
+    <div className={cn("flex min-w-0 gap-3 rounded-lg border p-4", s.cls)}>
       <s.icon className="mt-0.5 size-4 shrink-0" />
-      <div className="space-y-0.5">
-        <p className="text-sm font-medium">{title}</p>
-        {body && <p className="text-sm text-muted-foreground">{body}</p>}
+      <div className="min-w-0 flex-1 space-y-0.5">
+        <p className="text-sm font-medium [overflow-wrap:anywhere]">{title}</p>
+        {body && <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{body}</p>}
       </div>
     </div>
   )
@@ -399,15 +660,73 @@ function ComparisonBlock({ columns, rows, context }: Extract<Block, { type: "com
   }
   return (
     <div className="min-w-0" onMouseEnter={preloadDialogs} onFocus={preloadDialogs}>
-      <div className="overflow-hidden rounded-lg border">
-        <Table className="table-fixed sm:table-auto">
+      {/* Mobile (<sm): stacked single-column option cards */}
+      <div className="space-y-3 sm:hidden">
+        {columns.map((col) => (
+          <div
+            key={col.optionId}
+            className={cn(
+              "min-w-0 overflow-hidden rounded-lg border bg-card",
+              col.recommended && "border-primary/35 bg-primary/[0.02]",
+              selected === col.optionId && "ring-2 ring-primary/50",
+            )}
+          >
+            <button
+              type="button"
+              data-option-id={col.optionId}
+              disabled={disabled}
+              aria-label={`Choose ${col.label}`}
+              onClick={() => pick(col)}
+              className={cn(
+                "flex w-full flex-col gap-2 border-b bg-muted/40 p-3 text-left outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                col.recommended && "bg-primary/[0.05]",
+                !disabled && "hover:bg-muted/65",
+              )}
+            >
+              {col.image && (
+                <span className="flex flex-col gap-1">
+                  <img src={col.image.src} alt={col.image.alt} className="h-28 w-full rounded-md border bg-muted object-cover" />
+                  {col.image.caption && (
+                    <span className="text-[11px] font-normal text-muted-foreground [overflow-wrap:anywhere]">
+                      {col.image.caption}
+                    </span>
+                  )}
+                </span>
+              )}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{col.label}</span>
+                {col.recommended && (
+                  <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-primary">
+                    <SparklesIcon className="size-3" />
+                    Recommended
+                  </span>
+                )}
+              </div>
+            </button>
+            <dl className="divide-y px-3">
+              {rows.map((row) => (
+                <div key={row.criterion} className="min-w-0 space-y-0.5 py-2.5 text-sm">
+                  <dt className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{row.criterion}</dt>
+                  <dd className="min-w-0 [overflow-wrap:anywhere]">
+                    <ComparisonCell cell={row.cells[col.optionId]} />
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        ))}
+      </div>
+
+      {/* sm+: side-by-side comparison table */}
+      <div className="hidden overflow-hidden rounded-lg border sm:block">
+        <Table>
           <TableHeader className="bg-muted/50">
             <TableRow>
-              <TableHead className="h-auto w-[22%] align-top whitespace-normal sm:w-24">
+              <TableHead className="h-auto w-24 align-top whitespace-normal">
                 <span className="text-xs text-muted-foreground">Criterion</span>
               </TableHead>
               {columns.map((col) => (
-                <TableHead key={col.optionId} className={cn("h-auto min-w-0 align-top whitespace-normal p-2 sm:min-w-36", col.recommended && "bg-primary/[0.04]")}>
+                <TableHead key={col.optionId} className={cn("h-auto min-w-36 align-top whitespace-normal p-2", col.recommended && "bg-primary/[0.04]")}>
                   <button
                     type="button"
                     data-option-id={col.optionId}
@@ -422,7 +741,7 @@ function ComparisonBlock({ columns, rows, context }: Extract<Block, { type: "com
                   >
                     {col.image && (
                       <span className="flex flex-col gap-1">
-                        <img src={col.image.src} alt={col.image.alt} className="h-16 w-full rounded-md border bg-muted object-cover sm:h-20" />
+                        <img src={col.image.src} alt={col.image.alt} className="h-20 w-full rounded-md border bg-muted object-cover" />
                         {col.image.caption && <span className="text-[11px] font-normal text-muted-foreground">{col.image.caption}</span>}
                       </span>
                     )}
@@ -443,7 +762,7 @@ function ComparisonBlock({ columns, rows, context }: Extract<Block, { type: "com
               <TableRow key={row.criterion}>
                 <TableCell className="font-medium whitespace-normal">{row.criterion}</TableCell>
                 {columns.map((col) => (
-                  <TableCell key={col.optionId} className={cn("min-w-0 text-sm whitespace-normal break-words sm:min-w-36", col.recommended && "bg-primary/[0.03]")}>
+                  <TableCell key={col.optionId} className={cn("min-w-36 text-sm whitespace-normal [overflow-wrap:anywhere]", col.recommended && "bg-primary/[0.03]")}>
                     <ComparisonCell cell={row.cells[col.optionId]} />
                   </TableCell>
                 ))}
@@ -475,7 +794,7 @@ function CodeBlock({ code, language, title, lineNumbers, highlightLines, maxLine
     }
   }
   return (
-    <div className="overflow-hidden rounded-lg border">
+    <div className="min-w-0 max-w-full overflow-hidden rounded-lg border">
       <div className="flex items-center justify-between gap-2 border-b bg-muted/50 px-4 py-2">
         <span className="min-w-0 truncate font-mono text-xs font-medium">{title ?? language ?? "Code"}</span>
         <span className="flex shrink-0 items-center gap-1">
@@ -485,7 +804,7 @@ function CodeBlock({ code, language, title, lineNumbers, highlightLines, maxLine
           </Button>
         </span>
       </div>
-      <pre className="overflow-x-auto bg-muted/30 p-3 font-mono text-xs leading-relaxed">
+      <pre className="max-w-full overflow-x-auto bg-muted/30 p-3 font-mono text-xs leading-relaxed">
         {visible.map((line, i) => {
           const n = i + 1
           let cls = ""
@@ -499,7 +818,7 @@ function CodeBlock({ code, language, title, lineNumbers, highlightLines, maxLine
           return (
             <span key={i} className={cn("-mx-1 flex gap-3 rounded-[3px] px-1", highlightLines?.includes(n) && "bg-warning/15")}>
               {lineNumbers && <span className="w-6 shrink-0 text-right text-muted-foreground/60 tabular select-none">{n}</span>}
-              <code className={cn("min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] sm:whitespace-pre", cls)}>{line || " "}</code>
+              <code className={cn("whitespace-pre", cls)}>{line || " "}</code>
             </span>
           )
         })}
@@ -564,14 +883,14 @@ function ResultsBlock({ rows }: Extract<Block, { type: "results" }>) {
             <span className="mt-0.5"><ResultStatusIcon status={r.status} /></span>
             <span className="min-w-0 flex-1">
               {r.href ? (
-                <a href={r.href} className="group inline-flex items-center gap-1 text-sm font-medium hover:underline hover:underline-offset-4">
+                <a href={r.href} className="group inline-flex max-w-full items-center gap-1 text-sm font-medium hover:underline hover:underline-offset-4">
                   <span className="truncate">{r.name}</span>
                   <ExternalLinkIcon className="size-3 shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100" />
                 </a>
               ) : (
-                <span className="text-sm font-medium">{r.name}</span>
+                <span className="block text-sm font-medium [overflow-wrap:anywhere]">{r.name}</span>
               )}
-              {r.detail && <span className="block text-xs text-muted-foreground">{r.detail}</span>}
+              {r.detail && <span className="block text-xs text-muted-foreground [overflow-wrap:anywhere]">{r.detail}</span>}
             </span>
             {r.meta && <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular">{r.meta}</span>}
             <span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium @max-[24rem]:hidden", resultStatusMeta[r.status].badge)}>{resultStatusMeta[r.status].label}</span>
@@ -610,11 +929,11 @@ function AgendaBlock({ items }: Extract<Block, { type: "agenda" }>) {
             <div className="flex items-start justify-between gap-3">
               {item.href ? (
                 <a href={item.href} className="group inline-flex min-w-0 items-center gap-1 text-sm font-medium leading-snug hover:underline hover:underline-offset-4">
-                  <span>{item.title}</span>
+                  <span className="[overflow-wrap:anywhere]">{item.title}</span>
                   <ExternalLinkIcon className="size-3 shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100" />
                 </a>
               ) : (
-                <span className="min-w-0 text-sm font-medium leading-snug">{item.title}</span>
+                <span className="min-w-0 text-sm font-medium leading-snug [overflow-wrap:anywhere]">{item.title}</span>
               )}
               <span className={cn("mt-px shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium", agendaStatusMeta[status].badge)}>{agendaStatusMeta[status].label}</span>
             </div>
@@ -753,6 +1072,20 @@ export function BlockView({ block, context }: { block: Block; context?: BlockCon
       return <FileBlock {...block} context={context} />
     case "chart":
       return <LazyChartBlock {...block} />
+    case "divider":
+      return <DividerBlock {...block} />
+    case "badge_row":
+      return <BadgeRowBlock {...block} />
+    case "before_after":
+      return <BeforeAfterBlock {...block} />
+    case "metric":
+      return <MetricBlock {...block} />
+    case "steps":
+      return <StepsBlock {...block} />
+    case "key_points":
+      return <KeyPointsBlock {...block} />
+    case "accordion":
+      return <AccordionBlock items={block.items} context={context} />
   }
 }
 
@@ -768,7 +1101,7 @@ export function Blocks({ blocks, className, context }: { blocks: Block[]; classN
     <div className={cn("flex min-w-0 flex-col gap-5", className)}>
       {groups.map((g, i) =>
         g.length > 1 ? (
-          <div key={i} className={cn("grid gap-3", g.length === 2 ? "sm:grid-cols-2" : "sm:grid-cols-3")}>
+          <div key={i} className={cn("grid grid-cols-1 gap-3", g.length === 2 ? "sm:grid-cols-2" : "sm:grid-cols-3")}>
             {g.map((b, j) => <BlockView key={j} block={b} context={context} />)}
           </div>
         ) : g[0].type === "chart" ? (
