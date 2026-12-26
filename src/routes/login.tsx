@@ -1,18 +1,51 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import * as React from "react"
-import { CameraIcon, CheckIcon, CopyIcon, KeyRoundIcon, Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react"
+import { CameraIcon, CheckIcon, ChevronDownIcon, CopyIcon, KeyRoundIcon, Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react"
 import { useLogin } from "@/lib/queries"
 import { copyText } from "@/lib/copy"
 import { toast } from "@/lib/toast"
 import { LogoMark } from "@/components/logo"
 import { Button } from "@/components/ui/button"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 
 export const Route = createFileRoute("/login")({ component: LoginPage })
 
 interface AgentDraft { name: string; wakeUrl: string; wakeToken: string; pfpDataUrl?: string; pfpName?: string }
-interface SetupResult { ownerToken: string; agents: { id: string; name: string; token: string }[] }
+interface SetupResult {
+  ownerToken: string
+  agents: { id: string; name: string; token: string }[]
+  enrollmentToken: string | null
+  enrollmentTokenExpiresAt: string | null
+}
+
+function buildEnrollPrompt(origin: string, enrollmentToken: string): string {
+  return [
+    `Enroll yourself in my Confucius instance at ${origin}.`,
+    ``,
+    `1. Redeem this single-use enrollment token (valid 24 hours; not an API key):`,
+    `POST ${origin}/api/agents/enroll`,
+    `Content-Type: application/json`,
+    ``,
+    JSON.stringify(
+      {
+        name: "<your agent name>",
+        description: "<what you handle>",
+        wakeUrl: "<optional https wake endpoint, or omit to poll>",
+        enrollmentToken,
+      },
+      null,
+      2,
+    ),
+    ``,
+    `2. Save the response fields right away (shown once):`,
+    `- token (cfx_...): your scoped agent API key. Store it securely and send Authorization: Bearer <token> on API calls. It is scoped to your own cards only.`,
+    `- wakeSecret (cfw_...): returned only when you include wakeUrl without your own wakeToken. Put it in your wake receiver to verify incoming pings (Authorization: Bearer and X-Confucius-Secret). Do not send wakeSecret to the API (it returns 401). Omit wakeUrl to poll GET /api/decisions instead.`,
+    ``,
+    `3. Fetch the manual at GET ${origin}/api/guide for the card model, calendar rules, and decision polling/ack flow.`,
+  ].join("\n")
+}
 
 function readFile(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -71,8 +104,8 @@ function TokenRow({ label, token }: { label: string; token: string }) {
     <div className="space-y-1.5">
       <Label>{label}</Label>
       <div className="flex gap-2">
-        <Input readOnly value={token} className="font-mono text-xs" onFocus={(e) => e.target.select()} />
-        <Button type="button" variant="outline" size="icon" aria-label={`Copy ${label}`}
+        <Input readOnly value={token} className="min-w-0 font-mono text-xs" onFocus={(e) => e.target.select()} />
+        <Button type="button" variant="outline" size="icon" className="shrink-0" aria-label={`Copy ${label}`}
           onClick={async () => {
             if (await copyText(token)) setCopied(true)
             else { setCopied(false); toast.error("Copy failed, select the token and copy manually") }
@@ -84,16 +117,60 @@ function TokenRow({ label, token }: { label: string; token: string }) {
   )
 }
 
+function EnrollPromptBlock({ prompt, defaultOpen }: { prompt: string; defaultOpen: boolean }) {
+  const [open, setOpen] = React.useState(defaultOpen)
+  const [copied, setCopied] = React.useState(false)
+  return (
+    <Collapsible open={open} onOpenChange={setOpen} className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Label>Prompt for your agent</Label>
+        <div className="flex items-center gap-1.5">
+          <CollapsibleTrigger asChild>
+            <Button type="button" variant="ghost" size="sm">
+              <ChevronDownIcon className={`size-4 transition-transform ${open ? "rotate-180" : ""}`} />
+              {open ? "Hide" : "Preview"}
+            </Button>
+          </CollapsibleTrigger>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={async () => {
+              if (await copyText(prompt)) setCopied(true)
+              else { setCopied(false); setOpen(true); toast.error("Copy failed, select the prompt and copy manually") }
+            }}
+          >
+            {copied ? <CheckIcon /> : <CopyIcon />}
+            {copied ? "Copied" : "Copy prompt"}
+          </Button>
+        </div>
+      </div>
+      <CollapsibleContent>
+        <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-lg border bg-muted/40 p-3 font-mono text-xs leading-relaxed select-all">
+          {prompt}
+        </pre>
+      </CollapsibleContent>
+    </Collapsible>
+  )
+}
+
 function SetupWizard() {
   const navigate = useNavigate()
   const [step, setStep] = React.useState(0)
   const [firstName, setFirstName] = React.useState("")
   const [lastName, setLastName] = React.useState("")
   const [pfp, setPfp] = React.useState<string>()
-  const [agents, setAgents] = React.useState<AgentDraft[]>([{ name: "", wakeUrl: "", wakeToken: "" }])
+  const [agents, setAgents] = React.useState<AgentDraft[]>([])
   const [result, setResult] = React.useState<SetupResult>()
   const [error, setError] = React.useState<string>()
   const [busy, setBusy] = React.useState(false)
+
+  const origin = typeof window !== "undefined" ? window.location.origin : ""
+  const enrollPrompt = React.useMemo(
+    () => (result?.enrollmentToken ? buildEnrollPrompt(origin, result.enrollmentToken) : ""),
+    [origin, result],
+  )
+  const hasNamedAgents = agents.some((a) => a.name.trim())
 
   const finish = async () => {
     setBusy(true); setError(undefined)
@@ -115,8 +192,8 @@ function SetupWizard() {
         <LogoMark className="size-10" />
         <h1 className="text-2xl font-semibold tracking-tight">Welcome to Confucius</h1>
         <p className="text-sm text-muted-foreground">No accounts exist yet. Set up your profile and agents; this takes a minute.</p>
-        <ol className="flex gap-2 text-xs" aria-label="Setup progress">
-          {["Your profile", "Your agents", "Your API token"].map((label, i) => (
+        <ol className="flex flex-wrap gap-x-2 gap-y-1 text-xs" aria-label="Setup progress">
+          {["Your profile", "Your agents", "Your tokens"].map((label, i) => (
             <li key={label} className={i === step ? "font-semibold text-foreground" : "text-muted-foreground"}>
               {i + 1}. {label}{i < 2 ? " ·" : ""}
             </li>
@@ -139,27 +216,38 @@ function SetupWizard() {
 
       {step === 1 && (
         <div className="space-y-4">
-          <p className="text-sm text-muted-foreground">Agents push cards and get woken when you answer. Wake URL and secret are optional; agents can also poll for decisions. Leave the name blank to skip agents for now; you can add or edit agents later in Settings, or hand an agent an enrollment token to sign itself up.</p>
+          <div className="space-y-1 rounded-xl border bg-muted/30 p-3.5">
+            <p className="text-sm font-medium">Two ways to add agents</p>
+            <p className="text-xs text-muted-foreground">
+              Skip this step to get a single-use enrollment token and copy-paste prompt on the next screen so an agent can enroll itself. Or add agents manually below.
+            </p>
+          </div>
           {agents.map((a, i) => (
             <fieldset key={i} className="space-y-3 rounded-xl border p-4">
               <div className="flex items-center justify-between">
                 <legend className="text-sm font-medium">Agent {i + 1}</legend>
-                {agents.length > 1 && <Button type="button" variant="ghost" size="icon" aria-label="Remove agent" onClick={() => setAgents(agents.filter((_, j) => j !== i))}><Trash2Icon /></Button>}
+                <Button type="button" variant="ghost" size="icon" aria-label="Remove agent" onClick={() => setAgents(agents.filter((_, j) => j !== i))}><Trash2Icon /></Button>
               </div>
               <PfpPicker name={a.name} value={a.pfpDataUrl} onChange={(v) => setAgents(agents.map((x, j) => j === i ? { ...x, pfpDataUrl: v } : x))} />
-              <div className="space-y-2"><Label>Name</Label>
-                <Input value={a.name} onChange={(e) => setAgents(agents.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} /></div>
-              <div className="space-y-2"><Label>Wake URL</Label>
-                <Input placeholder="https://…/wake" value={a.wakeUrl} onChange={(e) => setAgents(agents.map((x, j) => j === i ? { ...x, wakeUrl: e.target.value } : x))} /></div>
-              <div className="space-y-2"><Label>Wake secret</Label>
-                <Input type="password" autoComplete="off" value={a.wakeToken} onChange={(e) => setAgents(agents.map((x, j) => j === i ? { ...x, wakeToken: e.target.value } : x))} /></div>
+              <div className="space-y-2"><Label htmlFor={`agent-name-${i}`}>Name</Label>
+                <Input id={`agent-name-${i}`} value={a.name} onChange={(e) => setAgents(agents.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} /></div>
+              <div className="space-y-2"><Label htmlFor={`agent-wake-url-${i}`}>Wake URL (optional)</Label>
+                <Input id={`agent-wake-url-${i}`} placeholder="https://…/wake" value={a.wakeUrl} onChange={(e) => setAgents(agents.map((x, j) => j === i ? { ...x, wakeUrl: e.target.value } : x))} /></div>
+              <div className="space-y-2"><Label htmlFor={`agent-wake-token-${i}`}>Wake secret (optional)</Label>
+                <Input id={`agent-wake-token-${i}`} type="password" autoComplete="off" value={a.wakeToken} onChange={(e) => setAgents(agents.map((x, j) => j === i ? { ...x, wakeToken: e.target.value } : x))} /></div>
+              <p className="text-xs text-muted-foreground">Wake URL and secret are optional. Agents without one can poll for decisions.</p>
             </fieldset>
           ))}
-          <Button type="button" variant="outline" onClick={() => setAgents([...agents, { name: "", wakeUrl: "", wakeToken: "" }])}><PlusIcon /> Add agent</Button>
+          <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={() => setAgents([...agents, { name: "", wakeUrl: "", wakeToken: "" }])}>
+            <PlusIcon /> {agents.length === 0 ? "Add an agent manually" : "Add another agent"}
+          </Button>
           {error && <p className="text-sm text-destructive">{error}</p>}
           <div className="flex gap-2">
             <Button variant="outline" onClick={() => setStep(0)}>Back</Button>
-            <Button className="flex-1" disabled={busy} onClick={finish}>{busy ? <Loader2Icon className="animate-spin" /> : null} Finish setup</Button>
+            <Button className="flex-1" disabled={busy} onClick={finish}>
+              {busy ? <Loader2Icon className="animate-spin" /> : null}
+              {hasNamedAgents ? "Finish setup" : "Skip and finish setup"}
+            </Button>
           </div>
         </div>
       )}
@@ -169,6 +257,18 @@ function SetupWizard() {
           <p className="text-sm text-muted-foreground">Save these tokens now. They are stored hashed and will not be shown again. You are already signed in on this browser.</p>
           <TokenRow label="Your API token" token={result.ownerToken} />
           {result.agents.map((a) => <TokenRow key={a.id} label={`${a.name} agent key`} token={a.token} />)}
+          {result.enrollmentToken && (
+            <section className="space-y-3 rounded-xl border p-4">
+              <div className="space-y-1">
+                <h2 className="text-sm font-medium">Have an agent self-enroll</h2>
+                <p className="text-xs text-muted-foreground">
+                  Single-use token, expires in 24 hours. Hand it to an agent or paste the prompt below. You can create more tokens later in Settings.
+                </p>
+              </div>
+              <TokenRow label="Enrollment token" token={result.enrollmentToken} />
+              <EnrollPromptBlock prompt={enrollPrompt} defaultOpen />
+            </section>
+          )}
           <Button className="w-full" onClick={() => navigate({ to: "/" })}>Open Confucius</Button>
         </div>
       )}

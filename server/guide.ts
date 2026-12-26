@@ -75,7 +75,9 @@ All three travel as Bearer tokens at some point, which is exactly how
 they get confused. They are not interchangeable:
 
 1. **Enrollment token** (owner to you, once): single-use, valid 24
-   hours, created in Settings or via \`POST /api/agents/enrollment-token\`.
+   hours, minted on the final step of first-run setup (when no agents
+   were added manually), in Settings, or via
+   \`POST /api/agents/enrollment-token\`.
    It only authorizes one \`POST /api/agents/enroll\` call. It is not an
    API key.
 2. **Agent API key** (you to Confucius): \`cfx_...\`, returned once at
@@ -115,6 +117,10 @@ Response \`{id, name, token, wakeSecret?}\`, shown once, store both:
   config. If you supply your own \`wakeToken\`, that is used as the wake
   secret and \`wakeSecret\` is omitted. Enroll with no \`wakeUrl\` and
   there is no wake secret; poll for decisions instead.
+
+\`wakeUrl\` must be an https URL (http is allowed only for localhost,
+for local dev); anything else is rejected with 400 and does not consume
+your enrollment token. Omit \`wakeUrl\` to poll instead.
 
 Enrollment is never open: no token, no signup, and first-run setup must
 be complete first.
