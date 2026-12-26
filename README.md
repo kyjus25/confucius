@@ -146,7 +146,7 @@ discipline (keep `summary` to 1-2 lines, max 280 chars; put root cause,
 fixes, verification, evidence, and run logs in collapsible `accordion`
 blocks with safe markdown formatting and nested blocks), the full
 component block vocabulary (including `metric`, `badge_row`,
-`before_after`, `steps`, `key_points`, `divider`, and `accordion`),
+`before_after`, `steps`, `key_points`, `divider`, `calendar`, and `accordion`),
 questions and options, calendar events (every dated thing, always tied
 to a card), delivery polling/ack, and wake pings. Interactive API docs
 are at `/_swagger`; the OpenAPI spec itself just points back to the

@@ -355,6 +355,54 @@ const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
     },
   },
   {
+    name: "calendar",
+    purpose: "Month grid for any daily metric; select a day for detail and nested blocks.",
+    block: {
+      type: "calendar",
+      month: "2026-12",
+      title: "Daily steps",
+      unit: "steps",
+      days: [
+        { date: "2026-12-07", value: 7820, label: "2,190 kcal" },
+        { date: "2026-12-08", value: 9410, label: "2,150 kcal", tone: "ok", detail: "Morning 45m walk before standup." },
+        { date: "2026-12-09", value: 6150, label: "2,310 kcal" },
+        { date: "2026-12-10", value: 10340, label: "2,090 kcal", tone: "ok" },
+        { date: "2026-12-12", value: 4120, label: "2,640 kcal", tone: "warn", detail: "Holiday dinner out; short walk after." },
+        { date: "2026-12-14", value: 8650, label: "2,180 kcal" },
+        { date: "2026-12-15", value: 11420, label: "2,110 kcal", tone: "ok" },
+        { date: "2026-12-17", value: 7290, label: "2,240 kcal" },
+        { date: "2026-12-19", value: 9840, label: "2,170 kcal" },
+        { date: "2026-12-21", value: 12180, label: "2,210 kcal", tone: "ok", detail: "Long river trail loop." },
+        { date: "2026-12-23", value: 8140, label: "2,260 kcal" },
+        { date: "2026-12-24", value: 5280, label: "2,720 kcal", tone: "warn", detail: "Travel day and family dinner." },
+        { date: "2026-12-25", value: 6420, label: "2,480 kcal", tone: "info", detail: "Neighborhood walk after lunch." },
+        {
+          date: "2026-12-26",
+          value: 10840,
+          label: "2,140 kcal",
+          tone: "ok",
+          detail: "Long trail walk before lunch; hit both step and calorie targets.",
+          blocks: [
+            {
+              type: "stat_row",
+              stats: [
+                { label: "Calories", value: "2,140 kcal", delta: "-160 vs goal", tone: "ok" },
+                { label: "Protein", value: "148 g", tone: "ok" },
+              ],
+            },
+            {
+              type: "key_value",
+              items: [
+                { key: "Activity", value: "Trail walk (6.4 km, 72 min)" },
+                { key: "Active burn", value: "610 kcal" },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     name: "accordion",
     purpose: "Collapsible detail sections (detail/drawer only).",
     block: {

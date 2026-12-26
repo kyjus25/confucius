@@ -7,6 +7,11 @@ import {
   BADGE_ROW_MAX_ITEMS,
   BEFORE_AFTER_BODY_MAX_CHARS,
   BEFORE_AFTER_LABEL_MAX_CHARS,
+  CALENDAR_DETAIL_MAX_CHARS,
+  CALENDAR_LABEL_MAX_CHARS,
+  CALENDAR_MAX_DAYS,
+  CALENDAR_TITLE_MAX_CHARS,
+  CALENDAR_UNIT_MAX_CHARS,
   DIVIDER_LABEL_MAX_CHARS,
   KEY_POINTS_ITEM_MAX_CHARS,
   KEY_POINTS_MAX_ITEMS,
@@ -436,6 +441,172 @@ describe("validateBlocks expanded palette", () => {
     expect(() => validateBlocks([{ type: "key_points", items: ["A"], done: true }])).toThrow(/unknown field/i)
   })
 
+  test("calendar validates dates, month, caps, tones, duplicates, nested blocks, and unknown fields", () => {
+    const blocks = validateBlocks([
+      {
+        type: "calendar",
+        month: " 2026-12 ",
+        title: "  Daily steps  ",
+        unit: " steps ",
+        days: [
+          { date: "2026-12-08", value: 8420, label: "  2,180 kcal ", tone: "ok", detail: "Morning walk" },
+          { date: "2026-12-10", value: 0, tone: "neutral" },
+          { date: "2026-12-12", value: 4120, tone: "warn" },
+          { date: "2026-12-15", value: 3100, tone: "bad" },
+          { date: "2026-12-18", label: "Rest", tone: "info" },
+          {
+            date: "2026-12-26",
+            value: 10840,
+            label: "2,140 kcal",
+            tone: "ok",
+            detail: "Trail walk before lunch.",
+            blocks: [
+              { type: "stat_row", stats: [{ label: "Calories", value: "2,140 kcal", tone: "ok" }] },
+              { type: "key_value", items: [{ key: "Activity", value: "Trail walk" }] },
+              { type: "callout", tone: "ok", title: "Target met" },
+            ],
+          },
+        ],
+      },
+    ])
+
+    expect(blocks).toHaveLength(1)
+    expect(blocks[0]).toEqual({
+      type: "calendar",
+      month: "2026-12",
+      title: "Daily steps",
+      unit: "steps",
+      days: [
+        { date: "2026-12-08", value: 8420, label: "2,180 kcal", tone: "ok", detail: "Morning walk" },
+        { date: "2026-12-10", value: 0, tone: "neutral" },
+        { date: "2026-12-12", value: 4120, tone: "warn" },
+        { date: "2026-12-15", value: 3100, tone: "bad" },
+        { date: "2026-12-18", label: "Rest", tone: "info" },
+        {
+          date: "2026-12-26",
+          value: 10840,
+          label: "2,140 kcal",
+          tone: "ok",
+          detail: "Trail walk before lunch.",
+          blocks: [
+            { type: "stat_row", stats: [{ label: "Calories", value: "2,140 kcal", tone: "ok" }] },
+            { type: "key_value", items: [{ key: "Activity", value: "Trail walk" }] },
+            { type: "callout", tone: "info", title: "Target met" },
+          ],
+        },
+      ],
+    })
+
+    // Month optional when days is non-empty; empty days accepted when month is provided
+    expect(validateBlocks([{ type: "calendar", days: [{ date: "2026-12-01", value: 5000 }] }])).toEqual([
+      { type: "calendar", days: [{ date: "2026-12-01", value: 5000 }] },
+    ])
+    expect(validateBlocks([{ type: "calendar", month: "2026-12", days: [] }])).toEqual([
+      { type: "calendar", month: "2026-12", days: [] },
+    ])
+    // Leap day valid in 2024
+    expect(validateBlocks([{ type: "calendar", days: [{ date: "2024-02-29", value: 1 }] }])).toHaveLength(1)
+
+    // Missing month with empty days
+    expect(() => validateBlocks([{ type: "calendar", days: [] }])).toThrow(/month is required/i)
+    // Bad month formats
+    expect(() => validateBlocks([{ type: "calendar", month: "2026-13", days: [] }])).toThrow(/YYYY-MM/i)
+    expect(() => validateBlocks([{ type: "calendar", month: "2026-1", days: [] }])).toThrow(/YYYY-MM/i)
+    expect(() => validateBlocks([{ type: "calendar", month: "2026-12-01", days: [] }])).toThrow(/YYYY-MM/i)
+    // Bad / non-existent dates
+    expect(() => validateBlocks([{ type: "calendar", days: [{ date: "2026-02-29" }] }])).toThrow(/valid YYYY-MM-DD/i)
+    expect(() => validateBlocks([{ type: "calendar", days: [{ date: "2026-04-31" }] }])).toThrow(/valid YYYY-MM-DD/i)
+    expect(() => validateBlocks([{ type: "calendar", days: [{ date: "2026-12-5" }] }])).toThrow(/valid YYYY-MM-DD/i)
+    // Duplicate dates
+    expect(() =>
+      validateBlocks([
+        {
+          type: "calendar",
+          days: [
+            { date: "2026-12-10", value: 100 },
+            { date: "2026-12-10", value: 200 },
+          ],
+        },
+      ]),
+    ).toThrow(/duplicate date "2026-12-10"/i)
+    // Over-cap days (> 62)
+    const overCapDays = Array.from({ length: CALENDAR_MAX_DAYS + 1 }, (_, i) => {
+      const d = new Date(Date.UTC(2026, 9, 1 + i))
+      return { date: d.toISOString().slice(0, 10), value: i }
+    })
+    expect(() => validateBlocks([{ type: "calendar", month: "2026-12", days: overCapDays }])).toThrow(/at most 62/i)
+    // Non-finite value
+    expect(() => validateBlocks([{ type: "calendar", days: [{ date: "2026-12-01", value: Number.NaN }] }])).toThrow(
+      /finite number/i,
+    )
+    expect(() =>
+      validateBlocks([{ type: "calendar", days: [{ date: "2026-12-01", value: Number.POSITIVE_INFINITY }] }]),
+    ).toThrow(/finite number/i)
+    expect(() =>
+      validateBlocks([{ type: "calendar", days: [{ date: "2026-12-01", value: "5000" }] }]),
+    ).toThrow(/finite number/i)
+    // Unknown tone
+    expect(() =>
+      validateBlocks([{ type: "calendar", days: [{ date: "2026-12-01", tone: "purple" }] }]),
+    ).toThrow(/tone must be one of/i)
+    // Length caps
+    expect(() =>
+      validateBlocks([
+        { type: "calendar", title: "x".repeat(CALENDAR_TITLE_MAX_CHARS + 1), days: [{ date: "2026-12-01" }] },
+      ]),
+    ).toThrow(/at most 80/i)
+    expect(() =>
+      validateBlocks([
+        { type: "calendar", unit: "x".repeat(CALENDAR_UNIT_MAX_CHARS + 1), days: [{ date: "2026-12-01" }] },
+      ]),
+    ).toThrow(/at most 24/i)
+    expect(() =>
+      validateBlocks([
+        { type: "calendar", days: [{ date: "2026-12-01", label: "x".repeat(CALENDAR_LABEL_MAX_CHARS + 1) }] },
+      ]),
+    ).toThrow(/at most 40/i)
+    expect(() =>
+      validateBlocks([
+        { type: "calendar", days: [{ date: "2026-12-01", detail: "x".repeat(CALENDAR_DETAIL_MAX_CHARS + 1) }] },
+      ]),
+    ).toThrow(/at most 1000/i)
+    // Unknown fields
+    expect(() =>
+      validateBlocks([{ type: "calendar", days: [{ date: "2026-12-01" }], goal: 10000 }]),
+    ).toThrow(/unknown field/i)
+    expect(() =>
+      validateBlocks([{ type: "calendar", days: [{ date: "2026-12-01", calories: 2100 }] }]),
+    ).toThrow(/unknown field/i)
+    // Nested calendar forbidden
+    expect(() =>
+      validateBlocks([
+        {
+          type: "calendar",
+          days: [
+            {
+              date: "2026-12-01",
+              blocks: [{ type: "calendar", month: "2026-12", days: [] }],
+            },
+          ],
+        },
+      ]),
+    ).toThrow(/nested calendar blocks are not allowed/i)
+    // Nested accordion forbidden
+    expect(() =>
+      validateBlocks([
+        {
+          type: "calendar",
+          days: [
+            {
+              date: "2026-12-01",
+              blocks: [{ type: "accordion", items: [{ title: "Inner", body: "Nope" }] }],
+            },
+          ],
+        },
+      ]),
+    ).toThrow(/nested accordion blocks are not allowed/i)
+  })
+
   test("all new blocks compose cleanly inside accordion items", () => {
     const blocks = validateBlocks([
       {
@@ -450,6 +621,12 @@ describe("validateBlocks expanded palette", () => {
               { type: "before_after", before: { body: "1,420ms" }, after: { body: "310ms" } },
               { type: "steps", items: [{ title: "Migrated", status: "done" }, { title: "Canary", status: "current" }] },
               { type: "key_points", items: ["No regressions"] },
+              {
+                type: "calendar",
+                month: "2026-12",
+                title: "Daily error rate",
+                days: [{ date: "2026-12-26", value: 0.1, tone: "ok" }],
+              },
             ],
           },
         ],
@@ -464,6 +641,7 @@ describe("validateBlocks expanded palette", () => {
         "before_after",
         "steps",
         "key_points",
+        "calendar",
       ])
     }
   })
