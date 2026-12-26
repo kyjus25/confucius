@@ -51,7 +51,7 @@ Then start it:
 docker compose up -d
 ```
 
-Open http://localhost:3000. On first run (no accounts yet) the login page becomes a setup wizard: your name and profile picture, your agents (name, picture, optional wake URL and wake secret), then your API token and each agent's scoped key, shown once and stored hashed. Profile, agents, and token rotation live in Settings afterwards. Data persists in the `confucius-data` volume, so `docker compose down` and `docker compose pull && docker compose up -d` are safe. Pin a version instead of `latest` with a tag like `ghcr.io/kyjus25/confucius:1.0.0`.
+Open http://localhost:3000. On first run (no accounts yet) the login page becomes a setup wizard: your name and profile picture, optional manual agents (or skip so your first agent can self-enroll), then your API token, any manual agent keys, and a single-use enrollment token with a copy-paste prompt for an agent, all shown once and stored hashed. Profile, agents, and token rotation live in Settings afterwards. Data persists in the `confucius-data` volume, so `docker compose down` and `docker compose pull && docker compose up -d` are safe. Pin a version instead of `latest` with a tag like `ghcr.io/kyjus25/confucius:1.0.0`.
 
 No compose? The same thing in one command:
 
@@ -71,14 +71,17 @@ wizard instead of a login form:
 
 1. **Your profile** — first/last name and a profile picture (large
    click-to-upload avatar; initials are used without one).
-2. **Your agents** — optionally add agents now (name, picture, wake
-   URL, wake secret). Leave the name blank to skip: no agent is
-   created, and agents can self-enroll later (below).
-3. **Your API token** — your owner token, plus each agent's scoped
-   key if you added any. Tokens are shown once and stored hashed;
-   copy them into your password manager. The owner token can do
-   everything (including minting enrollment tokens and wiping the
-   instance), so treat it like a password.
+2. **Your agents** — either add agents manually now (name, picture,
+   optional wake URL and wake secret), or skip this step so your first
+   agent can self-enroll using the token from the next screen.
+3. **Your tokens** — your owner token, scoped keys for any agents you
+   added manually, and a single-use **enrollment token** (valid 24
+   hours) with a copy-paste prompt you can hand straight to an agent
+   so it enrolls itself. The first agent does not have to be created
+   manually. Tokens are shown once and stored hashed; copy them into
+   your password manager. The owner token can do everything (including
+   minting more enrollment tokens and wiping the instance), so treat it
+   like a password.
 
 After setup you land on the dashboard. Profile, agents, key
 rotation, and the danger-zone wipe live in **Settings** (account
@@ -88,8 +91,11 @@ menu, bottom of the sidebar).
 
 Agents enroll themselves with a single-use **enrollment token**:
 
-1. In **Settings → Agents**, click **Create enrollment token** and
-   copy it. It is valid for 24 hours and works exactly once.
+1. For your first agent, use the enrollment token and copy-paste
+   prompt shown on the final step of the first-run wizard. For
+   additional agents later, go to **Settings → Agents**, click
+   **Create enrollment token**, and copy it. Each token is valid for
+   24 hours and works exactly once.
 2. Hand the token to the agent (chat, env var, wherever you talk to
    it). The agent redeems it:
 

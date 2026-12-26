@@ -281,7 +281,14 @@ export function setupStatus() { return { setupComplete: isSetupComplete(), demoS
 
 
 export interface AgentInput { name: string; description?: string; wakeUrl?: string; wakeToken?: string; pfpDataUrl?: string }
-export interface SetupResult { ownerToken: string; agentToken: string | null; agentId: string | null; agents: {id:string;name:string;token:string}[] }
+export interface SetupResult {
+  ownerToken: string
+  agentToken: string | null
+  agentId: string | null
+  agents: { id: string; name: string; token: string }[]
+  enrollmentToken: string
+  enrollmentTokenExpiresAt: string
+}
 
 export function avatarDir() { return join(process.env.DATA_DIR || "data", "avatars") }
 const AVATAR_MIMES: Record<string,string> = { "image/png":"png", "image/jpeg":"jpg", "image/webp":"webp", "image/gif":"gif" }
@@ -385,7 +392,9 @@ export function agentWake(id: string): {url:string;secret?:string}|null {
 }
 
 /** First-run setup (login-page wizard). Creates user + owner token +
- * agents, each with a scoped key. No sample data, no demo keys. */
+ * optional agents (each with a scoped key) + a single-use enrollment token
+ * so the first agent can self-enroll right after onboarding. No sample data,
+ * no demo keys. */
 export function completeSetup(input:{firstName:string;lastName?:string;name?:string;pfpDataUrl?:string;agents?:AgentInput[];wakeTargets?:{label?:string;url:string;secret?:string}[]}): SetupResult {
   const db=ensureMigrated()
   if (hasKey(db,"owner",OWNER_ID)) throw Object.assign(new Error("Setup already complete"),{status:409})
@@ -400,9 +409,17 @@ export function completeSetup(input:{firstName:string;lastName?:string;name?:str
   }); tx()
   const wanted=(input.agents??[]).filter(a=>a.name?.trim())
   // No default agent: an empty agents step means zero agents. Agents can
-  // be added later in Settings or self-enroll with an enrollment token.
+  // be added later in Settings or self-enroll with the enrollment token below.
   const created = wanted.map(a=>createAgent(a))
-  return {ownerToken,agentToken:created[0]?.token ?? null,agentId:created[0]?.id ?? null,agents:created}
+  const enrollment = createEnrollmentToken()
+  return {
+    ownerToken,
+    agentToken: created[0]?.token ?? null,
+    agentId: created[0]?.id ?? null,
+    agents: created,
+    enrollmentToken: enrollment.token,
+    enrollmentTokenExpiresAt: enrollment.expiresAt,
+  }
 }
 /** Owner-only: create/rotate an agent key, returned once. */
 export function rotateAgentKey(agentId:string): string {

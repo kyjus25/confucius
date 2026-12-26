@@ -75,7 +75,8 @@ All three travel as Bearer tokens at some point, which is exactly how
 they get confused. They are not interchangeable:
 
 1. **Enrollment token** (owner to you, once): single-use, valid 24
-   hours, created in Settings or via \`POST /api/agents/enrollment-token\`.
+   hours, minted on the final step of first-run setup, in Settings, or
+   via \`POST /api/agents/enrollment-token\`.
    It only authorizes one \`POST /api/agents/enroll\` call. It is not an
    API key.
 2. **Agent API key** (you to Confucius): \`cfx_...\`, returned once at
