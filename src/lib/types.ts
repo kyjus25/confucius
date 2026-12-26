@@ -29,6 +29,16 @@ export const CALENDAR_TITLE_MAX_CHARS = 80
 export const CALENDAR_UNIT_MAX_CHARS = 24
 export const CALENDAR_LABEL_MAX_CHARS = 40
 export const CALENDAR_DETAIL_MAX_CHARS = 1000
+export const MAP_LABEL_MAX_CHARS = 80
+export const MAP_ADDRESS_MAX_CHARS = 200
+export const MAP_QUERY_MAX_CHARS = 200
+export const MAP_HREF_MAX_CHARS = 2048
+export const COUNTDOWN_LABEL_MAX_CHARS = 80
+export const COUNTDOWN_NOTE_MAX_CHARS = 240
+export const QUOTE_BODY_MAX_CHARS = 1000
+export const QUOTE_AUTHOR_MAX_CHARS = 80
+export const QUOTE_SOURCE_LABEL_MAX_CHARS = 80
+export const QUOTE_SOURCE_HREF_MAX_CHARS = 2048
 
 export type AgentId = "sage" | "atlas" | "wren" | "pm-check" | "pr-watcher" | "e2e-watcher" | "orin" | (string & {})
 
@@ -102,10 +112,13 @@ export interface Agent {
   hasWakeToken?: boolean
 }
 
+export const LINK_KINDS = ["board", "pr", "issue", "email", "ticket", "slack", "doc", "confucius"] as const
+export type LinkKind = (typeof LINK_KINDS)[number]
+
 export interface Link {
   label: string
   href: string
-  kind?: "board" | "pr" | "issue" | "email" | "ticket" | "slack" | "doc" | "confucius"
+  kind?: LinkKind
 }
 
 export interface Option {
@@ -239,6 +252,8 @@ export type ContentBlock =
   | { type: "steps"; items: { title: string; detail?: string; status?: StepStatus }[] }
   | { type: "key_points"; title?: string; items: string[] }
   | CalendarBlock
+  | { type: "map"; label: string; address?: string; query?: string; lat?: number; lng?: number; href?: string }
+  | { type: "countdown"; label: string; target: string; start?: string; note?: string }
 
 export interface AccordionBlockItem {
   title: string

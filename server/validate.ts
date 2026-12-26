@@ -20,14 +20,25 @@ import {
   CALENDAR_MAX_DAYS,
   CALENDAR_TITLE_MAX_CHARS,
   CALENDAR_UNIT_MAX_CHARS,
+  COUNTDOWN_LABEL_MAX_CHARS,
+  COUNTDOWN_NOTE_MAX_CHARS,
   DIVIDER_LABEL_MAX_CHARS,
   KEY_POINTS_ITEM_MAX_CHARS,
   KEY_POINTS_MAX_ITEMS,
   KEY_POINTS_TITLE_MAX_CHARS,
+  LINK_KINDS,
+  MAP_ADDRESS_MAX_CHARS,
+  MAP_HREF_MAX_CHARS,
+  MAP_LABEL_MAX_CHARS,
+  MAP_QUERY_MAX_CHARS,
   METRIC_DELTA_MAX_CHARS,
   METRIC_LABEL_MAX_CHARS,
   METRIC_NOTE_MAX_CHARS,
   METRIC_VALUE_MAX_CHARS,
+  QUOTE_AUTHOR_MAX_CHARS,
+  QUOTE_BODY_MAX_CHARS,
+  QUOTE_SOURCE_HREF_MAX_CHARS,
+  QUOTE_SOURCE_LABEL_MAX_CHARS,
   SCHEMA_VERSION,
   STEPS_DETAIL_MAX_CHARS,
   STEPS_MAX_ITEMS,
@@ -46,10 +57,13 @@ import {
   type CalendarTone,
   type Card,
   type ContentBlock,
+  type Link,
+  type LinkKind,
   type Question,
   type StepStatus,
   type Tone,
 } from "../src/lib/types"
+import { isValidHttpsUrl, isValidQuoteHref, parseIsoDateMs } from "../src/components/blocks/block-helpers"
 
 export {
   ACCORDION_BODY_MAX_CHARS,
@@ -65,14 +79,24 @@ export {
   CALENDAR_MAX_DAYS,
   CALENDAR_TITLE_MAX_CHARS,
   CALENDAR_UNIT_MAX_CHARS,
+  COUNTDOWN_LABEL_MAX_CHARS,
+  COUNTDOWN_NOTE_MAX_CHARS,
   DIVIDER_LABEL_MAX_CHARS,
   KEY_POINTS_ITEM_MAX_CHARS,
   KEY_POINTS_MAX_ITEMS,
   KEY_POINTS_TITLE_MAX_CHARS,
+  MAP_ADDRESS_MAX_CHARS,
+  MAP_HREF_MAX_CHARS,
+  MAP_LABEL_MAX_CHARS,
+  MAP_QUERY_MAX_CHARS,
   METRIC_DELTA_MAX_CHARS,
   METRIC_LABEL_MAX_CHARS,
   METRIC_NOTE_MAX_CHARS,
   METRIC_VALUE_MAX_CHARS,
+  QUOTE_AUTHOR_MAX_CHARS,
+  QUOTE_BODY_MAX_CHARS,
+  QUOTE_SOURCE_HREF_MAX_CHARS,
+  QUOTE_SOURCE_LABEL_MAX_CHARS,
   STEPS_DETAIL_MAX_CHARS,
   STEPS_MAX_ITEMS,
   STEPS_TITLE_MAX_CHARS,
@@ -140,7 +164,7 @@ function linkArray(body: Record<string, unknown>, field: string): Card["links"] 
 export const BLOCK_TYPES = [
   "text", "stat_row", "table", "timeline", "checklist", "diff_summary", "quote", "progress",
   "key_value", "image", "link_list", "callout", "chart", "comparison", "code", "results", "agenda", "file",
-  "divider", "badge_row", "before_after", "metric", "steps", "key_points", "calendar",
+  "divider", "badge_row", "before_after", "metric", "steps", "key_points", "calendar", "map", "countdown",
   "accordion",
 ] as const
 
@@ -170,6 +194,8 @@ const BLOCK_REQUIRED_KEYS: Record<(typeof BLOCK_TYPES)[number], string[]> = {
   steps: ["items"],
   key_points: ["items"],
   calendar: ["days"],
+  map: ["label"],
+  countdown: ["label", "target"],
   accordion: ["items"],
 }
 
@@ -462,6 +488,114 @@ function validateCalendarBlock(b: Record<string, unknown>, path: string): Calend
   return out
 }
 
+function validateMapBlock(b: Record<string, unknown>, path: string): Extract<ContentBlock, { type: "map" }> {
+  const blockPath = `${path} (map)`
+  rejectUnknownKeys(b, ["type", "label", "address", "query", "lat", "lng", "href"], blockPath)
+  const label = reqBoundedString(b, "label", MAP_LABEL_MAX_CHARS, blockPath)
+  const address = optBoundedString(b, "address", MAP_ADDRESS_MAX_CHARS, blockPath)
+  const query = optBoundedString(b, "query", MAP_QUERY_MAX_CHARS, blockPath)
+  const href = optBoundedString(b, "href", MAP_HREF_MAX_CHARS, blockPath)
+  if (href !== undefined && !isValidHttpsUrl(href)) {
+    throw badRequest(`${blockPath}: href must be a valid https URL`)
+  }
+
+  const hasLat = b.lat !== undefined && b.lat !== null
+  const hasLng = b.lng !== undefined && b.lng !== null
+  if (hasLat !== hasLng) {
+    throw badRequest(`${blockPath}: lat and lng must both be provided or both omitted`)
+  }
+
+  let lat: number | undefined
+  let lng: number | undefined
+  if (hasLat && hasLng) {
+    if (typeof b.lat !== "number" || !Number.isFinite(b.lat) || b.lat < -90 || b.lat > 90) {
+      throw badRequest(`${blockPath}: lat must be a finite number between -90 and 90`)
+    }
+    if (typeof b.lng !== "number" || !Number.isFinite(b.lng) || b.lng < -180 || b.lng > 180) {
+      throw badRequest(`${blockPath}: lng must be a finite number between -180 and 180`)
+    }
+    lat = b.lat
+    lng = b.lng
+  }
+
+  if (!query && !address && (lat === undefined || lng === undefined)) {
+    throw badRequest(`${blockPath}: must include at least one of query, address, or lat+lng`)
+  }
+
+  const out: Extract<ContentBlock, { type: "map" }> = { type: "map", label }
+  if (address !== undefined) out.address = address
+  if (query !== undefined) out.query = query
+  if (lat !== undefined && lng !== undefined) {
+    out.lat = lat
+    out.lng = lng
+  }
+  if (href !== undefined) out.href = href
+  return out
+}
+
+function validateCountdownBlock(b: Record<string, unknown>, path: string): Extract<ContentBlock, { type: "countdown" }> {
+  const blockPath = `${path} (countdown)`
+  rejectUnknownKeys(b, ["type", "label", "target", "start", "note"], blockPath)
+  const label = reqBoundedString(b, "label", COUNTDOWN_LABEL_MAX_CHARS, blockPath)
+
+  if (typeof b.target !== "string" || !b.target.trim()) {
+    throw badRequest(`${blockPath}: target must be a valid ISO date or datetime`)
+  }
+  const target = b.target.trim()
+  const parsedTarget = parseIsoDateMs(target)
+  if (!parsedTarget) {
+    throw badRequest(`${blockPath}: target must be a valid ISO date or datetime`)
+  }
+
+  let start: string | undefined
+  if (b.start !== undefined && b.start !== null) {
+    if (typeof b.start !== "string" || !b.start.trim()) {
+      throw badRequest(`${blockPath}: start must be a valid ISO date or datetime`)
+    }
+    const candidate = b.start.trim()
+    const parsedStart = parseIsoDateMs(candidate)
+    if (!parsedStart) {
+      throw badRequest(`${blockPath}: start must be a valid ISO date or datetime`)
+    }
+    if (parsedStart.ms >= parsedTarget.ms) {
+      throw badRequest(`${blockPath}: start must be before target`)
+    }
+    start = candidate
+  }
+
+  const note = optBoundedString(b, "note", COUNTDOWN_NOTE_MAX_CHARS, blockPath)
+  const out: Extract<ContentBlock, { type: "countdown" }> = { type: "countdown", label, target }
+  if (start !== undefined) out.start = start
+  if (note !== undefined) out.note = note
+  return out
+}
+
+function validateQuoteBlock(b: Record<string, unknown>, path: string): Extract<ContentBlock, { type: "quote" }> {
+  const blockPath = `${path} (quote)`
+  rejectUnknownKeys(b, ["type", "body", "author", "source"], blockPath)
+  const body = reqBoundedString(b, "body", QUOTE_BODY_MAX_CHARS, blockPath)
+  const author = reqBoundedString(b, "author", QUOTE_AUTHOR_MAX_CHARS, blockPath)
+
+  const sourcePath = `${blockPath}.source`
+  if (!isRecord(b.source)) {
+    throw badRequest(`${sourcePath} must be an object with label and href strings`)
+  }
+  rejectUnknownKeys(b.source, ["label", "href", "kind"], sourcePath)
+  const label = reqBoundedString(b.source, "label", QUOTE_SOURCE_LABEL_MAX_CHARS, sourcePath)
+  const href = reqBoundedString(b.source, "href", QUOTE_SOURCE_HREF_MAX_CHARS, sourcePath)
+  if (!isValidQuoteHref(href)) {
+    throw badRequest(`${sourcePath}: href must be an https URL or a root-relative path (/...)`)
+  }
+  let kind: LinkKind | undefined
+  if (b.source.kind !== undefined && b.source.kind !== null) {
+    if (typeof b.source.kind !== "string" || !(LINK_KINDS as readonly string[]).includes(b.source.kind)) {
+      throw badRequest(`${sourcePath}: kind must be one of: ${LINK_KINDS.join(", ")}`)
+    }
+    kind = b.source.kind as LinkKind
+  }
+  const source: Link = kind !== undefined ? { label, href, kind } : { label, href }
+  return { type: "quote", body, author, source }
+}
 const CALLOUT_TONES = ["info", "warn", "risk", "money", "deadline"] as const
 // The generic Tone vocabulary (ok/warn/bad/neutral) collides with callout
 // tones; accept those aliases and store the canonical tone. Anything else
@@ -568,6 +702,9 @@ function validateBlocksInternal(
     if (b.type === "steps") return validateStepsBlock(b, entryPath)
     if (b.type === "key_points") return validateKeyPointsBlock(b, entryPath)
     if (b.type === "calendar") return validateCalendarBlock(b, entryPath)
+    if (b.type === "map") return validateMapBlock(b, entryPath)
+    if (b.type === "countdown") return validateCountdownBlock(b, entryPath)
+    if (b.type === "quote") return validateQuoteBlock(b, entryPath)
     if (b.type === "callout") return { ...b, tone: normalizeCalloutTone(b.tone, i) } as unknown as Block
     return b as unknown as Block
   })
