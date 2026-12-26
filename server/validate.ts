@@ -22,7 +22,15 @@ import {
   CALENDAR_UNIT_MAX_CHARS,
   COUNTDOWN_LABEL_MAX_CHARS,
   COUNTDOWN_NOTE_MAX_CHARS,
+  DIFF_LANGUAGE_MAX_CHARS,
+  DIFF_LINE_TEXT_MAX_CHARS,
+  DIFF_MAX_LINES,
+  DIFF_TITLE_MAX_CHARS,
   DIVIDER_LABEL_MAX_CHARS,
+  GALLERY_ALT_MAX_CHARS,
+  GALLERY_CAPTION_MAX_CHARS,
+  GALLERY_MAX_IMAGES,
+  GALLERY_TITLE_MAX_CHARS,
   KEY_POINTS_ITEM_MAX_CHARS,
   KEY_POINTS_MAX_ITEMS,
   KEY_POINTS_TITLE_MAX_CHARS,
@@ -57,6 +65,9 @@ import {
   type CalendarTone,
   type Card,
   type ContentBlock,
+  type DiffLine,
+  type DiffLineKind,
+  type GalleryImage,
   type Link,
   type LinkKind,
   type Question,
@@ -81,7 +92,15 @@ export {
   CALENDAR_UNIT_MAX_CHARS,
   COUNTDOWN_LABEL_MAX_CHARS,
   COUNTDOWN_NOTE_MAX_CHARS,
+  DIFF_LANGUAGE_MAX_CHARS,
+  DIFF_LINE_TEXT_MAX_CHARS,
+  DIFF_MAX_LINES,
+  DIFF_TITLE_MAX_CHARS,
   DIVIDER_LABEL_MAX_CHARS,
+  GALLERY_ALT_MAX_CHARS,
+  GALLERY_CAPTION_MAX_CHARS,
+  GALLERY_MAX_IMAGES,
+  GALLERY_TITLE_MAX_CHARS,
   KEY_POINTS_ITEM_MAX_CHARS,
   KEY_POINTS_MAX_ITEMS,
   KEY_POINTS_TITLE_MAX_CHARS,
@@ -164,7 +183,7 @@ function linkArray(body: Record<string, unknown>, field: string): Card["links"] 
 export const BLOCK_TYPES = [
   "text", "stat_row", "table", "timeline", "checklist", "diff_summary", "quote", "progress",
   "key_value", "image", "link_list", "callout", "chart", "comparison", "code", "results", "agenda", "file",
-  "divider", "badge_row", "before_after", "metric", "steps", "key_points", "calendar", "map", "countdown",
+  "divider", "badge_row", "before_after", "metric", "steps", "key_points", "calendar", "map", "countdown", "diff", "gallery",
   "accordion",
 ] as const
 
@@ -196,12 +215,15 @@ const BLOCK_REQUIRED_KEYS: Record<(typeof BLOCK_TYPES)[number], string[]> = {
   calendar: ["days"],
   map: ["label"],
   countdown: ["label", "target"],
+  diff: ["lines"],
+  gallery: ["images"],
   accordion: ["items"],
 }
 
 const TONES: readonly Tone[] = ["ok", "warn", "bad", "neutral"]
 const BADGE_TONES: readonly BadgeTone[] = ["ok", "warn", "bad", "neutral", "info"]
 const STEP_STATUSES: readonly StepStatus[] = ["done", "current", "todo"]
+const DIFF_LINE_KINDS: readonly DiffLineKind[] = ["add", "remove", "context"]
 
 function rejectUnknownKeys(obj: Record<string, unknown>, allowed: readonly string[], path: string): void {
   const unknown = Object.keys(obj).filter((k) => !allowed.includes(k))
@@ -596,6 +618,108 @@ function validateQuoteBlock(b: Record<string, unknown>, path: string): Extract<C
   const source: Link = kind !== undefined ? { label, href, kind } : { label, href }
   return { type: "quote", body, author, source }
 }
+
+function validateDiffBlock(b: Record<string, unknown>, path: string): Extract<ContentBlock, { type: "diff" }> {
+  const blockPath = `${path} (diff)`
+  rejectUnknownKeys(b, ["type", "title", "language", "lines"], blockPath)
+  const title = optBoundedString(b, "title", DIFF_TITLE_MAX_CHARS, blockPath)
+  const language = optBoundedString(b, "language", DIFF_LANGUAGE_MAX_CHARS, blockPath)
+  const rawLines = b.lines
+  if (!Array.isArray(rawLines) || rawLines.length === 0) {
+    throw badRequest(`${blockPath}: lines must be a non-empty array (1-${DIFF_MAX_LINES} lines)`)
+  }
+  if (rawLines.length > DIFF_MAX_LINES) {
+    throw badRequest(`${blockPath}: lines may have at most ${DIFF_MAX_LINES} entries (got ${rawLines.length})`)
+  }
+  const lines: DiffLine[] = rawLines.map((raw, j) => {
+    const itemPath = `${blockPath}.lines[${j}]`
+    if (!isRecord(raw)) throw badRequest(`${itemPath} must be an object with kind and text`)
+    rejectUnknownKeys(raw, ["kind", "text"], itemPath)
+    if (typeof raw.kind !== "string" || !DIFF_LINE_KINDS.includes(raw.kind as DiffLineKind)) {
+      throw badRequest(`${itemPath}: kind must be one of: ${DIFF_LINE_KINDS.join(", ")}`)
+    }
+    if (typeof raw.text !== "string") {
+      throw badRequest(`${itemPath}: text must be a string`)
+    }
+    if (raw.text.length > DIFF_LINE_TEXT_MAX_CHARS) {
+      throw badRequest(`${itemPath}: text must be at most ${DIFF_LINE_TEXT_MAX_CHARS} characters (got ${raw.text.length})`)
+    }
+    return { kind: raw.kind as DiffLineKind, text: raw.text }
+  })
+  const out: Extract<ContentBlock, { type: "diff" }> = { type: "diff", lines }
+  if (title !== undefined) out.title = title
+  if (language !== undefined) out.language = language
+  return out
+}
+
+const GALLERY_RASTER_DATA_URI = /^data:image\/(png|jpeg|gif|webp)(?:;[a-z0-9.+-]+=[a-z0-9.+-]+)*(?:;base64)?,.+$/i
+const GALLERY_SVG_DATA_URI = /^data:image\/svg\+xml\b/i
+const CONTROL_CHARS = /[\u0000-\u001f\u007f]/
+
+function validateGalleryImageSrc(raw: unknown, itemPath: string): string {
+  if (typeof raw !== "string" || !raw.trim()) {
+    throw badRequest(`${itemPath}: missing or empty src`)
+  }
+  const trimmed = raw.trim()
+  if (CONTROL_CHARS.test(trimmed)) {
+    throw badRequest(`${itemPath}: src contains invalid control characters`)
+  }
+  if (GALLERY_SVG_DATA_URI.test(trimmed)) {
+    throw badRequest(
+      `${itemPath}: src data:image/svg+xml is rejected (script risk). Allowed: https://, http://, root-relative /, or data:image/(png|jpeg|gif|webp)`,
+    )
+  }
+  if (trimmed.startsWith("/")) {
+    if (trimmed.startsWith("//") || trimmed.startsWith("/\\")) {
+      throw badRequest(
+        `${itemPath}: src must use https://, http://, root-relative /, or data:image/(png|jpeg|gif|webp)`,
+      )
+    }
+    return trimmed
+  }
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed)
+      if ((parsed.protocol === "https:" || parsed.protocol === "http:") && parsed.hostname) {
+        return trimmed
+      }
+    } catch {
+      // Fall through to error below
+    }
+    throw badRequest(
+      `${itemPath}: src must be a valid https:// or http:// URL`,
+    )
+  }
+  if (GALLERY_RASTER_DATA_URI.test(trimmed)) {
+    return trimmed
+  }
+  throw badRequest(
+    `${itemPath}: src must use https://, http://, root-relative /, or data:image/(png|jpeg|gif|webp)`,
+  )
+}
+
+function validateGalleryBlock(b: Record<string, unknown>, path: string): Extract<ContentBlock, { type: "gallery" }> {
+  const blockPath = `${path} (gallery)`
+  rejectUnknownKeys(b, ["type", "title", "images"], blockPath)
+  const title = optBoundedString(b, "title", GALLERY_TITLE_MAX_CHARS, blockPath)
+  const rawImages = b.images
+  if (!Array.isArray(rawImages) || rawImages.length === 0) {
+    throw badRequest(`${blockPath}: images must be a non-empty array (1-${GALLERY_MAX_IMAGES} images)`)
+  }
+  if (rawImages.length > GALLERY_MAX_IMAGES) {
+    throw badRequest(`${blockPath}: images may have at most ${GALLERY_MAX_IMAGES} entries (got ${rawImages.length})`)
+  }
+  const images: GalleryImage[] = rawImages.map((raw, j) => {
+    const itemPath = `${blockPath}.images[${j}]`
+    if (!isRecord(raw)) throw badRequest(`${itemPath} must be an object with src, alt, and optional caption`)
+    rejectUnknownKeys(raw, ["src", "alt", "caption"], itemPath)
+    const src = validateGalleryImageSrc(raw.src, itemPath)
+    const alt = reqBoundedString(raw, "alt", GALLERY_ALT_MAX_CHARS, itemPath)
+    const caption = optBoundedString(raw, "caption", GALLERY_CAPTION_MAX_CHARS, itemPath)
+    return caption !== undefined ? { src, alt, caption } : { src, alt }
+  })
+  return title !== undefined ? { type: "gallery", title, images } : { type: "gallery", images }
+}
 const CALLOUT_TONES = ["info", "warn", "risk", "money", "deadline"] as const
 // The generic Tone vocabulary (ok/warn/bad/neutral) collides with callout
 // tones; accept those aliases and store the canonical tone. Anything else
@@ -705,6 +829,8 @@ function validateBlocksInternal(
     if (b.type === "map") return validateMapBlock(b, entryPath)
     if (b.type === "countdown") return validateCountdownBlock(b, entryPath)
     if (b.type === "quote") return validateQuoteBlock(b, entryPath)
+    if (b.type === "diff") return validateDiffBlock(b, entryPath)
+    if (b.type === "gallery") return validateGalleryBlock(b, entryPath)
     if (b.type === "callout") return { ...b, tone: normalizeCalloutTone(b.tone, i) } as unknown as Block
     return b as unknown as Block
   })
