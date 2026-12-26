@@ -54,6 +54,168 @@ export function resolvePushUiState(input: PushEnvironmentInput): Exclude<PushUiS
 
 export type PushBannerVariant = "hidden" | "enable" | "ios-install"
 
+export type InstallGuidanceVariant =
+  | "prompt"
+  | "ios-share"
+  | "firefox-android"
+  | "firefox-desktop"
+  | "desktop-safari"
+  | "chromium-menu"
+  | "generic-menu"
+  | "installed"
+  | "insecure-hidden"
+
+export type InstallRowPresentation = "hidden" | "prompt" | "instructions"
+
+export type InstallPromptOutcome = "accepted" | "dismissed" | "unavailable"
+
+export interface InstallEnvironmentInput {
+  userAgent: string
+  maxTouchPoints?: number
+  isStandalone: boolean
+  hasInstallPrompt: boolean
+  isSecureContext: boolean
+}
+
+export interface InstallGuidance {
+  variant: InstallGuidanceVariant
+  canPrompt: boolean
+  hasInstructions: boolean
+  instruction: string | null
+}
+
+export const IOS_INSTALL_INSTRUCTION = "Tap Share, then Add to Home Screen."
+
+export function isIosUserAgent(userAgent: string, maxTouchPoints = 0): boolean {
+  if (/iPhone|iPad|iPod|CriOS|FxiOS|EdgiOS/i.test(userAgent)) return true
+  // iPadOS 13+ reports Macintosh in UA with multi-touch support.
+  return /Macintosh/i.test(userAgent) && maxTouchPoints > 1
+}
+
+function resolvePlatformInstallFallback(userAgent: string, maxTouchPoints = 0): InstallGuidance {
+  if (isIosUserAgent(userAgent, maxTouchPoints)) {
+    return {
+      variant: "ios-share",
+      canPrompt: false,
+      hasInstructions: true,
+      instruction: IOS_INSTALL_INSTRUCTION,
+    }
+  }
+  if (/Firefox\//i.test(userAgent)) {
+    if (/Android/i.test(userAgent)) {
+      return {
+        variant: "firefox-android",
+        canPrompt: false,
+        hasInstructions: true,
+        instruction: "Open the browser menu, then tap Install or Add to Home screen.",
+      }
+    }
+    return {
+      variant: "firefox-desktop",
+      canPrompt: false,
+      hasInstructions: true,
+      instruction:
+        "Firefox desktop does not install web apps. Bookmark it, or open in Chrome, Edge, or Safari to install.",
+    }
+  }
+  if (
+    /Macintosh/i.test(userAgent) &&
+    /Safari\//i.test(userAgent) &&
+    !/Chrome\/|Chromium\/|Edg\/|EdgA\/|OPR\/|Brave|Vivaldi|SamsungBrowser\//i.test(userAgent)
+  ) {
+    return {
+      variant: "desktop-safari",
+      canPrompt: false,
+      hasInstructions: true,
+      instruction: "Use File or Share in Safari, then choose Add to Dock.",
+    }
+  }
+  if (/Chrome\/|Chromium\/|Edg\/|EdgA\/|OPR\/|SamsungBrowser\//i.test(userAgent)) {
+    return {
+      variant: "chromium-menu",
+      canPrompt: false,
+      hasInstructions: true,
+      instruction: "Open the browser menu and choose Install Confucius (or Save and share).",
+    }
+  }
+  return {
+    variant: "generic-menu",
+    canPrompt: false,
+    hasInstructions: true,
+    instruction: "Open your browser menu to install or add Confucius to your device.",
+  }
+}
+
+export function resolveInstallGuidance(input: InstallEnvironmentInput): InstallGuidance {
+  if (input.isStandalone) {
+    return {
+      variant: "installed",
+      canPrompt: false,
+      hasInstructions: false,
+      instruction: "Installed on this device.",
+    }
+  }
+  if (!input.isSecureContext) {
+    return {
+      variant: "insecure-hidden",
+      canPrompt: false,
+      hasInstructions: false,
+      instruction: null,
+    }
+  }
+  if (input.hasInstallPrompt) {
+    return {
+      variant: "prompt",
+      canPrompt: true,
+      hasInstructions: false,
+      instruction: "Install Confucius on this device for a standalone window.",
+    }
+  }
+  return resolvePlatformInstallFallback(input.userAgent, input.maxTouchPoints ?? 0)
+}
+
+export function resolveInstallRowPresentation(
+  installGuidance: InstallGuidance,
+  allowInstallRow: boolean,
+): InstallRowPresentation {
+  if (!allowInstallRow) return "hidden"
+  if (installGuidance.canPrompt) return "prompt"
+  if (installGuidance.hasInstructions) return "instructions"
+  return "hidden"
+}
+
+export interface InstallOutcomeFeedback {
+  tone: "success" | "info"
+  message: string
+}
+
+export function getInstallOutcomeFeedback(
+  outcome: InstallPromptOutcome,
+  fallbackInstruction?: string | null,
+): InstallOutcomeFeedback {
+  switch (outcome) {
+    case "accepted":
+      return {
+        tone: "success",
+        message: "App installed",
+      }
+    case "dismissed":
+      return {
+        tone: "info",
+        message: fallbackInstruction
+          ? `Install dismissed. To install later: ${fallbackInstruction}`
+          : "Install dismissed. You can install later from your browser menu or Settings.",
+      }
+    case "unavailable":
+      return {
+        tone: "info",
+        message: fallbackInstruction
+          ? `Install prompt unavailable. ${fallbackInstruction}`
+          : "Install prompt unavailable. Use your browser menu or Settings to install.",
+      }
+  }
+}
+
 export interface PushBannerEligibilityInput {
   isOwner: boolean
   isExcludedRoute: boolean
@@ -70,6 +232,24 @@ export function getPushBannerVariant(input: PushBannerEligibilityInput): PushBan
   return "hidden"
 }
 
+export interface PushBannerPresentation {
+  variant: PushBannerVariant
+  installRow: InstallRowPresentation
+}
+
+export function getPushBannerPresentation(
+  input: PushBannerEligibilityInput & { installGuidance: InstallGuidance },
+): PushBannerPresentation {
+  const variant = getPushBannerVariant(input)
+  if (variant !== "enable") {
+    return { variant, installRow: "hidden" }
+  }
+  return {
+    variant,
+    installRow: resolveInstallRowPresentation(input.installGuidance, true),
+  }
+}
+
 export type WizardPushMode =
   | "loading"
   | "ready"
@@ -83,29 +263,41 @@ export interface WizardPushPresentation {
   mode: WizardPushMode
   canEnable: boolean
   canOfferInstall: boolean
+  installRow: InstallRowPresentation
   canProceed: boolean
 }
 
 export function getWizardPushPresentation(
   state: PushUiState,
-  canInstall: boolean,
+  installGuidance: InstallGuidance,
 ): WizardPushPresentation {
+  const row = (allow: boolean): InstallRowPresentation =>
+    resolveInstallRowPresentation(installGuidance, allow)
+
   switch (state) {
     case "loading":
-      return { mode: "loading", canEnable: false, canOfferInstall: false, canProceed: true }
-    case "disabled":
-      return { mode: "ready", canEnable: true, canOfferInstall: canInstall, canProceed: true }
+      return { mode: "loading", canEnable: false, canOfferInstall: false, installRow: "hidden", canProceed: true }
+    case "disabled": {
+      const installRow = row(true)
+      return { mode: "ready", canEnable: true, canOfferInstall: installRow === "prompt", installRow, canProceed: true }
+    }
     case "ios-not-installed":
-      return { mode: "ios-install", canEnable: false, canOfferInstall: false, canProceed: true }
+      return { mode: "ios-install", canEnable: false, canOfferInstall: false, installRow: "hidden", canProceed: true }
     case "insecure":
-      return { mode: "insecure", canEnable: false, canOfferInstall: false, canProceed: true }
-    case "denied":
-      return { mode: "denied", canEnable: false, canOfferInstall: false, canProceed: true }
-    case "enabled":
-      return { mode: "enabled", canEnable: false, canOfferInstall: false, canProceed: true }
+      return { mode: "insecure", canEnable: false, canOfferInstall: false, installRow: "hidden", canProceed: true }
+    case "denied": {
+      const installRow = row(true)
+      return { mode: "denied", canEnable: false, canOfferInstall: installRow === "prompt", installRow, canProceed: true }
+    }
+    case "enabled": {
+      const installRow = row(true)
+      return { mode: "enabled", canEnable: false, canOfferInstall: installRow === "prompt", installRow, canProceed: true }
+    }
     case "unsupported":
-    case "owner-only":
-      return { mode: "unsupported", canEnable: false, canOfferInstall: false, canProceed: true }
+    case "owner-only": {
+      const installRow = row(true)
+      return { mode: "unsupported", canEnable: false, canOfferInstall: installRow === "prompt", installRow, canProceed: true }
+    }
   }
 }
 
@@ -158,10 +350,28 @@ export interface BeforeInstallPromptEvent extends Event {
 }
 
 let deferredPrompt: BeforeInstallPromptEvent | null = null
+let appInstalledInSession = false
+let promptInFlight = false
 let captureInitialized = false
 const listeners = new Set<() => void>()
 
+interface InstallStoreSnapshot {
+  promptEvent: BeforeInstallPromptEvent | null
+  installed: boolean
+}
+
+const SERVER_INSTALL_SNAPSHOT: InstallStoreSnapshot = {
+  promptEvent: null,
+  installed: false,
+}
+
+let installSnapshot: InstallStoreSnapshot = SERVER_INSTALL_SNAPSHOT
+
 function emit() {
+  installSnapshot = {
+    promptEvent: deferredPrompt,
+    installed: appInstalledInSession,
+  }
   for (const fn of listeners) fn()
 }
 
@@ -171,10 +381,12 @@ export function initInstallPromptCapture(): void {
   window.addEventListener("beforeinstallprompt", (event) => {
     event.preventDefault()
     deferredPrompt = event as BeforeInstallPromptEvent
+    appInstalledInSession = false
     emit()
   })
   window.addEventListener("appinstalled", () => {
     deferredPrompt = null
+    appInstalledInSession = true
     emit()
   })
 }
@@ -284,10 +496,7 @@ export function isStandaloneDisplay(): boolean {
 
 export function isIosBrowser(): boolean {
   if (typeof window === "undefined") return false
-  const ua = window.navigator.userAgent || ""
-  if (/iPhone|iPad|iPod/i.test(ua)) return true
-  // iPadOS 13+ reports Macintosh in UA with multi-touch support.
-  return /Macintosh/i.test(ua) && (window.navigator.maxTouchPoints ?? 0) > 1
+  return isIosUserAgent(window.navigator.userAgent || "", window.navigator.maxTouchPoints ?? 0)
 }
 
 export function isPushSupported(): boolean {
@@ -321,33 +530,107 @@ export async function getPushRegistration(): Promise<ServiceWorkerRegistration> 
   return navigator.serviceWorker.ready
 }
 
+const HIDDEN_INSTALL_GUIDANCE: InstallGuidance = {
+  variant: "insecure-hidden",
+  canPrompt: false,
+  hasInstructions: false,
+  instruction: null,
+}
+
 export function useInstallPrompt() {
-  const promptEvent = React.useSyncExternalStore(
+  const store = React.useSyncExternalStore(
     (fn) => {
       listeners.add(fn)
       return () => listeners.delete(fn)
     },
-    () => deferredPrompt,
-    () => null,
+    () => installSnapshot,
+    () => SERVER_INSTALL_SNAPSHOT,
   )
-  const [standalone, setStandalone] = React.useState(false)
+  const [env, setEnv] = React.useState<{
+    ready: boolean
+    userAgent: string
+    maxTouchPoints: number
+    isStandalone: boolean
+    isSecureContext: boolean
+  }>({
+    ready: false,
+    userAgent: "",
+    maxTouchPoints: 0,
+    isStandalone: false,
+    isSecureContext: false,
+  })
+
   React.useEffect(() => {
-    setStandalone(isStandaloneDisplay())
+    const sync = () => {
+      setEnv({
+        ready: true,
+        userAgent: window.navigator.userAgent || "",
+        maxTouchPoints: window.navigator.maxTouchPoints ?? 0,
+        isStandalone: isStandaloneDisplay(),
+        isSecureContext: Boolean(window.isSecureContext),
+      })
+    }
+    sync()
+    const mq = typeof window.matchMedia === "function" ? window.matchMedia("(display-mode: standalone)") : null
+    mq?.addEventListener?.("change", sync)
+    window.addEventListener("appinstalled", sync)
+    return () => {
+      mq?.removeEventListener?.("change", sync)
+      window.removeEventListener("appinstalled", sync)
+    }
   }, [])
 
-  const promptInstall = React.useCallback(async (): Promise<"accepted" | "dismissed" | "unavailable"> => {
-    if (!deferredPrompt) return "unavailable"
+  const isInstalled = env.isStandalone || store.installed
+
+  const installGuidance = React.useMemo<InstallGuidance>(() => {
+    if (!env.ready) return HIDDEN_INSTALL_GUIDANCE
+    return resolveInstallGuidance({
+      userAgent: env.userAgent,
+      maxTouchPoints: env.maxTouchPoints,
+      isStandalone: isInstalled,
+      hasInstallPrompt: store.promptEvent !== null,
+      isSecureContext: env.isSecureContext,
+    })
+  }, [env, isInstalled, store.promptEvent])
+
+  const fallbackInstallGuidance = React.useMemo<InstallGuidance>(() => {
+    if (!env.ready) return HIDDEN_INSTALL_GUIDANCE
+    return resolveInstallGuidance({
+      userAgent: env.userAgent,
+      maxTouchPoints: env.maxTouchPoints,
+      isStandalone: isInstalled,
+      hasInstallPrompt: false,
+      isSecureContext: env.isSecureContext,
+    })
+  }, [env, isInstalled])
+
+  const promptInstall = React.useCallback(async (): Promise<InstallPromptOutcome> => {
+    if (!deferredPrompt || promptInFlight) return "unavailable"
     const ev = deferredPrompt
-    deferredPrompt = null
-    emit()
-    await ev.prompt()
-    const choice = await ev.userChoice
-    return choice.outcome
+    promptInFlight = true
+    try {
+      await ev.prompt()
+      const choice = await ev.userChoice
+      if (choice.outcome === "accepted") {
+        appInstalledInSession = true
+      }
+      return choice.outcome
+    } catch {
+      return "unavailable"
+    } finally {
+      promptInFlight = false
+      if (deferredPrompt === ev) {
+        deferredPrompt = null
+      }
+      emit()
+    }
   }, [])
 
   return {
-    canInstall: !standalone && promptEvent !== null,
-    isStandalone: standalone,
+    canInstall: installGuidance.canPrompt,
+    isStandalone: env.isStandalone,
+    installGuidance,
+    fallbackInstallGuidance,
     promptInstall,
   }
 }
@@ -418,7 +701,7 @@ export interface UsePushNotificationsOptions {
 }
 
 export interface PushFeedback {
-  tone: "info" | "error"
+  tone: "info" | "error" | "success"
   message: string
 }
 
@@ -428,7 +711,7 @@ export interface PushFeedback {
  * user interaction. */
 export function usePushNotifications(opts: UsePushNotificationsOptions) {
   const { enabled, isOwner, sessionKey = null, refreshOnMount = false, toasts = true } = opts
-  const { canInstall, isStandalone, promptInstall } = useInstallPrompt()
+  const { canInstall, isStandalone, installGuidance, fallbackInstallGuidance, promptInstall } = useInstallPrompt()
   const snapshot = React.useSyncExternalStore(
     subscribePushStore,
     () => pushSnapshot,
@@ -689,16 +972,25 @@ export function usePushNotifications(opts: UsePushNotificationsOptions) {
     }
   }, [refreshConfig, toasts])
 
-  const installApp = React.useCallback(async (): Promise<"accepted" | "dismissed" | "unavailable"> => {
+  const installApp = React.useCallback(async (): Promise<InstallPromptOutcome> => {
     setBusy("install")
+    setFeedback(null)
     try {
       const outcome = await promptInstall()
-      if (outcome === "accepted" && toasts) toast.success("App installed")
+      const fallbackInstruction = fallbackInstallGuidance.hasInstructions
+        ? fallbackInstallGuidance.instruction
+        : null
+      const next = getInstallOutcomeFeedback(outcome, fallbackInstruction)
+      setFeedback(next)
+      if (toasts) {
+        if (next.tone === "success") toast.success(next.message)
+        else toast(next.message)
+      }
       return outcome
     } finally {
       setBusy(null)
     }
-  }, [promptInstall, toasts])
+  }, [fallbackInstallGuidance.hasInstructions, fallbackInstallGuidance.instruction, promptInstall, toasts])
 
   return {
     state,
@@ -707,6 +999,7 @@ export function usePushNotifications(opts: UsePushNotificationsOptions) {
     feedback,
     canInstall,
     isStandalone,
+    installGuidance,
     enable,
     disable,
     sendTest,

@@ -291,7 +291,7 @@ function NotificationsSection() {
     state,
     deviceCount,
     busy,
-    canInstall,
+    installGuidance,
     enable,
     disable,
     sendTest,
@@ -360,20 +360,22 @@ function NotificationsSection() {
           )}
         </div>
       </Field>
-      {canInstall && (
+      {installGuidance.variant !== "insecure-hidden" && (
         <>
           <FieldSeparator />
           <Field orientation="responsive">
             <FieldContent>
               <FieldLabel>Install app</FieldLabel>
-              <FieldDescription>Install Confucius on this device for a standalone window.</FieldDescription>
+              <FieldDescription>{installGuidance.instruction}</FieldDescription>
             </FieldContent>
-            <div className="flex shrink-0">
-              <Button size="sm" variant="outline" onClick={() => void installApp()} disabled={busy !== null}>
-                <DownloadIcon className="size-3.5" />
-                {busy === "install" ? "Installing..." : "Install"}
-              </Button>
-            </div>
+            {installGuidance.canPrompt && (
+              <div className="flex shrink-0">
+                <Button size="sm" variant="outline" onClick={() => void installApp()} disabled={busy !== null}>
+                  <DownloadIcon className="size-3.5" />
+                  {busy === "install" ? "Installing..." : "Install"}
+                </Button>
+              </div>
+            )}
           </Field>
         </>
       )}

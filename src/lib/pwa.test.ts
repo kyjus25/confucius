@@ -2,12 +2,17 @@ import { afterEach, describe, expect, test } from "bun:test"
 import {
   cleanupLocalPushSubscription,
   dismissPushPrompt,
+  getInstallOutcomeFeedback,
+  getPushBannerPresentation,
   getPushBannerVariant,
   getWizardPushPresentation,
+  IOS_INSTALL_INSTRUCTION,
   isPushPromptDismissed,
   PUSH_PROMPT_DISMISSED_KEY,
+  resolveInstallGuidance,
   resolvePushUiState,
   subscribePushPromptDismiss,
+  type InstallGuidance,
   type PushUiState,
   type StorageLike,
 } from "./pwa"
@@ -243,22 +248,198 @@ describe("getPushBannerVariant", () => {
   })
 })
 
+const UA = {
+  iphoneSafari:
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1",
+  iphoneChrome:
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1",
+  iphoneFirefox:
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/131.0 Mobile/15E148 Safari/605.1.15",
+  ipadSafari:
+    "Mozilla/5.0 (iPad; CPU OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1",
+  ipadDesktopUa:
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15",
+  macSafari:
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15",
+  macChrome:
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  windowsChrome:
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  windowsEdge:
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0",
+  androidChrome:
+    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.6778.39 Mobile Safari/537.36",
+  androidFirefox: "Mozilla/5.0 (Android 14; Mobile; rv:133.0) Gecko/133.0 Firefox/133.0",
+  windowsFirefox: "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0",
+  macFirefox: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14.7; rv:133.0) Gecko/20100101 Firefox/133.0",
+  unknown: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) CustomBrowser/1.0",
+}
+
+function guidance(userAgent: string, patch: Partial<Parameters<typeof resolveInstallGuidance>[0]> = {}): InstallGuidance {
+  return resolveInstallGuidance({
+    userAgent,
+    maxTouchPoints: 0,
+    isStandalone: false,
+    hasInstallPrompt: false,
+    isSecureContext: true,
+    ...patch,
+  })
+}
+
+describe("resolveInstallGuidance platform matrix", () => {
+  test("iOS and iPadOS browsers get Share then Add to Home Screen", () => {
+    for (const ua of [UA.iphoneSafari, UA.iphoneChrome, UA.iphoneFirefox, UA.ipadSafari]) {
+      const g = guidance(ua)
+      expect(g.variant).toBe("ios-share")
+      expect(g.instruction).toBe(IOS_INSTALL_INSTRUCTION)
+      expect(g.canPrompt).toBe(false)
+      expect(g.hasInstructions).toBe(true)
+    }
+    // iPadOS desktop UA is only iOS when it reports multi-touch.
+    expect(guidance(UA.ipadDesktopUa, { maxTouchPoints: 5 }).variant).toBe("ios-share")
+    expect(guidance(UA.ipadDesktopUa, { maxTouchPoints: 0 }).variant).toBe("desktop-safari")
+  })
+
+  test("desktop Safari gets Add to Dock, never Add to Home Screen", () => {
+    const g = guidance(UA.macSafari)
+    expect(g.variant).toBe("desktop-safari")
+    expect(g.instruction).toContain("Add to Dock")
+    expect(g.instruction).not.toContain("Home Screen")
+  })
+
+  test("Firefox Android gets menu install, Firefox desktop is honest about no install", () => {
+    const android = guidance(UA.androidFirefox)
+    expect(android.variant).toBe("firefox-android")
+    expect(android.instruction).toContain("browser menu")
+    for (const ua of [UA.windowsFirefox, UA.macFirefox]) {
+      const g = guidance(ua)
+      expect(g.variant).toBe("firefox-desktop")
+      expect(g.instruction).toContain("does not install web apps")
+    }
+  })
+
+  test("Chromium without a captured prompt gets browser menu guidance", () => {
+    for (const ua of [UA.macChrome, UA.windowsChrome, UA.windowsEdge, UA.androidChrome]) {
+      const g = guidance(ua)
+      expect(g.variant).toBe("chromium-menu")
+      expect(g.instruction).toContain("browser menu")
+      expect(g.canPrompt).toBe(false)
+    }
+  })
+
+  test("unknown browsers get generic menu guidance instead of a dead end", () => {
+    const g = guidance(UA.unknown)
+    expect(g.variant).toBe("generic-menu")
+    expect(g.hasInstructions).toBe(true)
+    expect(g.instruction).toBeTruthy()
+  })
+
+  test("precedence: standalone beats prompt and instructions, prompt beats instructions, insecure hides", () => {
+    const installed = guidance(UA.iphoneSafari, { isStandalone: true, hasInstallPrompt: true })
+    expect(installed.variant).toBe("installed")
+    expect(installed.canPrompt).toBe(false)
+    expect(installed.hasInstructions).toBe(false)
+
+    const prompt = guidance(UA.windowsChrome, { hasInstallPrompt: true })
+    expect(prompt.variant).toBe("prompt")
+    expect(prompt.canPrompt).toBe(true)
+    expect(prompt.hasInstructions).toBe(false)
+
+    const insecure = guidance(UA.iphoneSafari, { isSecureContext: false, hasInstallPrompt: true })
+    expect(insecure.variant).toBe("insecure-hidden")
+    expect(insecure.instruction).toBeNull()
+  })
+
+  test("no instruction copy uses em dashes", () => {
+    for (const ua of Object.values(UA)) {
+      expect(guidance(ua).instruction ?? "").not.toContain("—")
+    }
+  })
+})
+
+describe("getInstallOutcomeFeedback", () => {
+  test("accepted, dismissed, and unavailable all produce feedback", () => {
+    expect(getInstallOutcomeFeedback("accepted")).toEqual({ tone: "success", message: "App installed" })
+
+    const dismissed = getInstallOutcomeFeedback("dismissed", IOS_INSTALL_INSTRUCTION)
+    expect(dismissed.tone).toBe("info")
+    expect(dismissed.message).toContain("Install dismissed")
+    expect(dismissed.message).toContain("Add to Home Screen")
+
+    const unavailable = getInstallOutcomeFeedback("unavailable", "Use File or Share in Safari, then choose Add to Dock.")
+    expect(unavailable.tone).toBe("info")
+    expect(unavailable.message).toContain("unavailable")
+    expect(unavailable.message).toContain("Add to Dock")
+
+    expect(getInstallOutcomeFeedback("dismissed").message).toContain("Settings")
+    expect(getInstallOutcomeFeedback("unavailable", null).message).toContain("Settings")
+  })
+})
+
+describe("getPushBannerPresentation install row", () => {
+  const base = { isOwner: true, isExcludedRoute: false, dismissed: false }
+
+  test("enable variant carries prompt or instructions install row", () => {
+    expect(
+      getPushBannerPresentation({
+        ...base,
+        pushState: "disabled",
+        installGuidance: guidance(UA.windowsChrome, { hasInstallPrompt: true }),
+      }),
+    ).toEqual({ variant: "enable", installRow: "prompt" })
+    expect(
+      getPushBannerPresentation({ ...base, pushState: "disabled", installGuidance: guidance(UA.macSafari) }),
+    ).toEqual({ variant: "enable", installRow: "instructions" })
+    expect(
+      getPushBannerPresentation({
+        ...base,
+        pushState: "disabled",
+        installGuidance: guidance(UA.macSafari, { isStandalone: true }),
+      }),
+    ).toEqual({ variant: "enable", installRow: "hidden" })
+  })
+
+  test("ios-install and hidden variants carry no separate install row", () => {
+    expect(
+      getPushBannerPresentation({
+        ...base,
+        pushState: "ios-not-installed",
+        installGuidance: guidance(UA.iphoneSafari),
+      }),
+    ).toEqual({ variant: "ios-install", installRow: "hidden" })
+    expect(
+      getPushBannerPresentation({
+        ...base,
+        dismissed: true,
+        pushState: "disabled",
+        installGuidance: guidance(UA.macSafari),
+      }),
+    ).toEqual({ variant: "hidden", installRow: "hidden" })
+  })
+})
+
 describe("getWizardPushPresentation", () => {
   test("maps every push state accurately and always keeps wizard completable", () => {
-    const cases: Array<[PushUiState, boolean, ReturnType<typeof getWizardPushPresentation>]> = [
-      ["loading", false, { mode: "loading", canEnable: false, canOfferInstall: false, canProceed: true }],
-      ["disabled", false, { mode: "ready", canEnable: true, canOfferInstall: false, canProceed: true }],
-      ["disabled", true, { mode: "ready", canEnable: true, canOfferInstall: true, canProceed: true }],
-      ["ios-not-installed", true, { mode: "ios-install", canEnable: false, canOfferInstall: false, canProceed: true }],
-      ["insecure", true, { mode: "insecure", canEnable: false, canOfferInstall: false, canProceed: true }],
-      ["unsupported", true, { mode: "unsupported", canEnable: false, canOfferInstall: false, canProceed: true }],
-      ["owner-only", false, { mode: "unsupported", canEnable: false, canOfferInstall: false, canProceed: true }],
-      ["denied", false, { mode: "denied", canEnable: false, canOfferInstall: false, canProceed: true }],
-      ["enabled", true, { mode: "enabled", canEnable: false, canOfferInstall: false, canProceed: true }],
+    const prompt = guidance(UA.windowsChrome, { hasInstallPrompt: true })
+    const instructions = guidance(UA.macSafari)
+    const installed = guidance(UA.macSafari, { isStandalone: true })
+    const insecure = guidance(UA.macSafari, { isSecureContext: false })
+    const cases: Array<[PushUiState, InstallGuidance, ReturnType<typeof getWizardPushPresentation>]> = [
+      ["loading", prompt, { mode: "loading", canEnable: false, canOfferInstall: false, installRow: "hidden", canProceed: true }],
+      ["disabled", instructions, { mode: "ready", canEnable: true, canOfferInstall: false, installRow: "instructions", canProceed: true }],
+      ["disabled", prompt, { mode: "ready", canEnable: true, canOfferInstall: true, installRow: "prompt", canProceed: true }],
+      ["disabled", installed, { mode: "ready", canEnable: true, canOfferInstall: false, installRow: "hidden", canProceed: true }],
+      ["ios-not-installed", guidance(UA.iphoneChrome), { mode: "ios-install", canEnable: false, canOfferInstall: false, installRow: "hidden", canProceed: true }],
+      ["insecure", insecure, { mode: "insecure", canEnable: false, canOfferInstall: false, installRow: "hidden", canProceed: true }],
+      ["unsupported", guidance(UA.windowsFirefox), { mode: "unsupported", canEnable: false, canOfferInstall: false, installRow: "instructions", canProceed: true }],
+      ["owner-only", instructions, { mode: "unsupported", canEnable: false, canOfferInstall: false, installRow: "instructions", canProceed: true }],
+      ["denied", instructions, { mode: "denied", canEnable: false, canOfferInstall: false, installRow: "instructions", canProceed: true }],
+      ["enabled", prompt, { mode: "enabled", canEnable: false, canOfferInstall: true, installRow: "prompt", canProceed: true }],
+      ["enabled", installed, { mode: "enabled", canEnable: false, canOfferInstall: false, installRow: "hidden", canProceed: true }],
     ]
 
-    for (const [state, canInstall, expected] of cases) {
-      const actual = getWizardPushPresentation(state, canInstall)
+    for (const [state, installGuidance, expected] of cases) {
+      const actual = getWizardPushPresentation(state, installGuidance)
       expect(actual).toEqual(expected)
       expect(actual.canProceed).toBe(true)
     }

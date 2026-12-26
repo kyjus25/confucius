@@ -4,7 +4,7 @@ import { BellIcon, CameraIcon, CheckCircle2Icon, CheckIcon, ChevronDownIcon, Cop
 import { useLogin } from "@/lib/queries"
 import { copyText } from "@/lib/copy"
 import { toast } from "@/lib/toast"
-import { dismissPushPrompt, getWizardPushPresentation, usePushNotifications } from "@/lib/pwa"
+import { dismissPushPrompt, getWizardPushPresentation, IOS_INSTALL_INSTRUCTION, usePushNotifications } from "@/lib/pwa"
 import { LogoMark } from "@/components/logo"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
@@ -165,7 +165,7 @@ function WizardNotificationsStep({ onBack, onDone }: { onBack: () => void; onDon
     refreshOnMount: true,
     toasts: false,
   })
-  const presentation = getWizardPushPresentation(push.state, push.canInstall)
+  const presentation = getWizardPushPresentation(push.state, push.installGuidance)
 
   const skipAndFinish = () => {
     dismissPushPrompt()
@@ -198,7 +198,7 @@ function WizardNotificationsStep({ onBack, onDone }: { onBack: () => void; onDon
       case "ios-install":
         return {
           title: "Add to Home Screen for notifications",
-          body: "On iOS, tap Share then Add to Home Screen, reopen Confucius from your Home Screen, and enable notifications in Settings.",
+          body: `${IOS_INSTALL_INSTRUCTION} Reopen Confucius from your Home Screen and enable notifications in Settings.`,
         }
       case "insecure":
         return {
@@ -237,34 +237,47 @@ function WizardNotificationsStep({ onBack, onDone }: { onBack: () => void; onDon
         </div>
 
         {push.feedback && (
-          <p className={push.feedback.tone === "error" ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>
+          <p
+            className={
+              push.feedback.tone === "error"
+                ? "text-xs text-destructive"
+                : push.feedback.tone === "success"
+                  ? "text-xs text-success"
+                  : "text-xs text-muted-foreground"
+            }
+          >
             {push.feedback.message}
           </p>
         )}
 
-        {(presentation.canEnable || presentation.canOfferInstall) && (
-          <div className="flex flex-col gap-2">
-            {presentation.canOfferInstall && (
+        {presentation.canEnable && (
+          <Button
+            type="button"
+            className="w-full"
+            disabled={push.busy !== null}
+            onClick={() => void push.enable()}
+          >
+            {push.busy === "enable" ? <Loader2Icon className="animate-spin" /> : <BellIcon />}
+            {push.busy === "enable" ? "Enabling..." : "Enable notifications"}
+          </Button>
+        )}
+
+        {presentation.installRow !== "hidden" && (
+          <div className="flex flex-col gap-2 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0 space-y-0.5">
+              <p className="text-xs font-medium">Install app</p>
+              <p className="text-xs leading-relaxed text-muted-foreground">{push.installGuidance.instruction}</p>
+            </div>
+            {presentation.installRow === "prompt" && (
               <Button
                 type="button"
                 variant="outline"
-                className="w-full"
+                className="shrink-0"
                 disabled={push.busy !== null}
                 onClick={() => void push.installApp()}
               >
                 <DownloadIcon className="size-4" />
-                {push.busy === "install" ? "Installing..." : "Install app"}
-              </Button>
-            )}
-            {presentation.canEnable && (
-              <Button
-                type="button"
-                className="w-full"
-                disabled={push.busy !== null}
-                onClick={() => void push.enable()}
-              >
-                {push.busy === "enable" ? <Loader2Icon className="animate-spin" /> : <BellIcon />}
-                {push.busy === "enable" ? "Enabling..." : "Enable notifications"}
+                {push.busy === "install" ? "Installing..." : "Install"}
               </Button>
             )}
           </div>
