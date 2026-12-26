@@ -14,7 +14,7 @@ export const schemaDocument = {
       placement: "decide/act -> inbox; know -> FYI auto-dismiss on open; track -> dashboard life card; note -> provenance only (calendar/search/history, never dashboard or inbox)",
       title: "string, one line",
       short_title: "string, about 40 chars, board view",
-      summary: "string, 1-3 sentences",
+      summary: "string, 1-2 short lines, max 280 chars (enforced on create/patch); put root cause, fix, verification, evidence, and run logs in accordion items",
       recommendation: "string",
       waiting_on: "string",
       urgency: ["urgent", "today", "normal"],
@@ -33,6 +33,8 @@ export const schemaDocument = {
       events: "CalendarEvent[] linked to this card, soonest first, read-only in card payloads (see calendar_event below)",
     },
     notes: [
+      "Keep summary <= 280 chars (1-2 lines). Put longer descriptions, root cause, fixes, verification, and run logs in an accordion block: {type:'accordion', items:[{title (<=80 chars), body? (markdown subset, <=8000 chars), blocks? (Block[], no nested accordion)}]} (1-12 items).",
+      "Expanded blocks (all composable inside accordion items): divider {label?}, badge_row {badges:[{label, tone?: ok|warn|bad|neutral|info}]}, before_after {before:{label?, body?, image?}, after:{...}}, metric {label, value, delta?, tone?, note?}, steps {items:[{title, detail?, status?: done|current|todo}]}, key_points {title?, items:[string]}.",
       "UI always offers a Custom free-form answer per question; do not add your own free-text option.",
       "Answering moves a card to responded; the owning agent marks Done or appends follow-up questions.",
       "Done/Resolved/Dismissed cards are frozen; push a new card and link via relates_to.",

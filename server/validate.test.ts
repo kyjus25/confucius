@@ -1,5 +1,28 @@
 import { describe, expect, test } from "bun:test"
-import { normalizeCalloutTone, validateBlocks } from "./validate"
+import {
+  ACCORDION_BODY_MAX_CHARS,
+  ACCORDION_MAX_ITEMS,
+  ACCORDION_TITLE_MAX_CHARS,
+  BADGE_LABEL_MAX_CHARS,
+  BADGE_ROW_MAX_ITEMS,
+  BEFORE_AFTER_BODY_MAX_CHARS,
+  BEFORE_AFTER_LABEL_MAX_CHARS,
+  DIVIDER_LABEL_MAX_CHARS,
+  KEY_POINTS_ITEM_MAX_CHARS,
+  KEY_POINTS_MAX_ITEMS,
+  KEY_POINTS_TITLE_MAX_CHARS,
+  METRIC_LABEL_MAX_CHARS,
+  METRIC_NOTE_MAX_CHARS,
+  METRIC_VALUE_MAX_CHARS,
+  STEPS_DETAIL_MAX_CHARS,
+  STEPS_MAX_ITEMS,
+  STEPS_TITLE_MAX_CHARS,
+  SUMMARY_MAX_CHARS,
+  normalizeCalloutTone,
+  validateBlocks,
+  validatePatch,
+  validatePush,
+} from "./validate"
 
 describe("normalizeCalloutTone", () => {
   test("passes canonical tones through", () => {
@@ -32,5 +55,416 @@ describe("validateBlocks callout tone", () => {
 
   test("rejects an unknown callout tone", () => {
     expect(() => validateBlocks([{ type: "callout", tone: "purple", title: "x" }])).toThrow()
+  })
+})
+
+describe("summary length discipline", () => {
+  const basePush = {
+    dedupe_key: "e2e-suite",
+    title: "Storefront E2E suite",
+    intent: "track",
+  }
+
+  test("accepts summary up to 280 chars on push and patch", () => {
+    const exact = "a".repeat(SUMMARY_MAX_CHARS)
+    const pushed = validatePush({ ...basePush, summary: exact })
+    expect(pushed.summary).toBe(exact)
+
+    const patched = validatePatch({ summary: exact })
+    expect(patched.summary).toBe(exact)
+  })
+
+  test("rejects summary over 280 chars on push with guidance toward accordion", () => {
+    const over = "a".repeat(SUMMARY_MAX_CHARS + 1)
+    expect(() => validatePush({ ...basePush, summary: over })).toThrow(/280.*accordion/i)
+  })
+
+  test("rejects summary over 280 chars on patch with guidance toward accordion", () => {
+    const over = "b".repeat(SUMMARY_MAX_CHARS + 12)
+    expect(() => validatePatch({ summary: over })).toThrow(/280.*accordion/i)
+  })
+
+  test("allows patch that omits summary", () => {
+    const patched = validatePatch({ title: "Updated title", change_note: "Renamed" })
+    expect(patched.title).toBe("Updated title")
+    expect(patched.summary).toBeUndefined()
+  })
+})
+
+describe("validateBlocks accordion", () => {
+  test("accepts valid accordion with body, blocks, or both", () => {
+    const blocks = validateBlocks([
+      {
+        type: "accordion",
+        items: [
+          { title: "  Root cause  ", body: "Shared buyer cookie across workers." },
+          {
+            title: "Verification",
+            blocks: [
+              { type: "callout", tone: "ok", title: "3/3 green" },
+              { type: "results", rows: [{ name: "checkout", status: "pass" }] },
+            ],
+          },
+          {
+            title: "Fix",
+            body: "Isolated per-worker fixtures.",
+            blocks: [{ type: "diff_summary", files: [{ path: "e2e/buyer.ts", added: 10, removed: 2 }] }],
+          },
+        ],
+      },
+    ])
+
+    expect(blocks).toHaveLength(1)
+    const acc = blocks[0]
+    expect(acc.type).toBe("accordion")
+    if (acc.type === "accordion") {
+      expect(acc.items).toHaveLength(3)
+      expect(acc.items[0]).toEqual({ title: "Root cause", body: "Shared buyer cookie across workers." })
+      // Nested callout tone alias should also be normalized
+      expect(acc.items[1].blocks?.[0]).toMatchObject({ type: "callout", tone: "info", title: "3/3 green" })
+    }
+  })
+
+  test("rejects missing, empty, or over-cap items array", () => {
+    expect(() => validateBlocks([{ type: "accordion" }])).toThrow(/missing required field "items"/i)
+    expect(() => validateBlocks([{ type: "accordion", items: [] }])).toThrow(/non-empty array/i)
+    expect(() => validateBlocks([{ type: "accordion", items: "bad" }])).toThrow(/non-empty array/i)
+
+    const tooMany = Array.from({ length: ACCORDION_MAX_ITEMS + 1 }, (_, i) => ({
+      title: `Item ${i + 1}`,
+      body: "Details",
+    }))
+    expect(() => validateBlocks([{ type: "accordion", items: tooMany }])).toThrow(/at most 12/i)
+  })
+
+  test("enforces title requirement and max 80 chars", () => {
+    expect(() => validateBlocks([{ type: "accordion", items: [{ body: "No title" }] }])).toThrow(/title/i)
+    expect(() => validateBlocks([{ type: "accordion", items: [{ title: "   ", body: "Blank" }] }])).toThrow(/title/i)
+    expect(() =>
+      validateBlocks([{ type: "accordion", items: [{ title: "t".repeat(ACCORDION_TITLE_MAX_CHARS + 1), body: "Too long" }] }]),
+    ).toThrow(/title must be at most 80/i)
+  })
+
+  test("enforces body type, cap, and non-empty body or blocks", () => {
+    expect(() => validateBlocks([{ type: "accordion", items: [{ title: "Empty" }] }])).toThrow(/non-empty body or at least one block/i)
+    expect(() => validateBlocks([{ type: "accordion", items: [{ title: "Empty", body: "   ", blocks: [] }] }])).toThrow(
+      /non-empty body or at least one block/i,
+    )
+    expect(() => validateBlocks([{ type: "accordion", items: [{ title: "Bad body", body: 123 }] }])).toThrow(/body must be a string/i)
+    expect(() =>
+      validateBlocks([{ type: "accordion", items: [{ title: "Huge", body: "x".repeat(ACCORDION_BODY_MAX_CHARS + 1) }] }]),
+    ).toThrow(/body must be at most/i)
+  })
+
+  test("rejects nested accordion and unknown nested block types", () => {
+    expect(() =>
+      validateBlocks([
+        {
+          type: "accordion",
+          items: [
+            {
+              title: "Outer",
+              blocks: [{ type: "accordion", items: [{ title: "Inner", body: "Nope" }] }],
+            },
+          ],
+        },
+      ]),
+    ).toThrow(/nested accordion blocks are not allowed/i)
+
+    expect(() =>
+      validateBlocks([
+        {
+          type: "accordion",
+          items: [
+            {
+              title: "Outer",
+              blocks: [{ type: "raw_html", html: "<script>alert(1)</script>" }],
+            },
+          ],
+        },
+      ]),
+    ).toThrow(/unknown block type "raw_html"/i)
+  })
+})
+
+describe("validateBlocks expanded palette", () => {
+  test("divider accepts empty or labeled divider, enforces cap and rejects unknown fields", () => {
+    expect(validateBlocks([{ type: "divider" }])).toEqual([{ type: "divider" }])
+    expect(validateBlocks([{ type: "divider", label: "  Verification  " }])).toEqual([
+      { type: "divider", label: "Verification" },
+    ])
+    expect(validateBlocks([{ type: "divider", label: "   " }])).toEqual([{ type: "divider" }])
+    expect(() => validateBlocks([{ type: "divider", label: 42 }])).toThrow(/label must be a string/i)
+    expect(() =>
+      validateBlocks([{ type: "divider", label: "x".repeat(DIVIDER_LABEL_MAX_CHARS + 1) }]),
+    ).toThrow(/at most 80/i)
+    expect(() => validateBlocks([{ type: "divider", label: "A", extra: true }])).toThrow(/unknown field/i)
+  })
+
+  test("badge_row validates tones, caps, and rejects unknown fields", () => {
+    const blocks = validateBlocks([
+      {
+        type: "badge_row",
+        badges: [
+          { label: "  48/48 green  ", tone: "ok" },
+          { label: "Staging", tone: "info" },
+          { label: "1 flake", tone: "warn" },
+          { label: "Blocked", tone: "bad" },
+          { label: "v1.2" },
+        ],
+      },
+    ])
+    expect(blocks).toEqual([
+      {
+        type: "badge_row",
+        badges: [
+          { label: "48/48 green", tone: "ok" },
+          { label: "Staging", tone: "info" },
+          { label: "1 flake", tone: "warn" },
+          { label: "Blocked", tone: "bad" },
+          { label: "v1.2" },
+        ],
+      },
+    ])
+
+    expect(() => validateBlocks([{ type: "badge_row", badges: [] }])).toThrow(/non-empty array/i)
+    expect(() =>
+      validateBlocks([
+        {
+          type: "badge_row",
+          badges: Array.from({ length: BADGE_ROW_MAX_ITEMS + 1 }, (_, i) => ({ label: `B${i}` })),
+        },
+      ]),
+    ).toThrow(/at most 12/i)
+    expect(() =>
+      validateBlocks([{ type: "badge_row", badges: [{ label: "x".repeat(BADGE_LABEL_MAX_CHARS + 1) }] }]),
+    ).toThrow(/at most 40/i)
+    expect(() =>
+      validateBlocks([{ type: "badge_row", badges: [{ label: "Oops", tone: "purple" }] }]),
+    ).toThrow(/tone must be one of/i)
+    expect(() =>
+      validateBlocks([{ type: "badge_row", badges: [{ label: "Ok", icon: "star" }] }]),
+    ).toThrow(/unknown field/i)
+    expect(() =>
+      validateBlocks([{ type: "badge_row", badges: [{ label: "Ok" }], title: "Extra" }]),
+    ).toThrow(/unknown field/i)
+  })
+
+  test("before_after accepts text, image, or both per side and rejects invalid shapes", () => {
+    const blocks = validateBlocks([
+      {
+        type: "before_after",
+        before: { label: "  Before ", body: "P95: **1,420ms**" },
+        after: {
+          label: "After",
+          body: "P95: **310ms**",
+          image: { src: "https://example.com/after.png", alt: "After screenshot", caption: "Single column" },
+        },
+      },
+    ])
+    expect(blocks).toEqual([
+      {
+        type: "before_after",
+        before: { label: "Before", body: "P95: **1,420ms**" },
+        after: {
+          label: "After",
+          body: "P95: **310ms**",
+          image: { src: "https://example.com/after.png", alt: "After screenshot", caption: "Single column" },
+        },
+      },
+    ])
+
+    expect(() => validateBlocks([{ type: "before_after", before: { body: "A" } }])).toThrow(/missing required field "after"/i)
+    expect(() => validateBlocks([{ type: "before_after", before: { label: "Only label" }, after: { body: "B" } }])).toThrow(
+      /non-empty body or image/i,
+    )
+    expect(() =>
+      validateBlocks([
+        {
+          type: "before_after",
+          before: { image: { src: "https://example.com/a.png" } },
+          after: { body: "B" },
+        },
+      ]),
+    ).toThrow(/missing or empty alt/i)
+    expect(() =>
+      validateBlocks([
+        {
+          type: "before_after",
+          before: { label: "x".repeat(BEFORE_AFTER_LABEL_MAX_CHARS + 1), body: "A" },
+          after: { body: "B" },
+        },
+      ]),
+    ).toThrow(/at most 60/i)
+    expect(() =>
+      validateBlocks([
+        {
+          type: "before_after",
+          before: { body: "x".repeat(BEFORE_AFTER_BODY_MAX_CHARS + 1) },
+          after: { body: "B" },
+        },
+      ]),
+    ).toThrow(/at most 4000/i)
+    expect(() =>
+      validateBlocks([
+        {
+          type: "before_after",
+          before: { body: "A", extra: 1 },
+          after: { body: "B" },
+        },
+      ]),
+    ).toThrow(/unknown field/i)
+  })
+
+  test("metric validates required fields, tone, caps, and unknown fields", () => {
+    const blocks = validateBlocks([
+      {
+        type: "metric",
+        label: "  Checkout P95  ",
+        value: " 310ms ",
+        delta: "-78%",
+        tone: "ok",
+        note: "Across 5,000 requests",
+      },
+    ])
+    expect(blocks).toEqual([
+      {
+        type: "metric",
+        label: "Checkout P95",
+        value: "310ms",
+        delta: "-78%",
+        tone: "ok",
+        note: "Across 5,000 requests",
+      },
+    ])
+
+    expect(() => validateBlocks([{ type: "metric", label: "Latency" }])).toThrow(/missing required field "value"/i)
+    expect(() =>
+      validateBlocks([{ type: "metric", label: "x".repeat(METRIC_LABEL_MAX_CHARS + 1), value: "10ms" }]),
+    ).toThrow(/at most 80/i)
+    expect(() =>
+      validateBlocks([{ type: "metric", label: "Latency", value: "x".repeat(METRIC_VALUE_MAX_CHARS + 1) }]),
+    ).toThrow(/at most 60/i)
+    expect(() =>
+      validateBlocks([{ type: "metric", label: "Latency", value: "10ms", note: "x".repeat(METRIC_NOTE_MAX_CHARS + 1) }]),
+    ).toThrow(/at most 240/i)
+    expect(() => validateBlocks([{ type: "metric", label: "Latency", value: "10ms", tone: "info" }])).toThrow(
+      /tone must be one of/i,
+    )
+    expect(() => validateBlocks([{ type: "metric", label: "Latency", value: "10ms", sparkline: [1, 2] }])).toThrow(
+      /unknown field/i,
+    )
+  })
+
+  test("steps validates statuses, caps, and unknown fields", () => {
+    const blocks = validateBlocks([
+      {
+        type: "steps",
+        items: [
+          { title: "  Run migration  ", status: "done" },
+          { title: "Canary deploy", detail: "10% traffic", status: "current" },
+          { title: "Full rollout" },
+        ],
+      },
+    ])
+    expect(blocks).toEqual([
+      {
+        type: "steps",
+        items: [
+          { title: "Run migration", status: "done" },
+          { title: "Canary deploy", detail: "10% traffic", status: "current" },
+          { title: "Full rollout" },
+        ],
+      },
+    ])
+
+    expect(() => validateBlocks([{ type: "steps", items: [] }])).toThrow(/non-empty array/i)
+    expect(() =>
+      validateBlocks([
+        {
+          type: "steps",
+          items: Array.from({ length: STEPS_MAX_ITEMS + 1 }, (_, i) => ({ title: `Step ${i}` })),
+        },
+      ]),
+    ).toThrow(/at most 16/i)
+    expect(() =>
+      validateBlocks([{ type: "steps", items: [{ title: "x".repeat(STEPS_TITLE_MAX_CHARS + 1) }] }]),
+    ).toThrow(/at most 100/i)
+    expect(() =>
+      validateBlocks([{ type: "steps", items: [{ title: "Step", detail: "x".repeat(STEPS_DETAIL_MAX_CHARS + 1) }] }]),
+    ).toThrow(/at most 400/i)
+    expect(() =>
+      validateBlocks([{ type: "steps", items: [{ title: "Step", status: "failed" }] }]),
+    ).toThrow(/status must be one of/i)
+    expect(() =>
+      validateBlocks([{ type: "steps", items: [{ title: "Step", owner: "sage" }] }]),
+    ).toThrow(/unknown field/i)
+  })
+
+  test("key_points validates title, items, caps, and unknown fields", () => {
+    const blocks = validateBlocks([
+      {
+        type: "key_points",
+        title: "  Takeaways  ",
+        items: ["  Zero errors in canary  ", "One-click rollback ready"],
+      },
+    ])
+    expect(blocks).toEqual([
+      {
+        type: "key_points",
+        title: "Takeaways",
+        items: ["Zero errors in canary", "One-click rollback ready"],
+      },
+    ])
+
+    expect(validateBlocks([{ type: "key_points", items: ["Single point"] }])).toEqual([
+      { type: "key_points", items: ["Single point"] },
+    ])
+    expect(() => validateBlocks([{ type: "key_points", items: [] }])).toThrow(/non-empty array/i)
+    expect(() => validateBlocks([{ type: "key_points", items: ["   "] }])).toThrow(/non-empty string/i)
+    expect(() =>
+      validateBlocks([{ type: "key_points", title: "x".repeat(KEY_POINTS_TITLE_MAX_CHARS + 1), items: ["A"] }]),
+    ).toThrow(/at most 80/i)
+    expect(() =>
+      validateBlocks([
+        { type: "key_points", items: Array.from({ length: KEY_POINTS_MAX_ITEMS + 1 }, (_, i) => `Point ${i}`) },
+      ]),
+    ).toThrow(/at most 12/i)
+    expect(() =>
+      validateBlocks([{ type: "key_points", items: ["x".repeat(KEY_POINTS_ITEM_MAX_CHARS + 1)] }]),
+    ).toThrow(/at most 280/i)
+    expect(() => validateBlocks([{ type: "key_points", items: ["A"], done: true }])).toThrow(/unknown field/i)
+  })
+
+  test("all new blocks compose cleanly inside accordion items", () => {
+    const blocks = validateBlocks([
+      {
+        type: "accordion",
+        items: [
+          {
+            title: "Rollout report",
+            blocks: [
+              { type: "badge_row", badges: [{ label: "Canary", tone: "info" }] },
+              { type: "metric", label: "P95", value: "310ms", delta: "-78%", tone: "ok" },
+              { type: "divider", label: "Details" },
+              { type: "before_after", before: { body: "1,420ms" }, after: { body: "310ms" } },
+              { type: "steps", items: [{ title: "Migrated", status: "done" }, { title: "Canary", status: "current" }] },
+              { type: "key_points", items: ["No regressions"] },
+            ],
+          },
+        ],
+      },
+    ])
+    expect(blocks).toHaveLength(1)
+    if (blocks[0].type === "accordion") {
+      expect(blocks[0].items[0].blocks?.map((b) => b.type)).toEqual([
+        "badge_row",
+        "metric",
+        "divider",
+        "before_after",
+        "steps",
+        "key_points",
+      ])
+    }
   })
 })

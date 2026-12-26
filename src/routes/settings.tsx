@@ -5,7 +5,6 @@ import { useTheme } from "next-themes"
 import { toast } from "@/lib/toast"
 import { copyText } from "@/lib/copy"
 import { useAgents, useMe, useRetryDelivery, useCards, queryKeys } from "@/lib/queries"
-import { useInstanceHost } from "@/lib/use-instance-host"
 import { useQueryClient } from "@tanstack/react-query"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -599,7 +598,10 @@ function NotificationsSection() {
 function SettingsPage() {
   const { theme, setTheme } = useTheme()
   const [staleDays, setStaleDays] = React.useState("7")
-  const host = useInstanceHost()
+  const [host, setHost] = React.useState("")
+  React.useEffect(() => {
+    setHost(window.location.host)
+  }, [])
 
   return (
     <Page crumbs={[{ label: "Settings" }]}>
@@ -703,22 +705,30 @@ function SettingsPage() {
             </CardTitle>
           </CardHeader>
           <CardContent className="px-4">
-            <dl className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-sm sm:grid-cols-[minmax(8rem,auto)_minmax(0,1fr)]">
-              <dt className="text-muted-foreground">Host</dt>
-              <dd className="min-w-0 font-mono text-xs break-all">{host || "\u00A0"}</dd>
-              <dt className="text-muted-foreground">Storage</dt>
-              <dd className="inline-flex min-w-0 flex-wrap items-center gap-1.5 text-xs break-all">
-                <DatabaseIcon className="size-3.5 text-muted-foreground" />
-                SQLite (WAL) · <span className="font-mono">/data/confucius.db</span>
-              </dd>
-              <dt className="text-muted-foreground">Wake receiver</dt>
-              <dd className="min-w-0 text-xs">Per agent, set in Agents</dd>
-              <dt className="text-muted-foreground">Schema version</dt>
-              <dd>
-                <Badge variant="outline" className="font-mono text-[11px]">
-                  v{SCHEMA_VERSION} (accepts N / N-1)
-                </Badge>
-              </dd>
+            <dl className="grid grid-cols-1 gap-y-2.5 text-sm sm:grid-cols-[minmax(8rem,auto)_minmax(0,1fr)] sm:gap-x-4">
+              <div className="min-w-0 space-y-0.5 sm:contents">
+                <dt className="text-xs text-muted-foreground sm:text-sm">Host</dt>
+                <dd className="min-w-0 font-mono text-xs break-all">{host || "-"}</dd>
+              </div>
+              <div className="min-w-0 space-y-0.5 sm:contents">
+                <dt className="text-xs text-muted-foreground sm:text-sm">Storage</dt>
+                <dd className="inline-flex min-w-0 flex-wrap items-center gap-1.5 text-xs break-all">
+                  <DatabaseIcon className="size-3.5 text-muted-foreground" />
+                  SQLite (WAL) · <span className="font-mono">/data/confucius.db</span>
+                </dd>
+              </div>
+              <div className="min-w-0 space-y-0.5 sm:contents">
+                <dt className="text-xs text-muted-foreground sm:text-sm">Wake receiver</dt>
+                <dd className="min-w-0 text-xs">Per agent, set in Agents</dd>
+              </div>
+              <div className="min-w-0 space-y-0.5 sm:contents">
+                <dt className="text-xs text-muted-foreground sm:text-sm">Schema version</dt>
+                <dd>
+                  <Badge variant="outline" className="font-mono text-[11px]">
+                    v{SCHEMA_VERSION} (accepts N / N-1)
+                  </Badge>
+                </dd>
+              </div>
             </dl>
           </CardContent>
         </Card>

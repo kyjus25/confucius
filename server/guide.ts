@@ -139,11 +139,26 @@ test pushes are owner-only too.
 \`POST /api/cards\` creates, or updates in place when \`dedupe_key\`
 matches one of your existing cards. Required: \`dedupe_key\` (stable,
 yours, e.g. "pr-412-merge-hold"), \`title\` (one plain line), \`summary\`
-(1-3 sentences, current state). Strongly expected for decisions:
+(1-2 short lines, max 280 chars, current state only; enforced on
+create and patch). Strongly expected for decisions:
 \`recommendation\` (what you suggest and why), \`waiting_on\`, \`links\`
 (sources; always cite sources, quote blocks require a source link),
 \`provenance: {basis, infoAge, confidence}\`, \`short_title\` (~40 chars,
 board view), \`tags\`, \`questions\`, \`components\` (evidence blocks).
+
+Summary and detail discipline:
+- Keep \`summary\` to 1-2 scannable sentences (max 280 chars). Longer
+  summaries are rejected with 400 on create/patch.
+- Dashboard card faces only render the short summary plus compact
+  glanceable blocks (\`stat_row\`, \`metric\`, \`badge_row\`, \`callout\`,
+  \`progress\`, \`chart\`, \`checklist\`, \`agenda\`). Heavy blocks and
+  \`accordion\` sections stay in the detail/drawer view behind a compact
+  details count.
+- Put formatted short context in a \`text\` block (over 600 chars
+  auto-collapses under a "Details" accordion in detail view).
+- Put deep breakdowns (root cause, fix, verification, file issues,
+  evidence, run logs) in an \`accordion\` block so they stay collapsed
+  until the owner opens them.
 Dates: a \`deadline\` on the card, plus calendar events as their own
 resource (next section), because they mean different things and the
 UI treats them differently. All take an ISO date (\`YYYY-MM-DD\`, that
@@ -345,7 +360,15 @@ versioned: send \`schema_version\` (current or current-1 accepted).
 Typed blocks only, no raw HTML. The renderer owns styling. Evidence
 goes here; the question and options carry the decision.
 
-- \`text\` markdown-lite paragraph. \`{"type":"text","body":"CI is **green** again."}\`
+Markdown subset (supported in \`text\` and \`accordion\` item \`body\`):
+paragraphs, \`##\`/\`###\` headings, unordered (\`-\`/\`*\`) and ordered
+(\`1.\`) lists, \`>\` blockquotes, fenced code blocks, and inline
+\`**bold**\`, \`*em*\`, \`\\\`code\\\`\`, and \`[label](href)\`. Raw HTML
+tags are rendered as escaped text; only \`http:\`, \`https:\`,
+\`mailto:\`, and relative links are rendered as anchors.
+
+- \`text\` formatted markdown-subset block (detail/drawer only; over 600 chars auto-collapses into a "Details" accordion). \`{"type":"text","body":"CI is **green** again.\\n\\n- 46/46 passing\\n- Median run: 4m 12s"}\`
+- \`accordion\` collapsible detail sections (collapsed by default in detail/drawer, omitted from dashboard card face). 1-12 items; each item requires \`title\` (max 80 chars) and \`body\` (markdown subset, max 8000 chars) and/or nested \`blocks\` (any block type except \`accordion\`). Use for root cause, fix, verification, file issues, evidence, and run logs. \`{"type":"accordion","items":[{"title":"Root cause","body":"## Token rotation race\\n\\n- Second refresh reused a stale cookie."},{"title":"Verification","blocks":[{"type":"results","rows":[{"name":"auth/refresh-token","status":"pass","meta":"14s"}]}]}]}\`
 - \`stat_row\` big-number tiles. \`{"type":"stat_row","stats":[{"label":"Tests","value":"45/46","delta":"-1","tone":"warn","sparkline":[40,42,45]}]}\` tone: ok|warn|bad|neutral.
 - \`table\` columns+rows, cell tones. \`{"type":"table","columns":[{"key":"site","label":"Site"},{"key":"ms","label":"ms","align":"right"}],"rows":[{"site":"a.example","ms":{"value":812,"tone":"bad"}}],"caption":"Slowest routes"}\`
 - \`timeline\` dated events. \`{"type":"timeline","events":[{"at":"2026-12-18T15:00:00Z","title":"CI failed","detail":"auth/refresh-token","tone":"bad"}]}\`
@@ -363,6 +386,12 @@ goes here; the question and options carry the decision.
 - \`results\` test-style rows. \`{"type":"results","rows":[{"name":"auth/refresh-token","status":"fail","meta":"38s","detail":"timeout","href":"https://…"}]}\` status: pass|fail|flake|skip|pending.
 - \`agenda\` \`{"type":"agenda","items":[{"at":"2026-12-19T15:00:00Z","end":"2026-12-19T16:00:00Z","title":"Dentist","location":"Clinic","who":"Maya","status":"confirmed"}]}\`
 - \`file\` attachment reference. \`{"type":"file","attachment_id":"att-…"}\` (upload first, then reference).
+- \`divider\` section separator with optional centered \`label\` (max 80 chars). \`{"type":"divider","label":"Verification"}\`
+- \`badge_row\` wrapping status/label pills (1-12 items; label max 40 chars; tone: ok|warn|bad|neutral|info). \`{"type":"badge_row","badges":[{"label":"48/48 green","tone":"ok"},{"label":"Staging","tone":"info"}]}\`
+- \`before_after\` two-panel comparison (collapses to single column on mobile). \`before\` and \`after\` each accept \`label?\` (max 60 chars), \`body?\` (markdown subset, max 4000 chars), and/or \`image?\` (\`{src, alt, caption?}\`); each side requires \`body\` or \`image\`. \`{"type":"before_after","before":{"label":"Before","body":"P95: **1,420ms**"},"after":{"label":"After","body":"P95: **310ms**"}}\`
+- \`metric\` single prominent stat card (use \`stat_row\` for multiple). \`{"type":"metric","label":"Checkout P95","value":"310ms","delta":"-78%","tone":"ok","note":"Across 5,000 requests"}\` tone: ok|warn|bad|neutral.
+- \`steps\` vertical workflow stepper (1-16 items; \`title\` max 100 chars, \`detail?\` inline markdown max 400 chars, \`status?\`: done|current|todo). \`{"type":"steps","items":[{"title":"Run migration","status":"done"},{"title":"Canary deploy","detail":"10% traffic","status":"current"},{"title":"Full rollout","status":"todo"}]}\`
+- \`key_points\` highlighted takeaways list with check icons, distinct from \`checklist\` (no done state; optional \`title\` max 80 chars; 1-12 inline-markdown strings, max 280 chars each). \`{"type":"key_points","title":"Takeaways","items":["All 48 specs green","Zero errors during canary"]}\`
 
 ## Worked flow
 
@@ -374,6 +403,83 @@ goes here; the question and options carry the decision.
 2. Owner answers; you get a wake ping and/or poll /api/decisions.
 3. Act on the answer (your own checks first), ack the decision.
 4. Mark Done with detail, or append follow-up questions.
+
+## Example: E2E track card (summary + face stats + accordion details)
+
+Keep the card face short and put root cause, fix, verification, and
+run logs inside \`accordion\` items:
+
+\`\`\`json
+{
+  "dedupe_key": "storefront-e2e-suite",
+  "intent": "track",
+  "urgency": "normal",
+  "title": "Storefront E2E suite",
+  "short_title": "Storefront E2E",
+  "summary": "47/48 specs green on main after fixing the checkout cookie race. 1 flake left in billing-export.",
+  "change_note": "Fix verified on run #1842",
+  "tags": ["e2e", "storefront"],
+  "provenance": {
+    "basis": "Playwright run #1842 on commit 9f4c2a1",
+    "infoAge": "2026-12-26T18:30:00Z",
+    "confidence": "high"
+  },
+  "components": [
+    {
+      "type": "stat_row",
+      "stats": [
+        { "label": "Passed", "value": "47/48", "delta": "+3 vs prev", "tone": "ok" },
+        { "label": "Duration", "value": "6m 14s", "delta": "-42s", "tone": "ok" }
+      ]
+    },
+    {
+      "type": "callout",
+      "tone": "warn",
+      "title": "1 remaining flake in billing-export",
+      "body": "Passed on retry 2/2; tracking under issue #418."
+    },
+    {
+      "type": "accordion",
+      "items": [
+        {
+          "title": "Root cause",
+          "body": "## Session cookie race\\n\\nParallel workers shared one seeded buyer account:\\n- Worker 2 rotated the session token mid-checkout\\n- Worker 4 received \`401\` on \`POST /api/cart/confirm\`"
+        },
+        {
+          "title": "Fix",
+          "body": "Isolated per-worker buyer fixtures in commit \`9f4c2a1\` and disabled shared storage state for checkout specs.",
+          "blocks": [
+            {
+              "type": "diff_summary",
+              "files": [
+                { "path": "e2e/fixtures/buyer.ts", "added": 34, "removed": 12 },
+                { "path": "e2e/specs/checkout.spec.ts", "added": 8, "removed": 6 }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Verification",
+          "body": "Ran 3 consecutive full passes on \`main\` with 4 workers:\\n1. Run \`#1840\`: 48/48 pass\\n2. Run \`#1841\`: 48/48 pass\\n3. Run \`#1842\`: 47/48 pass, 1 flake on \`billing-export\`",
+          "blocks": [
+            {
+              "type": "results",
+              "rows": [
+                { "name": "checkout/confirm-order", "status": "pass", "meta": "19s" },
+                { "name": "billing/export-csv", "status": "flake", "meta": "retry 2/2", "detail": "S3 presign timeout" }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Run log",
+          "body": "\`\`\`log\\n18:24:11 PASS checkout/confirm-order (19.1s)\\n18:29:44 WARN billing/export-csv retry 1 failed: timeout\\n18:30:02 PASS billing/export-csv (retry 2)\\n\`\`\`"
+        }
+      ]
+    }
+  ]
+}
+\`\`\`
 
 Owner-only destructive endpoint: \`POST /api/wipe\` deletes everything
 (users, agents, keys, cards, attachments) and returns the instance to

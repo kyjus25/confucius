@@ -23,9 +23,10 @@ import { useAcknowledge, useRetryDelivery, useUnsnooze } from "@/lib/queries"
 import type { Card } from "@/lib/types"
 import { agentName } from "@/lib/agents"
 import { dateTime, eventLabel, isStale, parseDeadline, relative } from "@/lib/format"
+import { prepareCardDetail } from "@/lib/card-summary"
 import { cn } from "@/lib/utils"
-import { Blocks } from "@/components/blocks/blocks"
-import { MarkdownLite } from "@/components/blocks/markdown-lite"
+import { AccordionBlock, Blocks } from "@/components/blocks/blocks"
+import { Markdown, MarkdownLite } from "@/components/blocks/markdown-lite"
 import { ChangeNote } from "@/components/card/change-note"
 import {
   AgentAvatar,
@@ -85,20 +86,20 @@ function CardInspectorSections({ card, onNavigate }: { card: Card; onNavigate?: 
         </div>
 
         {card.waiting_on && (
-          <div className="space-y-1 sm:col-span-2">
+          <div className="min-w-0 space-y-1 sm:col-span-2">
             <dt className="text-xs text-muted-foreground">Waiting on this</dt>
-            <dd className="text-sm font-medium text-foreground">{card.waiting_on}</dd>
+            <dd className="text-sm font-medium text-foreground [overflow-wrap:anywhere]">{card.waiting_on}</dd>
           </div>
         )}
 
         {card.decision && (
-          <div className="space-y-1 sm:col-span-2">
+          <div className="min-w-0 space-y-1 sm:col-span-2">
             <dt className="text-xs text-muted-foreground">
               Delivery{card.responses.length > 0 ? ` · round ${card.responses.length}` : ""}
             </dt>
             <dd className="flex flex-wrap items-center justify-between gap-2">
               <DeliveryBadge status={card.decision.delivery} attempts={card.decision.attempts} />
-              <span className="font-mono text-[11px] text-muted-foreground">{card.decision.id}</span>
+              <span className="min-w-0 font-mono text-[11px] text-muted-foreground [overflow-wrap:anywhere]">{card.decision.id}</span>
             </dd>
           </div>
         )}
@@ -158,7 +159,7 @@ function CardInspectorSections({ card, onNavigate }: { card: Card; onNavigate?: 
             </Badge>
           )}
         </div>
-        <p className="text-xs leading-relaxed text-foreground/90">{card.provenance.basis}</p>
+        <p className="text-xs leading-relaxed text-foreground/90 [overflow-wrap:anywhere]">{card.provenance.basis}</p>
         <p className="text-xs text-muted-foreground">Observed {relative(card.provenance.infoAge)}</p>
       </section>
 
@@ -278,7 +279,7 @@ function CardInspectorSections({ card, onNavigate }: { card: Card; onNavigate?: 
         </Accordion>
       </section>
 
-      <p className="pt-1 text-[11px] text-muted-foreground">
+      <p className="pt-1 text-[11px] text-muted-foreground [overflow-wrap:anywhere]">
         Schema v{card.schema_version} · ID <code className="font-mono">{card.id}</code>
       </p>
     </div>
@@ -312,6 +313,10 @@ export function CardDetailContent({
   const deliveryPending = card.decision && ["retrying", "failed"].includes(card.decision.delivery)
   const canSnooze = card.status === "open" && card.intent !== "track" && card.intent !== "note" && card.intent !== "know"
   const canDismiss = card.status === "open" && card.intent !== "know"
+  const detail = React.useMemo(
+    () => prepareCardDetail(card.summary, card.components),
+    [card.summary, card.components],
+  )
 
   const blockContext = {
     cardId: card.id,
@@ -380,21 +385,22 @@ export function CardDetailContent({
     </>
   )
 
+  const recommendationBanner = card.recommendation ? (
+    <div className="flex items-start gap-2.5 rounded-lg border border-primary/20 bg-primary/[0.04] px-3.5 py-2.5 text-sm leading-relaxed">
+      <SparklesIcon className="mt-0.5 size-4 shrink-0 text-primary" />
+      <p className="min-w-0 text-muted-foreground">
+        <span className="font-medium text-foreground">{agentName(card.source_agent)} recommends: </span>
+        <MarkdownLite body={card.recommendation} />
+      </p>
+    </div>
+  ) : null
+
   const decisionSection = (
     <>
       {(card.status === "responded" || card.status === "done") && <RespondedPanel card={card} />}
       <EarlierRounds card={card} />
       {card.status === "open" && (card.questions.length > 0 || card.intent === "decide") && (
         <section className="space-y-4 rounded-xl border bg-muted/20 p-4 sm:p-5">
-          {card.recommendation && (
-            <div className="flex items-start gap-2.5 rounded-lg border border-primary/20 bg-primary/[0.04] px-3.5 py-2.5 text-sm leading-relaxed">
-              <SparklesIcon className="mt-0.5 size-4 shrink-0 text-primary" />
-              <p className="text-muted-foreground">
-                <span className="font-medium text-foreground">{agentName(card.source_agent)} recommends: </span>
-                {card.recommendation}
-              </p>
-            </div>
-          )}
           <OptionButtons card={card} layout="list" />
         </section>
       )}
@@ -408,7 +414,7 @@ export function CardDetailContent({
     return (
       <div className="flex h-full min-h-0 flex-col">
         {/* Sticky top chrome bar (matches Page header height h-14) */}
-        <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b bg-background/95 px-5 backdrop-blur-sm">
+        <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b bg-background/95 px-4 backdrop-blur-sm sm:px-5">
           <div className="flex min-w-0 items-center gap-2">
             <IntentBadge intent={card.intent} />
             <AgentChip id={card.source_agent} />
@@ -456,8 +462,8 @@ export function CardDetailContent({
         {/* Scrollable body */}
         <div className="min-h-0 flex-1 overflow-y-auto">
           {/* Card hero */}
-          <header className="space-y-3 px-6 pt-5 pb-4">
-            <h1 className="text-xl leading-snug font-semibold tracking-tight text-pretty sm:text-[1.35rem]">
+          <header className="space-y-3 px-4 pt-4 pb-3.5 sm:px-6 sm:pt-5 sm:pb-4">
+            <h1 className="text-lg leading-snug font-semibold tracking-tight text-pretty [overflow-wrap:anywhere] sm:text-[1.35rem]">
               {card.title}
             </h1>
 
@@ -474,9 +480,7 @@ export function CardDetailContent({
               </div>
             )}
 
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              <MarkdownLite body={card.summary} />
-            </p>
+            <Markdown body={detail.shortSummary} className="text-sm text-muted-foreground" />
 
             <ChangeNote card={card} />
 
@@ -491,7 +495,7 @@ export function CardDetailContent({
             onValueChange={(v) => setDrawerTab(v as "overview" | "thread" | "details")}
             className="gap-0"
           >
-            <div className="sticky top-0 z-10 border-b bg-background/95 px-6 backdrop-blur-sm">
+            <div className="sticky top-0 z-10 border-b bg-background/95 px-4 backdrop-blur-sm sm:px-6">
               <TabsList variant="line" className="h-10 gap-5 p-0">
                 <TabsTrigger
                   value="overview"
@@ -524,10 +528,18 @@ export function CardDetailContent({
               </TabsList>
             </div>
 
-            <TabsContent value="overview" className="space-y-6 px-6 py-5">
-              {card.components.length > 0 && (
+            <TabsContent value="overview" className="space-y-5 px-4 py-4 sm:space-y-6 sm:px-6 sm:py-5">
+              {recommendationBanner}
+
+              {detail.primaryBlocks.length > 0 && (
                 <section>
-                  <Blocks blocks={card.components} context={blockContext} />
+                  <Blocks blocks={detail.primaryBlocks} context={blockContext} />
+                </section>
+              )}
+
+              {detail.accordionItems.length > 0 && (
+                <section>
+                  <AccordionBlock items={detail.accordionItems} context={blockContext} />
                 </section>
               )}
 
@@ -556,11 +568,11 @@ export function CardDetailContent({
               </button>
             </TabsContent>
 
-            <TabsContent value="thread" className="px-6 py-5">
+            <TabsContent value="thread" className="px-4 py-4 sm:px-6 sm:py-5">
               <CardChat card={card} />
             </TabsContent>
 
-            <TabsContent value="details" className="px-6 py-5">
+            <TabsContent value="details" className="px-4 py-4 sm:px-6 sm:py-5">
               <CardInspectorSections card={card} onNavigate={onClose} />
             </TabsContent>
           </Tabs>
@@ -606,7 +618,7 @@ export function CardDetailContent({
             </span>
           </div>
 
-          <h1 className="text-2xl leading-tight font-semibold tracking-tight sm:text-[1.75rem]">{card.title}</h1>
+          <h1 className="text-2xl leading-tight font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-[1.75rem]">{card.title}</h1>
 
           {!frozen && (
             <div className="flex flex-wrap items-center gap-1.5">
@@ -616,17 +628,23 @@ export function CardDetailContent({
             </div>
           )}
 
-          <p className="max-w-prose text-[0.95rem] leading-relaxed text-muted-foreground">
-            <MarkdownLite body={card.summary} />
-          </p>
+          <Markdown body={detail.shortSummary} className="max-w-prose text-[0.95rem] text-muted-foreground" />
           <ChangeNote card={card} />
         </header>
 
         {statusBanners}
 
-        {card.components.length > 0 && (
-          <section className="rounded-xl border bg-card p-5">
-            <Blocks blocks={card.components} context={blockContext} />
+        {recommendationBanner}
+
+        {detail.primaryBlocks.length > 0 && (
+          <section className="rounded-xl border bg-card p-4 sm:p-5">
+            <Blocks blocks={detail.primaryBlocks} context={blockContext} />
+          </section>
+        )}
+
+        {detail.accordionItems.length > 0 && (
+          <section>
+            <AccordionBlock items={detail.accordionItems} context={blockContext} />
           </section>
         )}
 

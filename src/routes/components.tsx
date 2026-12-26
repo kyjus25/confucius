@@ -45,10 +45,10 @@ export const Route = createFileRoute("/components")({
 const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
   {
     name: "text",
-    purpose: "Markdown-lite text.",
+    purpose: "Safe markdown block (headings, lists, code, links).",
     block: {
       type: "text",
-      body: "The rerun finished with **45 of 46** passing. The only failure is `auth/refresh-token` on the second rotation. See [relay #412](#) for Orin's read.",
+      body: "The rerun finished with **45 of 46** passing.\n\n- Only failure: `auth/refresh-token` on the second rotation\n- See [relay #412](#) for Orin's read",
     },
   },
   {
@@ -280,6 +280,105 @@ const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
     name: "file",
     purpose: "Inline attachment preview.",
     block: { type: "file", attachment_id: "demo-csv" },
+  },
+  {
+    name: "divider",
+    purpose: "Section separator with optional label.",
+    block: { type: "divider", label: "Verification" },
+  },
+  {
+    name: "badge_row",
+    purpose: "Wrapping status pills (ok, warn, bad, info, neutral).",
+    block: {
+      type: "badge_row",
+      badges: [
+        { label: "48/48 green", tone: "ok" },
+        { label: "Staging", tone: "info" },
+        { label: "1 flake", tone: "warn" },
+        { label: "2 blockers", tone: "bad" },
+        { label: "v1.4.2", tone: "neutral" },
+      ],
+    },
+  },
+  {
+    name: "before_after",
+    purpose: "Side-by-side text or image comparison; stacks on mobile.",
+    block: {
+      type: "before_after",
+      before: {
+        label: "Before",
+        image: { src: exampleShot("Before · 2-col table", 250, "list"), alt: "Before mobile layout", caption: "Cramped columns at 390px" },
+        body: "Checkout P95 sat at **1,420ms** with shared worker fixtures.",
+      },
+      after: {
+        label: "After",
+        image: { src: exampleShot("After · single col", 155, "ui"), alt: "After mobile layout", caption: "Single-column cards at 390px" },
+        body: "Checkout P95 dropped to **310ms** after per-worker isolation.",
+      },
+    },
+  },
+  {
+    name: "metric",
+    purpose: "Single prominent stat card.",
+    block: {
+      type: "metric",
+      label: "Checkout P95 latency",
+      value: "310ms",
+      delta: "-78% vs last week",
+      tone: "ok",
+      note: "Measured across 5,000 production requests after cache warm-up.",
+    },
+  },
+  {
+    name: "steps",
+    purpose: "Vertical workflow stepper (done, current, todo).",
+    block: {
+      type: "steps",
+      items: [
+        { title: "Isolate buyer fixtures", detail: "Committed on `main` (`9f4c2a1`).", status: "done" },
+        { title: "Canary rollout (10%)", detail: "Watching error rate for 30 minutes.", status: "current" },
+        { title: "Promote to 100% traffic", detail: "Scheduled after canary sign-off.", status: "todo" },
+      ],
+    },
+  },
+  {
+    name: "key_points",
+    purpose: "Highlighted takeaways list with check icons.",
+    block: {
+      type: "key_points",
+      title: "Key takeaways",
+      items: [
+        "All **48 specs** passed across 3 consecutive runs on `main`",
+        "Zero customer-facing errors observed during canary",
+        "Rollback stays one-click until Monday 9:00 AM",
+      ],
+    },
+  },
+  {
+    name: "accordion",
+    purpose: "Collapsible detail sections (detail/drawer only).",
+    block: {
+      type: "accordion",
+      items: [
+        {
+          title: "Root cause",
+          body: "## Session cookie race\n\nParallel workers shared one buyer fixture:\n- Worker 2 rotated the token mid-checkout\n- Worker 4 received `401` on confirm",
+        },
+        {
+          title: "Verification",
+          body: "3 consecutive passes on `main` after isolating buyer fixtures.",
+          blocks: [
+            {
+              type: "results",
+              rows: [
+                { name: "checkout/confirm-order", status: "pass", meta: "19s" },
+                { name: "billing/export-csv", status: "flake", meta: "retry 2/2" },
+              ],
+            },
+          ],
+        },
+      ],
+    },
   },
 ]
 

@@ -75,7 +75,7 @@ function Home() {
             {isPending ? (
               <Skeleton className="h-5 w-44 max-w-full" />
             ) : remaining === 0 ? (
-              <>All caught up — nothing waiting.</>
+              <>All caught up, nothing waiting.</>
             ) : (
               <>
                 <span className="font-medium text-foreground">{remaining} to review</span>, {closedToday.length} cleared today.
@@ -129,43 +129,49 @@ function Home() {
       )}
 
       {/* Stats */}
-      <section className="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-4 *:data-[slot=card]:gap-2 *:data-[slot=card]:py-4 *:data-[slot=card]:shadow-none">
+      <section className="mb-6 grid grid-cols-1 gap-2 sm:mb-8 sm:grid-cols-2 sm:gap-3 lg:grid-cols-4 *:data-[slot=card]:gap-2 *:data-[slot=card]:py-4 *:data-[slot=card]:shadow-none max-sm:*:data-[slot=card]:grid max-sm:*:data-[slot=card]:grid-cols-[minmax(0,1fr)_auto_auto] max-sm:*:data-[slot=card]:items-center max-sm:*:data-[slot=card]:gap-x-2 max-sm:*:data-[slot=card]:gap-y-0.5 max-sm:*:data-[slot=card]:px-3.5 max-sm:*:data-[slot=card]:py-2.5">
         <Card className="transition-colors hover:border-foreground/20">
-          <CardHeader className="px-4">
-            <CardDescription className="text-xs">Open decisions</CardDescription>
-            <CardTitle className="tabular text-2xl font-semibold sm:text-3xl">
-              {isPending ? <Skeleton className="h-8 w-12" /> : (
+          <CardHeader className="px-4 max-sm:contents">
+            <CardDescription className="text-xs max-sm:col-start-1 max-sm:row-start-1 max-sm:min-w-0 max-sm:font-medium max-sm:text-foreground">
+              Open decisions
+            </CardDescription>
+            <CardTitle className="tabular text-xl font-semibold max-sm:col-start-3 max-sm:row-span-2 max-sm:row-start-1 max-sm:self-center max-sm:justify-self-end sm:text-3xl">
+              {isPending ? <Skeleton className="h-6 w-10 sm:h-8 sm:w-12" /> : (
                 <Link to="/inbox" search={{}} className="hover:text-primary transition-colors">
                   {openDecisions}
                 </Link>
               )}
             </CardTitle>
             {!isPending && urgent.length > 0 && (
-              <CardAction>
+              <CardAction className="max-sm:self-center">
                 <Badge variant="outline" className="h-5 border-destructive/35 bg-destructive/10 px-1.5 text-[11px] text-destructive">
                   <ZapIcon className="size-2.5" /> {urgent.length} urgent
                 </Badge>
               </CardAction>
             )}
           </CardHeader>
-          <CardFooter className="px-4 text-xs text-muted-foreground">{isPending ? <Skeleton className="h-4 w-20" /> : openSub}</CardFooter>
+          <CardFooter className="px-4 text-xs text-muted-foreground max-sm:col-start-1 max-sm:row-start-2 max-sm:min-w-0 max-sm:px-0">
+            {isPending ? <Skeleton className="h-4 w-20" /> : openSub}
+          </CardFooter>
         </Card>
 
         <Card className="transition-colors hover:border-foreground/20">
-          <CardHeader className="px-4">
-            <CardDescription className="text-xs">Waiting longest</CardDescription>
-            <CardTitle className="tabular text-2xl font-semibold sm:text-3xl">
-              {isPending ? <Skeleton className="h-8 w-12" /> : oldest ? relative(oldest.created_at).replace(" ago", "") : "—"}
+          <CardHeader className="px-4 max-sm:contents">
+            <CardDescription className="text-xs max-sm:col-start-1 max-sm:row-start-1 max-sm:min-w-0 max-sm:font-medium max-sm:text-foreground">
+              Waiting longest
+            </CardDescription>
+            <CardTitle className="tabular text-xl font-semibold max-sm:col-start-3 max-sm:row-span-2 max-sm:row-start-1 max-sm:self-center max-sm:justify-self-end sm:text-3xl">
+              {isPending ? <Skeleton className="h-6 w-10 sm:h-8 sm:w-12" /> : oldest ? relative(oldest.created_at).replace(" ago", "") : "-"}
             </CardTitle>
-            <CardAction>
+            <CardAction className="max-sm:self-center">
               <HourglassIcon className="size-4 text-warning" />
             </CardAction>
           </CardHeader>
-          <CardFooter className="px-4 text-xs text-muted-foreground">
+          <CardFooter className="px-4 text-xs text-muted-foreground max-sm:col-start-1 max-sm:row-start-2 max-sm:min-w-0 max-sm:px-0">
             {isPending ? (
               <Skeleton className="h-4 w-28" />
             ) : oldest ? (
-              <button onClick={() => setDrawerId(oldest.id)} className="line-clamp-1 text-left hover:text-foreground hover:underline underline-offset-4">
+              <button onClick={() => setDrawerId(oldest.id)} className="line-clamp-1 min-w-0 text-left hover:text-foreground hover:underline underline-offset-4">
                 {oldest.title}
               </button>
             ) : (
@@ -175,39 +181,43 @@ function Home() {
         </Card>
 
         <Card className="transition-colors hover:border-foreground/20">
-          <CardHeader className="px-4">
-            <CardDescription className="text-xs">Answered today</CardDescription>
-            <CardTitle className="tabular text-2xl font-semibold sm:text-3xl">
-              {isPending ? <Skeleton className="h-8 w-12" /> : (
+          <CardHeader className="px-4 max-sm:contents">
+            <CardDescription className="text-xs max-sm:col-start-1 max-sm:row-start-1 max-sm:min-w-0 max-sm:font-medium max-sm:text-foreground">
+              Answered today
+            </CardDescription>
+            <CardTitle className="tabular text-xl font-semibold max-sm:col-start-3 max-sm:row-span-2 max-sm:row-start-1 max-sm:self-center max-sm:justify-self-end sm:text-3xl">
+              {isPending ? <Skeleton className="h-6 w-10 sm:h-8 sm:w-12" /> : (
                 <Link to="/history" className="hover:text-primary transition-colors">
                   {respondedToday}
                 </Link>
               )}
             </CardTitle>
-            <CardAction>
+            <CardAction className="max-sm:self-center">
               <CheckCircle2Icon className="size-4 text-success" />
             </CardAction>
           </CardHeader>
-          <CardFooter className="px-4 text-xs text-muted-foreground">
+          <CardFooter className="px-4 text-xs text-muted-foreground max-sm:col-start-1 max-sm:row-start-2 max-sm:min-w-0 max-sm:px-0">
             {isPending ? <Skeleton className="h-4 w-20" /> : pending.length ? <span className="text-warning">{pending.length} delivery pending</span> : "All delivered"}
           </CardFooter>
         </Card>
 
         <Card className="transition-colors hover:border-foreground/20">
-          <CardHeader className="px-4">
-            <CardDescription className="text-xs">Snoozed</CardDescription>
-            <CardTitle className="tabular text-2xl font-semibold sm:text-3xl">
-              {isPending ? <Skeleton className="h-8 w-12" /> : (
+          <CardHeader className="px-4 max-sm:contents">
+            <CardDescription className="text-xs max-sm:col-start-1 max-sm:row-start-1 max-sm:min-w-0 max-sm:font-medium max-sm:text-foreground">
+              Snoozed
+            </CardDescription>
+            <CardTitle className="tabular text-xl font-semibold max-sm:col-start-3 max-sm:row-span-2 max-sm:row-start-1 max-sm:self-center max-sm:justify-self-end sm:text-3xl">
+              {isPending ? <Skeleton className="h-6 w-10 sm:h-8 sm:w-12" /> : (
                 <Link to="/inbox" search={{ view: "snoozed" }} className="hover:text-primary transition-colors">
                   {g.snoozed.length}
                 </Link>
               )}
             </CardTitle>
-            <CardAction>
+            <CardAction className="max-sm:self-center">
               <BellOffIcon className="size-4 text-muted-foreground" />
             </CardAction>
           </CardHeader>
-          <CardFooter className="px-4 text-xs text-muted-foreground">
+          <CardFooter className="px-4 text-xs text-muted-foreground max-sm:col-start-1 max-sm:row-start-2 max-sm:min-w-0 max-sm:px-0">
             {isPending ? <Skeleton className="h-4 w-20" /> : g.snoozed[0]?.snoozed_until ? `Next back ${relative(g.snoozed[0].snoozed_until)}` : "None"}
           </CardFooter>
         </Card>

@@ -4,6 +4,7 @@ import { ArrowUpRightIcon, ChevronRightIcon, HourglassIcon, MessageCircleIcon, Z
 import type { Card } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { relative, isStale } from "@/lib/format"
+import { deriveDisplaySummary, toInlineSummaryText } from "@/lib/card-summary"
 import { agentName } from "@/lib/agents"
 import { useAcknowledge } from "@/lib/queries"
 import { MarkdownLite } from "@/components/blocks/markdown-lite"
@@ -59,6 +60,15 @@ export function CardRow({
   const closed = card.status !== "open" && card.status !== "snoozed" && card.status !== "responded"
   const K = intentMeta[card.intent]
   const ref = React.useRef<HTMLDivElement>(null)
+  const shortSummary = React.useMemo(() => toInlineSummaryText(deriveDisplaySummary(card.summary).short), [card.summary])
+  const hasBadges =
+    isUrgent ||
+    stale ||
+    (card.events?.length ?? 0) > 0 ||
+    Boolean(card.deadline) ||
+    card.status === "responded" ||
+    Boolean(card.resolution) ||
+    card.status === "snoozed"
 
   React.useEffect(() => {
     if (active) ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" })
@@ -110,7 +120,7 @@ export function CardRow({
               toggle()
             }
           }}
-          className="flex items-start gap-3.5 px-4 py-3.5 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset sm:items-center"
+          className="flex items-start gap-3 px-3.5 py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset sm:items-center sm:gap-3.5 sm:px-4 sm:py-3.5"
         >
           {/* Intent icon well */}
           <span
@@ -124,41 +134,45 @@ export function CardRow({
           </span>
 
           {/* Title, inline state pills, and summary */}
-          <div className="min-w-0 flex-1 space-y-0.5">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="space-y-1">
               <h3
                 className={cn(
-                  "min-w-0 text-sm leading-snug text-pretty",
+                  "line-clamp-2 min-w-0 text-sm leading-snug text-pretty [overflow-wrap:anywhere] sm:line-clamp-none",
                   isFyi ? "font-normal text-foreground/85" : "font-medium text-foreground",
                 )}
               >
                 {card.title}
               </h3>
-              {isUrgent && (
-                <Badge variant="outline" className="h-5 gap-1 border-destructive/30 bg-destructive/10 px-1.5 text-[11px] font-medium text-destructive">
-                  <ZapIcon className="size-2.5" />
-                  Urgent
-                </Badge>
+              {hasBadges && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {isUrgent && (
+                    <Badge variant="outline" className="h-5 gap-1 border-destructive/30 bg-destructive/10 px-1.5 text-[11px] font-medium text-destructive">
+                      <ZapIcon className="size-2.5" />
+                      Urgent
+                    </Badge>
+                  )}
+                  {stale && (
+                    <Badge variant="outline" className="h-5 gap-1 border-warning/35 bg-warning/10 px-1.5 text-[11px] font-normal text-warning">
+                      <HourglassIcon className="size-2.5" />
+                      Stale
+                    </Badge>
+                  )}
+                  <EventChip card={card} className="h-5 px-1.5 text-[11px]" />
+                  <DeadlineChip card={card} className="h-5 px-1.5 text-[11px]" />
+                  <StatusBadge card={card} className="h-5 px-1.5 text-[11px]" />
+                </div>
               )}
-              {stale && (
-                <Badge variant="outline" className="h-5 gap-1 border-warning/35 bg-warning/10 px-1.5 text-[11px] font-normal text-warning">
-                  <HourglassIcon className="size-2.5" />
-                  Stale
-                </Badge>
-              )}
-              <EventChip card={card} className="h-5 px-1.5 text-[11px]" />
-              <DeadlineChip card={card} className="h-5 px-1.5 text-[11px]" />
-              <StatusBadge card={card} className="h-5 px-1.5 text-[11px]" />
             </div>
 
-            {!isFyi && (
-              <p className={cn("text-[13px] leading-snug text-muted-foreground", !expanded && "line-clamp-1")}>
-                <MarkdownLite body={card.summary} />
+            {!isFyi && shortSummary && (
+              <p className="line-clamp-2 text-[13px] leading-snug text-muted-foreground [overflow-wrap:anywhere]">
+                <MarkdownLite body={shortSummary} />
               </p>
             )}
 
             {/* Mobile metadata row */}
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pt-1 text-xs text-muted-foreground md:hidden">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pt-0.5 text-xs text-muted-foreground md:hidden">
               <span className="inline-flex items-center gap-1.5">
                 <AgentAvatar id={card.source_agent} className="size-4 text-[8px]" />
                 {agentName(card.source_agent)}
@@ -205,7 +219,7 @@ export function CardRow({
                   asChild
                   size="icon-xs"
                   variant="ghost"
-                  className="text-muted-foreground opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100 hover:text-foreground"
+                  className="hidden text-muted-foreground opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100 hover:text-foreground sm:inline-flex"
                   onClick={(e) => e.stopPropagation()}
                 >
                   <Link to="/cards/$cardId" params={{ cardId: card.id }} aria-label="Open full card page">
