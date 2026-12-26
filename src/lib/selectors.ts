@@ -27,14 +27,18 @@ export const inboxViewMeta: Record<InboxView, { label: string; description: stri
   done: { label: "Done", description: "Completed, resolved, and dismissed cards" },
 }
 
-export const isOpen = (c: Card) => c.status === "open"
+/** Snoozed past its return time counts as open. The server sweeps on
+ * read; this guard keeps stale data from rendering "returns 6d ago". */
+export const isSnoozeOverdue = (c: Card, now = Date.now()) =>
+  c.status === "snoozed" && !!c.snoozed_until && new Date(c.snoozed_until).getTime() <= now
+export const isOpen = (c: Card) => c.status === "open" || isSnoozeOverdue(c)
 export const isClosed = (c: Card) => ["done", "dismissed", "resolved", "withdrawn", "acknowledged"].includes(c.status)
 export const isResponded = (c: Card) => c.status === "responded"
 
 const urgencyRank: Record<Urgency, number> = { urgent: 0, today: 1, normal: 2 }
 
 export function groupInbox(cards: Card[]) {
-  const open = cards.filter((c) => c.intent !== "track" && c.intent !== "note" && c.status === "open")
+  const open = cards.filter((c) => c.intent !== "track" && c.intent !== "note" && isOpen(c))
   const byUrgencyThenTime = (a: Card, b: Card) => {
     const u = urgencyRank[a.urgency] - urgencyRank[b.urgency]
     if (u !== 0) return u
@@ -46,7 +50,7 @@ export function groupInbox(cards: Card[]) {
   const fresh = actionable.filter((c) => !isStale(c.created_at))
   const today = fresh.filter((c) => c.urgency !== "normal").sort(byUrgencyThenTime)
   const review = fresh.filter((c) => c.urgency === "normal").sort(byUrgencyThenTime)
-  const snoozed = cards.filter((c) => c.intent !== "track" && c.intent !== "note" && c.status === "snoozed").sort(byUrgencyThenTime)
+  const snoozed = cards.filter((c) => c.intent !== "track" && c.intent !== "note" && c.status === "snoozed" && !isSnoozeOverdue(c)).sort(byUrgencyThenTime)
   const responded = cards.filter((c) => c.intent !== "track" && c.intent !== "note" && c.status === "responded").sort(byUrgencyThenTime)
   // Done encompasses every terminal status: done, resolved,
   // dismissed, acknowledged, withdrawn. Responded is not done;
@@ -58,5 +62,5 @@ export function groupInbox(cards: Card[]) {
 }
 
 export function needsAnswerCount(cards: Card[]) {
-  return cards.filter((c) => c.intent !== "track" && c.intent !== "note" && c.intent !== "know" && c.status === "open").length
+  return cards.filter((c) => c.intent !== "track" && c.intent !== "note" && c.intent !== "know" && isOpen(c)).length
 }

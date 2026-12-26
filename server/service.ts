@@ -120,11 +120,38 @@ const log = (t: Card, who: HistoryEntry["who"], kind: HistoryEntry["kind"], note
 
 // --- Reads -------------------------------------------------------------------
 
+/** A snoozed card whose return time has passed goes back to open.
+ * There is no background job: reads sweep first, so the first list or
+ * detail fetch after the deadline returns the card (persisted, with a
+ * system history entry, and the usual card.updated live event). */
+export function isSnoozeOverdue(t: Pick<Card, "status" | "snoozed_until">, now = Date.now()): boolean {
+  if (t.status !== "snoozed" || !t.snoozed_until) return false
+  const until = new Date(t.snoozed_until).getTime()
+  return !Number.isNaN(until) && until <= now
+}
+
+export function returnOverdueSnoozed(now = Date.now()): Card[] {
+  return listCards({ status: "snoozed" })
+    .filter((t) => isSnoozeOverdue(t, now))
+    .map((t) =>
+      persistCard(
+        log(
+          { ...t, status: "open" as const, snoozed_until: undefined, updated_at: nowIso() },
+          "system",
+          "snoozed",
+          "Snooze ended, returned to inbox",
+        ),
+      ),
+    )
+}
+
 export function listCardsFor(p: Principal, filters: CardFilters): Card[] {
+  returnOverdueSnoozed()
   return listCards(p.role === "agent" ? { ...filters, sourceAgent: p.agentId } : filters)
 }
 
 export function getCardFor(p: Principal, id: string): Card {
+  returnOverdueSnoozed()
   const t = load(id)
   assertVisible(t, p)
   return t

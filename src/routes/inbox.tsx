@@ -16,7 +16,7 @@ import {
   XIcon,
   ZapIcon,
 } from "lucide-react"
-import { groupInbox, inboxViewMeta, isInboxView, type InboxView } from "@/lib/selectors"
+import { groupInbox, inboxViewMeta, isInboxView, isOpen, isSnoozeOverdue, type InboxView } from "@/lib/selectors"
 import { useAgents, useCards, useCheckStatus, useSnooze, useUnsnooze } from "@/lib/queries"
 import type { AgentId, Card, CardIntent, Urgency } from "@/lib/types"
 import { agentName } from "@/lib/agents"
@@ -161,9 +161,9 @@ function InboxPage() {
       .filter((c) => c.intent !== "track" && c.intent !== "note" && (!activeBucketIds || activeBucketIds.has(c.id)))
       .sort((a, b) => rank[a.urgency] - rank[b.urgency] || +new Date(b.updated_at) - +new Date(a.updated_at))
     const cols = [
-      { id: "needs-review", title: "Needs review", cards: sorted.filter((c) => c.status === "open") },
+      { id: "needs-review", title: "Needs review", cards: sorted.filter((c) => isOpen(c)) },
       { id: "responded", title: "Responded", cards: sorted.filter((c) => c.status === "responded") },
-      { id: "snoozed", title: "Snoozed", cards: sorted.filter((c) => c.status === "snoozed") },
+      { id: "snoozed", title: "Snoozed", cards: sorted.filter((c) => c.status === "snoozed" && !isSnoozeOverdue(c)) },
       {
         id: "done",
         title: "Done",
