@@ -68,6 +68,10 @@ import {
   STEPS_MAX_ITEMS,
   STEPS_TITLE_MAX_CHARS,
   SUMMARY_MAX_CHARS,
+  WEBHOOK_EVENT_MAX_CHARS,
+  WEBHOOK_LABEL_MAX_CHARS,
+  WEBHOOK_MAX_EVENTS,
+  WEBHOOK_URL_MAX_CHARS,
   type AccordionBlock,
   type AccordionBlockItem,
   type Answer,
@@ -159,6 +163,10 @@ export {
   STEPS_MAX_ITEMS,
   STEPS_TITLE_MAX_CHARS,
   SUMMARY_MAX_CHARS,
+  WEBHOOK_EVENT_MAX_CHARS,
+  WEBHOOK_LABEL_MAX_CHARS,
+  WEBHOOK_MAX_EVENTS,
+  WEBHOOK_URL_MAX_CHARS,
 }
 
 export const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v)
@@ -1429,4 +1437,114 @@ export function validateAnswers(card: Card, raw: unknown): Answer[] {
     const answer = { questionId: a.questionId, prompt: typeof a.prompt === "string" ? a.prompt : q.prompt, optionId: a.optionId, optionLabel: a.optionLabel, value }
     return { ...answer, displayLabel: answerDisplayLabel(answer) }
   })
+}
+
+// --- Webhooks ----------------------------------------------------------------
+
+const WEBHOOK_EVENT_RE = /^[a-z0-9][a-z0-9._-]*$/i
+
+/** Webhook destination URLs must use https; http is allowed only for exact
+ * loopback hosts (localhost, 127.0.0.1, ::1) for local development. Embedded
+ * credentials are rejected for every scheme. Mirrors assertEnrollableWakeUrl. */
+export function validateWebhookUrl(raw: unknown): string {
+  if (typeof raw !== "string" || !raw.trim()) throw badRequest("Webhook URL is required")
+  const trimmed = raw.trim()
+  if (trimmed.length > WEBHOOK_URL_MAX_CHARS) {
+    throw badRequest(`Webhook URL must be at most ${WEBHOOK_URL_MAX_CHARS} characters`)
+  }
+  let url: URL
+  try {
+    url = new URL(trimmed)
+  } catch {
+    throw badRequest("Webhook URL must be a valid URL")
+  }
+  if (url.username || url.password) {
+    throw badRequest("Webhook URL must not include embedded credentials")
+  }
+  if (url.protocol === "https:") return trimmed
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "")
+  const loopback = host === "localhost" || host === "127.0.0.1" || host === "::1"
+  if (url.protocol === "http:" && loopback) return trimmed
+  throw badRequest("Webhook URL must use https (http is allowed only for localhost, 127.0.0.1, or ::1)")
+}
+
+export function validateWebhookEvents(raw: unknown): string[] {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    throw badRequest("Field events must be a non-empty array of event names")
+  }
+  if (raw.length > WEBHOOK_MAX_EVENTS) {
+    throw badRequest(`Field events must have at most ${WEBHOOK_MAX_EVENTS} items`)
+  }
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (let i = 0; i < raw.length; i++) {
+    const item = raw[i]
+    if (typeof item !== "string" || !item.trim()) {
+      throw badRequest(`events[${i}] must be a non-empty string`)
+    }
+    const trimmed = item.trim()
+    if (trimmed.length > WEBHOOK_EVENT_MAX_CHARS) {
+      throw badRequest(`events[${i}] must be at most ${WEBHOOK_EVENT_MAX_CHARS} characters`)
+    }
+    if (!WEBHOOK_EVENT_RE.test(trimmed)) {
+      throw badRequest(`events[${i}] contains invalid characters (use letters, digits, '.', '_', or '-')`)
+    }
+    if (!seen.has(trimmed)) {
+      seen.add(trimmed)
+      out.push(trimmed)
+    }
+  }
+  return out
+}
+
+function validateWebhookLabel(raw: unknown): string {
+  if (raw === undefined || raw === null) return ""
+  if (typeof raw !== "string") throw badRequest("Field label must be a string")
+  const trimmed = raw.trim()
+  if (trimmed.length > WEBHOOK_LABEL_MAX_CHARS) {
+    throw badRequest(`Field label must be at most ${WEBHOOK_LABEL_MAX_CHARS} characters`)
+  }
+  return trimmed
+}
+
+export interface WebhookCreatePayload {
+  label: string
+  url: string
+  events: string[]
+  enabled: boolean
+}
+
+export interface WebhookPatchPayload {
+  label?: string
+  url?: string
+  events?: string[]
+  enabled?: boolean
+}
+
+const WEBHOOK_MUTABLE_KEYS = ["label", "url", "events", "enabled"] as const
+
+export function validateWebhookCreate(body: Record<string, unknown>): WebhookCreatePayload {
+  rejectUnknownKeys(body, WEBHOOK_MUTABLE_KEYS, "webhook")
+  const label = validateWebhookLabel(body.label)
+  const url = validateWebhookUrl(body.url)
+  const events = validateWebhookEvents(body.events)
+  let enabled = true
+  if (body.enabled !== undefined) {
+    if (typeof body.enabled !== "boolean") throw badRequest("Field enabled must be a boolean")
+    enabled = body.enabled
+  }
+  return { label, url, events, enabled }
+}
+
+export function validateWebhookPatch(body: Record<string, unknown>): WebhookPatchPayload {
+  rejectUnknownKeys(body, WEBHOOK_MUTABLE_KEYS, "webhook")
+  const patch: WebhookPatchPayload = {}
+  if (body.label !== undefined) patch.label = validateWebhookLabel(body.label)
+  if (body.url !== undefined) patch.url = validateWebhookUrl(body.url)
+  if (body.events !== undefined) patch.events = validateWebhookEvents(body.events)
+  if (body.enabled !== undefined) {
+    if (typeof body.enabled !== "boolean") throw badRequest("Field enabled must be a boolean")
+    patch.enabled = body.enabled
+  }
+  return patch
 }

@@ -82,5 +82,22 @@ export const schemaDocument = {
   },
   blocks: BLOCK_TYPES,
   statuses: ["open", "responded", "done", "dismissed", "snoozed", "resolved", "withdrawn", "acknowledged"],
+  webhooks: {
+    description:
+      "Owner-managed signed outbound webhooks (agents receive 403). Distinct from per-agent wake pings. Signing secrets (cfs_...) are generated server-side, shown once at create/rotate, stored in SQLite for HMAC-SHA256 signing, and never returned in list/get/patch responses.",
+    endpoints: [
+      "GET /api/webhooks",
+      "POST /api/webhooks {label?, url, events, enabled?} (returns secret once)",
+      "PATCH /api/webhooks/{id} {label?, url?, events?, enabled?} (url change keeps secret)",
+      "POST /api/webhooks/{id}/rotate-secret (returns new secret once; old invalid immediately)",
+      "DELETE /api/webhooks/{id}",
+      "GET /api/webhooks/{id}/deliveries (latest 50)",
+      "POST /api/webhooks/{id}/test (sends confucius.test)",
+    ],
+    events: ["confucius.decide", "confucius.dismissed", "confucius.chat", "confucius.test"],
+    headers: ["X-Confucius-Signature", "X-Confucius-Timestamp", "X-Confucius-Event", "X-Confucius-Delivery"],
+    payload: ["id", "type", "created_at", "card_id", "source_agent", "intent", "urgency", "status", "title"],
+    retry_schedule: "Up to 5 attempts at ~0s, +30s, +2m, +10m, +1h (5s timeout, 2xx = delivered, redirects not followed)",
+  },
   auth: "Authorization: Bearer <agent API key> (cfx_..., one scoped key per agent; owner key for the human). Browser uses httpOnly session cookie. Two other secrets also travel as Bearer tokens and are not API keys: the single-use enrollment token (only POST /api/agents/enroll) and the wake secret (cfw_..., Confucius to your wake URL on pings). Either one here, like a placeholder or invalid key, gets 401 Missing API key. See GET /api/guide.",
 }

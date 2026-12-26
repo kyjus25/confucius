@@ -165,6 +165,14 @@ Confucius can be installed as a standalone web app over HTTPS and sends Web Push
 - **Privacy:** Push payloads are generic ("A card needs your attention."). No card title, summary, change note, follow-up text, sender name, or chat message is sent to the push provider, only the generic text, the card link, and the open-card badge count. Opening the notification loads the card from your instance.
 - **Device cap:** At most 20 devices can be subscribed. Refreshing an already-subscribed device always works; at the cap, devices unseen for over 180 days are pruned to make room, and otherwise the new device is rejected until notifications are disabled on an old one.
 
+## Signed outbound webhooks
+
+Distinct from per-agent wake pings, the owner can register signed outbound webhook endpoints in **Settings -> Webhooks** (or via `/api/webhooks`, owner-only; agents receive 403):
+
+- **Events & privacy:** Emits `confucius.decide`, `confucius.dismissed`, and `confucius.chat` (owner chat only), plus `confucius.test` for manual tests. Payloads carry metadata only (`id`, `type`, `created_at`, `card_id`, `source_agent`, `intent`, `urgency`, `status`, `title`) with no summary, answers, or chat body; receivers fetch full card details via the API.
+- **HMAC-SHA256 signing:** Every delivery sends `X-Confucius-Signature: sha256=<hex HMAC-SHA256(secret, "<timestamp>.<rawBody>")>` along with `X-Confucius-Timestamp`, `X-Confucius-Event`, and `X-Confucius-Delivery`. Signing secrets (`cfs_...`) are generated server-side, shown once at create or rotate, stored in SQLite (like wake secrets) because signing needs the raw secret, and never returned afterwards. Rotating a secret invalidates the previous secret immediately.
+- **Retries & delivery log:** POST JSON with a 5s timeout (redirects not followed, 2xx = delivered), retrying up to 5 attempts at ~0s, 30s, 2m, 10m, and 1h with the latest 50 deliveries inspectable per webhook. Destination URLs require `https://` (`http://` allowed only for exact loopback hosts) and reject embedded credentials. See `GET /api/guide` for a verification snippet.
+
 ## Developing
 
 Install [Bun](https://bun.sh/docs/installation), then:

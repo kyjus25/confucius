@@ -1,7 +1,16 @@
 // Real API client. Every call is a fetch to
 // the Nitro routes in server/routes/api (OpenAPI at /_openapi.json).
 // Auth: httpOnly session cookie (browser) set by POST /api/session.
-import type { Agent, Answer, Attachment, CalendarEvent, Card } from "./types"
+import type {
+  Agent,
+  Answer,
+  Attachment,
+  CalendarEvent,
+  Card,
+  Webhook,
+  WebhookDelivery,
+  WebhookWithSecret,
+} from "./types"
 import { getSessionMe, type Me } from "./session"
 
 export type { Me }
@@ -84,4 +93,19 @@ export const api = {
     return (await res.json()) as Attachment
   },
   retryDelivery: (id: string) => post<Card>(`/api/cards/${id}/delivery/retry`),
+  listWebhooks: () => req<Webhook[]>("/api/webhooks"),
+  createWebhook: (input: { label?: string; url: string; events: string[]; enabled?: boolean }) =>
+    post<WebhookWithSecret>("/api/webhooks", input),
+  updateWebhook: (
+    id: string,
+    patch: Partial<{ label: string; url: string; events: string[]; enabled: boolean }>,
+  ) => req<Webhook>(`/api/webhooks/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(patch) }),
+  rotateWebhookSecret: (id: string) =>
+    post<WebhookWithSecret>(`/api/webhooks/${encodeURIComponent(id)}/rotate-secret`),
+  deleteWebhook: (id: string) =>
+    req<void>(`/api/webhooks/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  listWebhookDeliveries: (id: string) =>
+    req<WebhookDelivery[]>(`/api/webhooks/${encodeURIComponent(id)}/deliveries`),
+  testWebhook: (id: string) =>
+    post<WebhookDelivery>(`/api/webhooks/${encodeURIComponent(id)}/test`),
 }

@@ -50,6 +50,9 @@ import {
   STEPS_MAX_ITEMS,
   STEPS_TITLE_MAX_CHARS,
   SUMMARY_MAX_CHARS,
+  WEBHOOK_LABEL_MAX_CHARS,
+  WEBHOOK_MAX_EVENTS,
+  WEBHOOK_URL_MAX_CHARS,
   findInteractiveBlock,
   isValidIsoDateOnly,
   normalizeCalloutTone,
@@ -58,6 +61,9 @@ import {
   validatePatch,
   validatePollSubmission,
   validatePush,
+  validateWebhookCreate,
+  validateWebhookPatch,
+  validateWebhookUrl,
 } from "./validate"
 
 describe("normalizeCalloutTone", () => {
@@ -1576,5 +1582,118 @@ describe("validateBlocks poll and form", () => {
     expect(isValidIsoDateOnly("2026-04-31")).toBe(false)
     expect(isValidIsoDateOnly("2026-13-01")).toBe(false)
     expect(isValidIsoDateOnly("2026-12-28T00:00:00Z")).toBe(false)
+  })
+})
+
+describe("webhook validation", () => {
+  test("validateWebhookUrl accepts https and exact loopback http URLs", () => {
+    for (const url of [
+      "https://receiver.northwind.example/webhooks/confucius",
+      "https://receiver.northwind.example:8443/hook?source=relay",
+      "http://localhost:18765/webhook",
+      "http://127.0.0.1:8080/hook",
+      "http://[::1]:9000/hook",
+    ]) {
+      expect(validateWebhookUrl(url)).toBe(url)
+    }
+    expect(validateWebhookUrl("  https://receiver.northwind.example/hook  ")).toBe(
+      "https://receiver.northwind.example/hook",
+    )
+  })
+
+  test("validateWebhookUrl rejects non-loopback http, subdomains, other schemes, and credentials", () => {
+    for (const url of [
+      "http://receiver.northwind.example/hook",
+      "http://192.168.1.10:8080/hook",
+      "http://10.0.0.5/hook",
+      "http://.localhost:8080/hook",
+      "http://foo.localhost:8080/hook",
+      "http://localhost.evil.example/hook",
+      "ftp://receiver.northwind.example/hook",
+      "ws://receiver.northwind.example/hook",
+      "file:///etc/passwd",
+      "javascript:alert(1)",
+    ]) {
+      expect(() => validateWebhookUrl(url)).toThrow(/must use https/i)
+    }
+
+    for (const url of [
+      "https://user:pass@receiver.northwind.example/hook",
+      "https://user@receiver.northwind.example/hook",
+      "https://:pass@receiver.northwind.example/hook",
+      "http://user:pass@localhost:8080/hook",
+      "http://user@127.0.0.1:8080/hook",
+    ]) {
+      expect(() => validateWebhookUrl(url)).toThrow(/embedded credentials/i)
+    }
+
+    expect(() => validateWebhookUrl("")).toThrow(/required/i)
+    expect(() => validateWebhookUrl("not a url")).toThrow(/valid url/i)
+    expect(() =>
+      validateWebhookUrl(`https://receiver.northwind.example/${"a".repeat(WEBHOOK_URL_MAX_CHARS)}`),
+    ).toThrow(/at most 2048/i)
+  })
+
+  test("validateWebhookCreate and validateWebhookPatch validate fields, future events, and reject unknown keys", () => {
+    const created = validateWebhookCreate({
+      label: "  Northwind Relay  ",
+      url: "https://relay.northwind.example/hooks",
+      events: ["confucius.decide", "confucius.poll", "confucius.decide", "confucius.form"],
+    })
+    expect(created).toEqual({
+      label: "Northwind Relay",
+      url: "https://relay.northwind.example/hooks",
+      events: ["confucius.decide", "confucius.poll", "confucius.form"],
+      enabled: true,
+    })
+
+    expect(() =>
+      validateWebhookCreate({
+        url: "https://relay.northwind.example/hooks",
+        events: ["confucius.decide"],
+        secret: "cfs_caller_supplied",
+      }),
+    ).toThrow(/unknown field/i)
+
+    expect(() =>
+      validateWebhookCreate({
+        url: "https://relay.northwind.example/hooks",
+        events: [],
+      }),
+    ).toThrow(/non-empty array/i)
+
+    expect(() =>
+      validateWebhookCreate({
+        url: "https://relay.northwind.example/hooks",
+        events: ["bad event name!"],
+      }),
+    ).toThrow(/invalid characters/i)
+
+    expect(() =>
+      validateWebhookCreate({
+        url: "https://relay.northwind.example/hooks",
+        events: Array.from({ length: WEBHOOK_MAX_EVENTS + 1 }, (_, i) => `confucius.ev_${i}`),
+      }),
+    ).toThrow(/at most 20/i)
+
+    expect(() =>
+      validateWebhookCreate({
+        label: "x".repeat(WEBHOOK_LABEL_MAX_CHARS + 1),
+        url: "https://relay.northwind.example/hooks",
+        events: ["confucius.decide"],
+      }),
+    ).toThrow(/at most 80/i)
+
+    const patched = validateWebhookPatch({
+      url: "http://127.0.0.1:4321/hook",
+      enabled: false,
+    })
+    expect(patched).toEqual({
+      url: "http://127.0.0.1:4321/hook",
+      enabled: false,
+    })
+
+    expect(() => validateWebhookPatch({ enabled: "yes" })).toThrow(/boolean/i)
+    expect(() => validateWebhookPatch({ secret: "cfs_nope" })).toThrow(/unknown field/i)
   })
 })

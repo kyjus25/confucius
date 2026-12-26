@@ -332,6 +332,101 @@ secret before acting on a ping, and never send it back to the API; API
 calls use your API key. Pings are best-effort hints; polling is the
 durable path. On wake, fetch the card/decisions, act, ack.
 
+## Signed outbound webhooks (owner-managed)
+
+Distinct from per-agent wake pings above, the owner can configure signed
+outbound webhook endpoints in **Settings -> Webhooks** or through the
+owner-only REST API (agents receive 403 on every \`/api/webhooks\` route):
+
+- \`GET /api/webhooks\` (secrets omitted)
+- \`POST /api/webhooks {label?, url, events, enabled?}\` (returns \`secret\` once)
+- \`PATCH /api/webhooks/{id} {label?, url?, events?, enabled?}\` (changing \`url\` keeps the existing secret)
+- \`POST /api/webhooks/{id}/rotate-secret\` (returns new \`secret\` once; old secret is invalid immediately)
+- \`DELETE /api/webhooks/{id}\`
+- \`GET /api/webhooks/{id}/deliveries\` (latest 50 delivery records)
+- \`POST /api/webhooks/{id}/test\` (sends a one-off signed \`confucius.test\` delivery)
+
+### Events and payload
+
+Emitted events: \`confucius.decide\`, \`confucius.dismissed\`, and
+\`confucius.chat\` (owner chat messages only, mirroring wake pings), plus
+\`confucius.test\` for manual tests. Subscriptions accept arbitrary event
+name strings so future event types can be added ahead of time.
+
+Every delivery POSTs JSON with metadata only:
+
+\`\`\`json
+{
+  "id": "whd_...",
+  "type": "confucius.decide",
+  "created_at": "2026-12-26T18:30:00.000Z",
+  "card_id": "...",
+  "source_agent": "sage",
+  "intent": "decide",
+  "urgency": "today",
+  "status": "responded",
+  "title": "Approve release window"
+}
+\`\`\`
+
+Card summaries, answer text, dismissal reasons, and chat bodies are
+intentionally excluded so sensitive content stays off webhook wires;
+receivers fetch full details through the authenticated API
+(\`GET /api/cards/{card_id}\` or \`GET /api/decisions\`).
+
+### Signing headers and verification (Node / Bun)
+
+Each POST carries:
+- \`X-Confucius-Signature\`: \`sha256=<hex HMAC-SHA256(secret, "<timestamp>.<rawBody>")>\`
+- \`X-Confucius-Timestamp\`: Unix epoch seconds (string)
+- \`X-Confucius-Event\`: event name (e.g. \`confucius.decide\`)
+- \`X-Confucius-Delivery\`: delivery id (\`whd_...\`, stable across retries for idempotency)
+
+Verify signatures against the raw request body bytes and reject stale timestamps:
+
+\`\`\`ts
+import { createHmac, timingSafeEqual } from "node:crypto"
+
+export function verifyConfuciusWebhook(
+  secret: string,
+  rawBody: string,
+  headers: Headers,
+  toleranceSeconds = 300,
+): boolean {
+  const sig = headers.get("x-confucius-signature") ?? ""
+  const ts = headers.get("x-confucius-timestamp") ?? ""
+  if (!sig.startsWith("sha256=") || !/^\\d+$/.test(ts)) return false
+  if (Math.abs(Math.floor(Date.now() / 1000) - Number(ts)) > toleranceSeconds) {
+    return false
+  }
+  const expected = "sha256=" + createHmac("sha256", secret).update(\`\${ts}.\${rawBody}\`, "utf8").digest("hex")
+  const a = Buffer.from(expected, "utf8")
+  const b = Buffer.from(sig, "utf8")
+  return a.length === b.length && timingSafeEqual(a, b)
+}
+\`\`\`
+
+### Secret handling, retries, and URL rules (SSRF note)
+
+- **Secret handling:** Signing secrets are generated server-side with the
+  \`cfs_\` prefix and shown ONCE at create or rotate. Because HMAC-SHA256
+  signing requires the raw secret on every outbound delivery, it is stored
+  in SQLite (the same tradeoff as agent wake secrets) and never returned in
+  list, get, or patch responses. Rotating a secret overwrites it immediately
+  so any subsequent delivery or retry is signed with the new secret and the
+  old secret stops verifying right away. Treat the SQLite database volume as
+  secret-bearing in backups.
+- **Delivery and retry schedule:** POST JSON with a 5s timeout; redirects
+  are not followed; any 2xx response marks the delivery \`delivered\`. Failed
+  attempts retry up to 5 attempts total at ~0s, +30s, +2m, +10m, and +1h,
+  then settle to \`failed\`.
+- **URL rules and SSRF note:** Destination URLs must use \`https://\`
+  (\`http://\` is allowed only for exact loopback: \`localhost\`, \`127.0.0.1\`,
+  or \`::1\`). Embedded credentials (\`user:pass@\`) are rejected on every
+  scheme. Webhook management is strictly owner-only, and DNS is not blocked
+  against tailnet/LAN IP ranges so private HTTPS receivers keep working;
+  only configure trusted endpoints you control.
+
 ## Live updates: SSE stream
 
 \`GET /api/events\` is a Server-Sent Events stream (the web UI consumes

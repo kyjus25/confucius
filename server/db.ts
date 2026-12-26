@@ -8,7 +8,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { publishLive } from "./events"
 
-export const DB_SCHEMA_VERSION = 7
+export const DB_SCHEMA_VERSION = 8
 
 const g = globalThis as typeof globalThis & {
   __confuciusDb?: Database
@@ -219,6 +219,36 @@ CREATE TABLE IF NOT EXISTS block_submissions (
   PRIMARY KEY (card_id, block_id)
 );
 CREATE INDEX IF NOT EXISTS idx_block_submissions_card ON block_submissions(card_id);
+-- Owner-managed signed outbound webhooks (distinct from per-agent wake pings).
+-- Signing secrets (cfs_...) are stored plaintext in SQLite because HMAC-SHA256
+-- signing requires the raw secret on every outbound delivery, mirroring how
+-- wake_token / wake_targets.secret are stored. Secrets are never returned by
+-- any API endpoint after creation or rotation.
+CREATE TABLE IF NOT EXISTS webhooks (
+  id TEXT PRIMARY KEY,
+  label TEXT NOT NULL DEFAULT '',
+  url TEXT NOT NULL,
+  secret TEXT NOT NULL,
+  events TEXT NOT NULL DEFAULT '[]',
+  enabled INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS webhook_deliveries (
+  id TEXT PRIMARY KEY,
+  webhook_id TEXT NOT NULL REFERENCES webhooks(id) ON DELETE CASCADE,
+  event_type TEXT NOT NULL,
+  card_id TEXT,
+  payload TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'delivered', 'failed')),
+  attempts INTEGER NOT NULL DEFAULT 0,
+  last_status_code INTEGER,
+  last_error TEXT,
+  next_retry_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_webhook ON webhook_deliveries(webhook_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_retry ON webhook_deliveries(status, next_retry_at);
 `
 
 export interface AgentSeed {
@@ -799,8 +829,8 @@ export function wipeEverything(): void {
   const tx = db.transaction(() => {
     for (const table of [
       "block_submissions", "events", "attachments", "chat_messages", "card_responses", "card_history",
-      "cards", "api_keys", "enrollment_tokens", "wake_targets", "push_subscriptions",
-      "agents", "users", "meta",
+      "cards", "api_keys", "enrollment_tokens", "webhook_deliveries", "webhooks",
+      "wake_targets", "push_subscriptions", "agents", "users", "meta",
     ]) db.exec(`DELETE FROM ${table}`)
     db.exec("DELETE FROM sqlite_sequence")
     db.prepare("INSERT INTO meta (key, value) VALUES ('schema_version', ?)").run(String(DB_SCHEMA_VERSION))

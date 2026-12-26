@@ -104,8 +104,8 @@ const sampleForm: Block = {
 }
 
 describe("block_submissions migration and persistence", () => {
-  test("DB_SCHEMA_VERSION is 7 and migration creates block_submissions table with composite PK", () => {
-    expect(db.DB_SCHEMA_VERSION).toBe(7)
+  test("DB_SCHEMA_VERSION is 7+ and migration creates block_submissions table with composite PK", () => {
+    expect(db.DB_SCHEMA_VERSION).toBeGreaterThanOrEqual(7)
     const conn = db.ensureMigrated()
     const cols = conn.prepare("PRAGMA table_info(block_submissions)").all() as { name: string; pk: number }[]
     expect(cols.map((c) => c.name)).toEqual(["card_id", "block_id", "kind", "payload", "created_at", "updated_at"])
@@ -120,7 +120,7 @@ describe("block_submissions migration and persistence", () => {
     const upgradedCols = upgraded.prepare("PRAGMA table_info(block_submissions)").all() as { name: string }[]
     expect(upgradedCols.map((c) => c.name)).toContain("block_id")
     const versionRow = upgraded.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as { value: string }
-    expect(versionRow.value).toBe("7")
+    expect(versionRow.value).toBe(String(db.DB_SCHEMA_VERSION))
   })
 
   test("agent re-push and patch of components never wipe stored block_submissions", () => {
