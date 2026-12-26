@@ -142,21 +142,34 @@ export function pushUrgencyFor(urgency: Card["urgency"]): "high" | "normal" {
 // loads the card from this instance. The service worker enforces the same
 // generic text on display, so even a stale in-flight payload cannot show
 // card content.
-const GENERIC_PUSH_BODIES: Record<PushKind, string> = {
-  card: "A card needs your attention.",
-  chat: "New message on a card.",
-  "follow-up": "Follow-up questions are waiting.",
-  test: "Push notifications are working on this device.",
+const GENERIC_PUSH_COPY: Record<PushKind, { title: string; body: string }> = {
+  card: {
+    title: "Needs your attention",
+    body: "A card is waiting in your inbox.",
+  },
+  chat: {
+    title: "New message",
+    body: "An agent replied on a card.",
+  },
+  "follow-up": {
+    title: "Follow-up questions",
+    body: "An agent needs more from you.",
+  },
+  test: {
+    title: "Push test",
+    body: "Push notifications are working on this device.",
+  },
 }
 
 function genericPayload(kind: PushKind, url: string, tag: string, badgeCount: number, cardId?: string): PushNotificationPayload {
+  const { title, body } = GENERIC_PUSH_COPY[kind]
   return {
-    title: "Confucius",
-    body: GENERIC_PUSH_BODIES[kind],
+    title,
+    body,
     url,
     tag,
-    icon: "/icon-192.png",
-    badge: "/badge-96.png",
+    icon: "/icon-192-v2.png",
+    badge: "/badge-96-v2.png",
     badgeCount,
     kind,
     ...(cardId ? { cardId } : {}),

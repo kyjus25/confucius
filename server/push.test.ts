@@ -8,6 +8,7 @@ import { DB_SCHEMA_VERSION, ensureMigrated, resetDbForTest, vapidKeysPath, wipeE
 import {
   buildCardPushPayload,
   buildChatPushPayload,
+  buildTestPushPayload,
   countPushSubscriptions,
   deletePushSubscription,
   deriveVapidSubjectFromRequest,
@@ -286,16 +287,17 @@ describe("push payload building and truncation", () => {
     })
     const p1 = buildCardPushPayload(c, 4)
     expect(p1).toEqual({
-      title: "Confucius",
-      body: "A card needs your attention.",
+      title: "Needs your attention",
+      body: "A card is waiting in your inbox.",
       url: "/cards/card-123",
       tag: "card:card-123",
-      icon: "/icon-192.png",
-      badge: "/badge-96.png",
+      icon: "/icon-192-v2.png",
+      badge: "/badge-96-v2.png",
       badgeCount: 4,
       kind: "card",
       cardId: "card-123",
     })
+    expect(p1.title).not.toBe("Confucius")
     const serialized = JSON.stringify(p1)
     expect(serialized).not.toContain("Deploy v2.4")
     expect(serialized).not.toContain("Build passed")
@@ -303,7 +305,11 @@ describe("push payload building and truncation", () => {
     expect(serialized).not.toContain(c.title)
 
     const followUp = buildCardPushPayload(c, 2, { kind: "follow-up" })
-    expect(followUp.body).toBe("Follow-up questions are waiting.")
+    expect(followUp.title).toBe("Follow-up questions")
+    expect(followUp.title).not.toBe("Confucius")
+    expect(followUp.body).toBe("An agent needs more from you.")
+    expect(followUp.icon).toBe("/icon-192-v2.png")
+    expect(followUp.badge).toBe("/badge-96-v2.png")
     expect(followUp.kind).toBe("follow-up")
     expect(JSON.stringify(followUp)).not.toContain("Deploy")
   })
@@ -311,13 +317,44 @@ describe("push payload building and truncation", () => {
   test("buildChatPushPayload is generic and carries no sender or message", () => {
     const c = sampleCard({ short_title: "Deploy v2.4" })
     const p1 = buildChatPushPayload(c, 3)
-    expect(p1.title).toBe("Confucius")
-    expect(p1.body).toBe("New message on a card.")
+    expect(p1.title).toBe("New message")
+    expect(p1.title).not.toBe("Confucius")
+    expect(p1.body).toBe("An agent replied on a card.")
     expect(p1.url).toBe("/cards/card-123")
     expect(p1.tag).toBe("card:card-123")
+    expect(p1.icon).toBe("/icon-192-v2.png")
+    expect(p1.badge).toBe("/badge-96-v2.png")
     expect(p1.badgeCount).toBe(3)
     expect(p1.kind).toBe("chat")
     expect(JSON.stringify(p1)).not.toContain("Deploy")
+  })
+
+  test("buildTestPushPayload uses distinct non-app-name title and versioned icons", () => {
+    const p = buildTestPushPayload(5)
+    expect(p).toEqual({
+      title: "Push test",
+      body: "Push notifications are working on this device.",
+      url: "/settings",
+      tag: "confucius:test",
+      icon: "/icon-192-v2.png",
+      badge: "/badge-96-v2.png",
+      badgeCount: 5,
+      kind: "test",
+    })
+    expect(p.title).not.toBe("Confucius")
+  })
+
+  test("no push payload title duplicates the app name", () => {
+    const c = sampleCard()
+    const payloads = [
+      buildCardPushPayload(c, 1),
+      buildCardPushPayload(c, 1, { kind: "follow-up" }),
+      buildChatPushPayload(c, 1),
+      buildTestPushPayload(1),
+    ]
+    for (const payload of payloads) {
+      expect(payload.title).not.toBe("Confucius")
+    }
   })
 })
 

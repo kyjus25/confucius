@@ -1,5 +1,6 @@
-// Generate PWA PNG icons from the public/favicon.svg sunrise design using only
-// Bun/Node stdlib (node:zlib). Re-run with: bun scripts/generate-icons.ts
+// Generate PWA PNG icons and favicon.ico from the public/favicon.svg sunrise
+// design using only Bun/Node stdlib (node:zlib). Re-run with:
+// bun scripts/generate-icons.ts
 
 import { deflateSync } from "node:zlib"
 import { writeFileSync } from "node:fs"
@@ -154,13 +155,44 @@ function render(size: number, variant: Variant): Uint8Array {
   return encodePng(size, size, rgba)
 }
 
+function encodeIco(entries: { size: number; png: Uint8Array }[]): Uint8Array {
+  const headerSize = 6
+  const dirEntrySize = 16
+  const dataStart = headerSize + entries.length * dirEntrySize
+  let totalSize = dataStart
+  for (const entry of entries) totalSize += entry.png.length
+
+  const out = new Uint8Array(totalSize)
+  const view = new DataView(out.buffer)
+  view.setUint16(0, 0, true) // reserved
+  view.setUint16(2, 1, true) // type: ICO
+  view.setUint16(4, entries.length, true) // image count
+
+  let offset = dataStart
+  for (let i = 0; i < entries.length; i++) {
+    const { size, png } = entries[i]
+    const dirOff = headerSize + i * dirEntrySize
+    out[dirOff] = size >= 256 ? 0 : size
+    out[dirOff + 1] = size >= 256 ? 0 : size
+    out[dirOff + 2] = 0 // color palette count
+    out[dirOff + 3] = 0 // reserved
+    view.setUint16(dirOff + 4, 1, true) // color planes
+    view.setUint16(dirOff + 6, 32, true) // bits per pixel (RGBA)
+    view.setUint32(dirOff + 8, png.length, true) // image data size
+    view.setUint32(dirOff + 12, offset, true) // offset from start of file
+    out.set(png, offset)
+    offset += png.length
+  }
+  return out
+}
+
 const publicDir = join(import.meta.dir, "..", "public")
 const targets: [string, number, Variant][] = [
-  ["icon-192.png", 192, "standard"],
-  ["icon-512.png", 512, "standard"],
-  ["icon-maskable-512.png", 512, "maskable"],
-  ["apple-touch-icon.png", 180, "apple"],
-  ["badge-96.png", 96, "badge"],
+  ["icon-192-v2.png", 192, "standard"],
+  ["icon-512-v2.png", 512, "standard"],
+  ["icon-maskable-512-v2.png", 512, "maskable"],
+  ["apple-touch-icon-v2.png", 180, "apple"],
+  ["badge-96-v2.png", 96, "badge"],
 ]
 
 for (const [name, size, variant] of targets) {
@@ -168,3 +200,8 @@ for (const [name, size, variant] of targets) {
   writeFileSync(join(publicDir, name), png)
   console.log(`wrote public/${name} (${size}x${size}, ${png.length} bytes)`)
 }
+
+const icoEntries = [32, 16].map((size) => ({ size, png: render(size, "standard") }))
+const ico = encodeIco(icoEntries)
+writeFileSync(join(publicDir, "favicon.ico"), ico)
+console.log(`wrote public/favicon.ico (32x32 + 16x16, ${ico.length} bytes)`)

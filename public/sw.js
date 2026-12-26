@@ -38,11 +38,28 @@ function sameByteArray(a, b) {
 // instance when the notification is opened, never carried in the push
 // payload. Display text is chosen here from the payload kind alone, so a
 // stale payload that still contains card text cannot surface it.
-const GENERIC_PUSH_BODIES = {
-  card: "A card needs your attention.",
-  chat: "New message on a card.",
-  "follow-up": "Follow-up questions are waiting.",
-  test: "Push notifications are working on this device.",
+const GENERIC_PUSH_COPY = {
+  card: {
+    title: "Needs your attention",
+    body: "A card is waiting in your inbox.",
+  },
+  chat: {
+    title: "New message",
+    body: "An agent replied on a card.",
+  },
+  "follow-up": {
+    title: "Follow-up questions",
+    body: "An agent needs more from you.",
+  },
+  test: {
+    title: "Push test",
+    body: "Push notifications are working on this device.",
+  },
+}
+
+const FALLBACK_PUSH_COPY = {
+  title: "Something needs attention",
+  body: "Open the app to take a look.",
 }
 
 self.addEventListener("push", (event) => {
@@ -55,21 +72,20 @@ self.addEventListener("push", (event) => {
     }
   }
 
-  const title = "Confucius"
-  const body =
-    typeof payload.kind === "string" && Object.hasOwn(GENERIC_PUSH_BODIES, payload.kind)
-      ? GENERIC_PUSH_BODIES[payload.kind]
-      : "Open Confucius to see what needs attention."
+  const copy =
+    typeof payload.kind === "string" && Object.hasOwn(GENERIC_PUSH_COPY, payload.kind)
+      ? GENERIC_PUSH_COPY[payload.kind]
+      : FALLBACK_PUSH_COPY
   const options = {
-    body,
-    icon: payload.icon || "/icon-192.png",
-    badge: payload.badge || "/badge-96.png",
+    body: copy.body,
+    icon: payload.icon || "/icon-192-v2.png",
+    badge: payload.badge || "/badge-96-v2.png",
     tag: payload.tag || undefined,
     renotify: Boolean(payload.tag),
     data: { url: payload.url || "/" },
   }
 
-  const tasks = [self.registration.showNotification(title, options)]
+  const tasks = [self.registration.showNotification(copy.title, options)]
   if (typeof payload.badgeCount === "number" && self.navigator) {
     if (payload.badgeCount > 0 && typeof self.navigator.setAppBadge === "function") {
       tasks.push(self.navigator.setAppBadge(payload.badgeCount).catch(() => {}))
