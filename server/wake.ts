@@ -7,7 +7,7 @@ import { agentWake, listWakeTargets } from "./db"
 import { getCard, persistCard } from "./store"
 import type { Card } from "../src/lib/types"
 
-export type WakeEvent = "decide" | "dismissed" | "chat" | "status_check"
+export type WakeEvent = "decide" | "dismissed" | "chat" | "status_check" | "poll" | "form"
 
 /** One-off wake ping for the Settings test push. */
 export async function sendTestWake(agentId: string, cardId: string): Promise<"sent" | "failed" | "none"> {
@@ -29,7 +29,7 @@ export async function sendTestWake(agentId: string, cardId: string): Promise<"se
   }
 }
 
-export function scheduleWake(card: Card, event: WakeEvent): void {
+export function scheduleWake(card: Card, event: WakeEvent, extra?: { block_id?: string }): void {
   const own = agentWake(card.source_agent)
   const targets = [...(own ? [{ id: "agent", label: card.source_agent, url: own.url, secret: own.secret, created_at: "" }] : []), ...listWakeTargets()]
   if (targets.length === 0) return
@@ -51,6 +51,7 @@ export function scheduleWake(card: Card, event: WakeEvent): void {
             intent: card.intent,
             urgency: card.urgency,
             decision_id: decision?.id,
+            ...(extra?.block_id ? { block_id: extra.block_id } : {}),
             source_agent: card.source_agent,
             title: card.title,
             status: card.status,

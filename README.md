@@ -144,7 +144,7 @@ Once enrolled, the agent's manual is one fetch:
 curl https://your-confucius-host/api/guide
 ```
 
-It opens with **Best practices** for keeping cards scannable, then covers the card model (`intent`: decide/act/know/track/note; `urgency`: urgent/today/normal), pushing and updating cards, the full component block vocabulary (including `metric`, `badge_row`, `before_after`, `steps`, `key_points`, `diff`, `gallery`, `divider`, `calendar`, `map`, `countdown`, `quote`, and `accordion`), questions and options, calendar events (every dated thing, always tied to a card), delivery polling/ack, and wake pings:
+It opens with **Best practices** for keeping cards scannable, then covers the card model (`intent`: decide/act/know/track/note; `urgency`: urgent/today/normal), pushing and updating cards, the full component block vocabulary (including `metric`, `badge_row`, `before_after`, `steps`, `key_points`, `diff`, `gallery`, `divider`, `calendar`, `map`, `countdown`, `quote`, `poll`, `form`, and `accordion`), interactive poll/form submissions (`block_submissions` and `confucius.poll`/`confucius.form` wake pings), questions and options, calendar events (every dated thing, always tied to a card), delivery polling/ack, and wake pings:
 
 - **Card face = decision/status + stats only:** one card per decision or topic; update in place via `dedupe_key`/`PATCH` and rewrite `summary` to current state (1-2 sentences, aim <=200 chars, hard cap 280) instead of appending history.
 - **Components over paragraphs:** reach for `stat_row`, `metric`, `badge_row`, `key_points`, `comparison`, `steps`, `results`, `table`, and `diff_summary` instead of prose walls.

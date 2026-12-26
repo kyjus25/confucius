@@ -48,6 +48,23 @@ export const GALLERY_TITLE_MAX_CHARS = 80
 export const GALLERY_ALT_MAX_CHARS = 200
 export const GALLERY_CAPTION_MAX_CHARS = 200
 
+export const BLOCK_ID_MAX_CHARS = 64
+export const BLOCK_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/
+export const POLL_MIN_OPTIONS = 2
+export const POLL_MAX_OPTIONS = 8
+export const POLL_QUESTION_MAX_CHARS = 200
+export const POLL_OPTION_LABEL_MAX_CHARS = 80
+export const POLL_OPTION_DETAIL_MAX_CHARS = 200
+export const FORM_TITLE_MAX_CHARS = 120
+export const FORM_MIN_FIELDS = 1
+export const FORM_MAX_FIELDS = 12
+export const FORM_FIELD_LABEL_MAX_CHARS = 80
+export const FORM_SELECT_MIN_OPTIONS = 2
+export const FORM_SELECT_MAX_OPTIONS = 12
+export const FORM_SELECT_OPTION_MAX_CHARS = 80
+export const FORM_PLACEHOLDER_MAX_CHARS = 120
+export const FORM_TEXT_ANSWER_MAX_CHARS = 2000
+
 export type AgentId = "sage" | "atlas" | "wren" | "pm-check" | "pr-watcher" | "e2e-watcher" | "orin" | (string & {})
 
 /** Intent drives placement: decide/act land in the inbox (needs
@@ -118,6 +135,66 @@ export interface BeforeAfterSide {
   body?: string
   image?: BeforeAfterImage
 }
+
+export interface PollOption {
+  id: string
+  label: string
+  detail?: string
+}
+
+export type PollBlock = {
+  type: "poll"
+  id: string
+  question: string
+  options: PollOption[]
+  allow_change?: boolean
+}
+
+export type FormFieldType = "text" | "select" | "date"
+
+export interface FormField {
+  id: string
+  label: string
+  type: FormFieldType
+  required?: boolean
+  options?: string[]
+  placeholder?: string
+  maxLength?: number
+}
+
+export type FormBlock = {
+  type: "form"
+  id: string
+  title?: string
+  fields: FormField[]
+}
+
+export type BlockSubmissionKind = "poll" | "form"
+
+export interface PollSubmissionPayload {
+  optionId: string
+  optionLabel?: string
+}
+
+export interface FormSubmissionPayload {
+  answers: Record<string, string>
+}
+
+export type BlockSubmissionPayload = PollSubmissionPayload | FormSubmissionPayload
+
+export type BlockSubmission =
+  | {
+      block_id: string
+      kind: "poll"
+      payload: PollSubmissionPayload
+      updated_at: string
+    }
+  | {
+      block_id: string
+      kind: "form"
+      payload: FormSubmissionPayload
+      updated_at: string
+    }
 
 export interface Agent {
   id: AgentId
@@ -276,6 +353,8 @@ export type ContentBlock =
   | { type: "countdown"; label: string; target: string; start?: string; note?: string }
   | { type: "diff"; title?: string; language?: string; lines: DiffLine[] }
   | { type: "gallery"; title?: string; images: GalleryImage[] }
+  | PollBlock
+  | FormBlock
 
 export interface AccordionBlockItem {
   title: string
@@ -402,6 +481,8 @@ export interface Card {
   links: Link[]
   relates_to: Link[]
   components: Block[]
+  /** Server-stored owner submissions for interactive poll/form blocks, keyed by block_id. */
+  block_submissions?: BlockSubmission[]
   questions: Question[]
   responses: ResponseRound[]
   provenance: Provenance

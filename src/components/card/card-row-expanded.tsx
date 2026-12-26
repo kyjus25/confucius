@@ -5,6 +5,7 @@
 import * as React from "react"
 import { HelpCircleIcon, SparklesIcon } from "lucide-react"
 import type { Card } from "@/lib/types"
+import { useSubmitBlock } from "@/lib/queries"
 import { dateTime } from "@/lib/format"
 import { agentName } from "@/lib/agents"
 import { prepareCardDetail } from "@/lib/card-summary"
@@ -15,7 +16,9 @@ import { ChangeNote } from "./change-note"
 import { DismissButton, OptionButtons, RespondedPanel, SnoozeMenu, StatusCheckButton } from "./actions"
 
 export function CardRowExpanded({ card }: { card: Card }) {
+  const submitBlock = useSubmitBlock()
   const isFyi = card.intent === "know"
+  const frozen = card.status !== "open" && card.status !== "snoozed" && card.status !== "responded"
   const detail = React.useMemo(
     () => prepareCardDetail(card.summary, card.components),
     [card.summary, card.components],
@@ -26,6 +29,10 @@ export function CardRowExpanded({ card }: { card: Card }) {
     attachments: card.attachments,
     options: card.questions.flatMap((q) => q.options),
     disabled: card.status !== "open",
+    frozen,
+    blockSubmissions: card.block_submissions,
+    onSubmitBlock: (blockId: string, body: { optionId: string } | { answers: Record<string, string> }) =>
+      submitBlock.mutateAsync({ id: card.id, blockId, body }),
     confirmPicks: card.questions.length === 1,
     onPickOption: (optionId: string, value?: string) =>
       window.dispatchEvent(

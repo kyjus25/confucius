@@ -36,6 +36,7 @@ import type {
   BadgeTone,
   BeforeAfterSide,
   Block,
+  BlockSubmission,
   CalendarBlock,
   CalendarTone,
   DiffLine,
@@ -72,6 +73,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { LinkIcon } from "@/components/card/link-icon"
 import { ConfirmPickDialog, preloadDialogs, type PendingPick } from "@/components/card/lazy-dialogs"
 import { isExternalHref, sanitizeHref } from "@/lib/markdown"
+import { FormBlockView, PollBlockView } from "./interactive-blocks"
 import { Markdown, MarkdownLite } from "./markdown-lite"
 import {
   COUNTDOWN_BAD_MS,
@@ -112,6 +114,15 @@ export interface BlockContext {
   onPickOption?: (optionId: string, value?: string) => void
   confirmPicks?: boolean
   disabled?: boolean
+  /** True for terminal/frozen card statuses; interactive poll/form blocks render read-only. */
+  frozen?: boolean
+  /** Server-stored submissions for interactive poll/form blocks on this card. */
+  blockSubmissions?: BlockSubmission[]
+  /** Submit a poll vote or form response for a block on this card. */
+  onSubmitBlock?: (
+    blockId: string,
+    body: { optionId: string } | { answers: Record<string, string> },
+  ) => Promise<unknown>
 }
 
 export const toneText: Record<Tone, string> = {
@@ -1850,8 +1861,14 @@ export function BlockView({ block, context }: { block: Block; context?: BlockCon
       return <DiffBlock {...block} />
     case "gallery":
       return <GalleryBlock {...block} />
+    case "poll":
+      return <PollBlockView block={block} context={context} />
+    case "form":
+      return <FormBlockView block={block} context={context} />
     case "accordion":
       return <AccordionBlock items={block.items} context={context} />
+    default:
+      return null
   }
 }
 

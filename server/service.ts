@@ -11,6 +11,7 @@ import { listAgents, type Principal } from "./db"
 import {
   deleteCalendarEvent,
   findCardsByDedupe,
+  getBlockSubmission,
   getCalendarEvent,
   getResponse,
   getCard,
@@ -26,6 +27,7 @@ import {
   setAttachmentStorage,
   syncLegacyEvent,
   updateCalendarEvent,
+  upsertBlockSubmission,
   type CalendarEventFilters,
   type StoredCalendarEvent,
   type StoredResponse,
@@ -42,8 +44,11 @@ import {
 } from "./push"
 import {
   assertEventRange,
+  findInteractiveBlock,
   validateAnswers,
   validateAttachments,
+  validateFormSubmission,
+  validatePollSubmission,
   validatePush,
   validateQuestions,
   type CalendarEventPatch,
@@ -463,6 +468,39 @@ export function statusCheck(p: Principal, id: string): Card {
   const note = t.intent === "track" ? "Asked agent to recalculate" : "Asked agent to check status"
   const saved = persistCard(log(t, "owner", "status_check", note))
   scheduleWake(saved, "status_check")
+  return saved
+}
+
+export function submitBlock(p: Principal, cardId: string, blockId: string, body: Record<string, unknown>): Card {
+  assertOwner(p, "submit poll or form responses")
+  const t = load(cardId)
+  assertNotFrozen(t)
+  const block = findInteractiveBlock(t.components, blockId)
+  if (!block) throw notFound(`Interactive block "${blockId}" not found on this card`)
+  const existing = getBlockSubmission(t.id, block.id)
+  const at = nowIso()
+
+  if (block.type === "poll") {
+    const payload = validatePollSubmission(block, body)
+    if (block.allow_change === false && existing?.kind === "poll") {
+      throw conflict("This poll does not allow changing your vote")
+    }
+    upsertBlockSubmission(t.id, block.id, "poll", payload, at)
+    const action = existing?.kind === "poll" ? "Changed vote" : "Voted"
+    const note = `${action} on "${block.question}": ${payload.optionLabel ?? payload.optionId}`
+    const saved = persistCard(log({ ...t, updated_at: at }, "owner", "responded", note))
+    scheduleWake(saved, "poll", { block_id: block.id })
+    return saved
+  }
+
+  const payload = validateFormSubmission(block, body)
+  upsertBlockSubmission(t.id, block.id, "form", payload, at)
+  const count = Object.keys(payload.answers).length
+  const label = block.title ?? block.id
+  const action = existing?.kind === "form" ? "Updated form" : "Submitted form"
+  const note = `${action} "${label}" (${count} ${count === 1 ? "field" : "fields"})`
+  const saved = persistCard(log({ ...t, updated_at: at }, "owner", "responded", note))
+  scheduleWake(saved, "form", { block_id: block.id })
   return saved
 }
 

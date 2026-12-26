@@ -19,6 +19,13 @@ import {
   DIFF_MAX_LINES,
   DIFF_TITLE_MAX_CHARS,
   DIVIDER_LABEL_MAX_CHARS,
+  FORM_FIELD_LABEL_MAX_CHARS,
+  FORM_MAX_FIELDS,
+  FORM_PLACEHOLDER_MAX_CHARS,
+  FORM_SELECT_MAX_OPTIONS,
+  FORM_SELECT_OPTION_MAX_CHARS,
+  FORM_TEXT_ANSWER_MAX_CHARS,
+  FORM_TITLE_MAX_CHARS,
   GALLERY_ALT_MAX_CHARS,
   GALLERY_CAPTION_MAX_CHARS,
   GALLERY_MAX_IMAGES,
@@ -32,6 +39,10 @@ import {
   METRIC_LABEL_MAX_CHARS,
   METRIC_NOTE_MAX_CHARS,
   METRIC_VALUE_MAX_CHARS,
+  POLL_MAX_OPTIONS,
+  POLL_OPTION_DETAIL_MAX_CHARS,
+  POLL_OPTION_LABEL_MAX_CHARS,
+  POLL_QUESTION_MAX_CHARS,
   QUOTE_AUTHOR_MAX_CHARS,
   QUOTE_BODY_MAX_CHARS,
   QUOTE_SOURCE_LABEL_MAX_CHARS,
@@ -39,9 +50,13 @@ import {
   STEPS_MAX_ITEMS,
   STEPS_TITLE_MAX_CHARS,
   SUMMARY_MAX_CHARS,
+  findInteractiveBlock,
+  isValidIsoDateOnly,
   normalizeCalloutTone,
   validateBlocks,
+  validateFormSubmission,
   validatePatch,
+  validatePollSubmission,
   validatePush,
 } from "./validate"
 
@@ -1125,5 +1140,441 @@ describe("validateBlocks map, countdown, and quote", () => {
         { type: "quote", body: "Hi", author: "Orin", source: { ...validSource, extra: true } },
       ]),
     ).toThrow(/unknown field/i)
+  })
+})
+
+describe("validateBlocks poll and form", () => {
+  test("poll accepts valid payloads, trims text, and rejects invalid shapes/caps/slugs/duplicates", () => {
+    const blocks = validateBlocks([
+      {
+        type: "poll",
+        id: "release-window_1",
+        question: "  When should Sage deploy Northwind?  ",
+        options: [
+          { id: "tonight", label: "  Tonight  ", detail: "  Low traffic  " },
+          { id: "tomorrow_am", label: "Tomorrow morning" },
+        ],
+        allow_change: false,
+      },
+    ])
+    expect(blocks).toEqual([
+      {
+        type: "poll",
+        id: "release-window_1",
+        question: "When should Sage deploy Northwind?",
+        options: [
+          { id: "tonight", label: "Tonight", detail: "Low traffic" },
+          { id: "tomorrow_am", label: "Tomorrow morning" },
+        ],
+        allow_change: false,
+      },
+    ])
+
+    // Default allow_change omitted cleanly
+    const defaultPoll = validateBlocks([
+      {
+        type: "poll",
+        id: "p1",
+        question: "Ship?",
+        options: [
+          { id: "yes", label: "Yes" },
+          { id: "no", label: "No" },
+        ],
+      },
+    ])
+    expect(defaultPoll[0]).toEqual({
+      type: "poll",
+      id: "p1",
+      question: "Ship?",
+      options: [
+        { id: "yes", label: "Yes" },
+        { id: "no", label: "No" },
+      ],
+    })
+
+    // Bad slug ids
+    for (const badId of ["", "UpperCase", "-leading", "_leading", "has space", "a".repeat(65)]) {
+      expect(() =>
+        validateBlocks([
+          {
+            type: "poll",
+            id: badId,
+            question: "Q?",
+            options: [
+              { id: "a", label: "A" },
+              { id: "b", label: "B" },
+            ],
+          },
+        ]),
+      ).toThrow(/id must match/i)
+    }
+
+    // Option count bounds (2..8)
+    expect(() =>
+      validateBlocks([{ type: "poll", id: "p1", question: "Q?", options: [{ id: "a", label: "A" }] }]),
+    ).toThrow(/2-8 items/i)
+    expect(() =>
+      validateBlocks([
+        {
+          type: "poll",
+          id: "p1",
+          question: "Q?",
+          options: Array.from({ length: POLL_MAX_OPTIONS + 1 }, (_, i) => ({ id: `opt-${i}`, label: `Opt ${i}` })),
+        },
+      ]),
+    ).toThrow(/at most 8/i)
+
+    // Duplicate option id within poll
+    expect(() =>
+      validateBlocks([
+        {
+          type: "poll",
+          id: "p1",
+          question: "Q?",
+          options: [
+            { id: "same", label: "One" },
+            { id: "same", label: "Two" },
+          ],
+        },
+      ]),
+    ).toThrow(/duplicate option id/i)
+
+    // String length caps
+    expect(() =>
+      validateBlocks([
+        {
+          type: "poll",
+          id: "p1",
+          question: "x".repeat(POLL_QUESTION_MAX_CHARS + 1),
+          options: [
+            { id: "a", label: "A" },
+            { id: "b", label: "B" },
+          ],
+        },
+      ]),
+    ).toThrow(/at most 200/i)
+    expect(() =>
+      validateBlocks([
+        {
+          type: "poll",
+          id: "p1",
+          question: "Q?",
+          options: [
+            { id: "a", label: "x".repeat(POLL_OPTION_LABEL_MAX_CHARS + 1) },
+            { id: "b", label: "B" },
+          ],
+        },
+      ]),
+    ).toThrow(/at most 80/i)
+    expect(() =>
+      validateBlocks([
+        {
+          type: "poll",
+          id: "p1",
+          question: "Q?",
+          options: [
+            { id: "a", label: "A", detail: "x".repeat(POLL_OPTION_DETAIL_MAX_CHARS + 1) },
+            { id: "b", label: "B" },
+          ],
+        },
+      ]),
+    ).toThrow(/at most 200/i)
+
+    // Non-boolean allow_change & unknown keys
+    expect(() =>
+      validateBlocks([
+        {
+          type: "poll",
+          id: "p1",
+          question: "Q?",
+          allow_change: "yes",
+          options: [
+            { id: "a", label: "A" },
+            { id: "b", label: "B" },
+          ],
+        },
+      ]),
+    ).toThrow(/allow_change must be a boolean/i)
+    expect(() =>
+      validateBlocks([
+        {
+          type: "poll",
+          id: "p1",
+          question: "Q?",
+          extra: 1,
+          options: [
+            { id: "a", label: "A" },
+            { id: "b", label: "B" },
+          ],
+        },
+      ]),
+    ).toThrow(/unknown field/i)
+    expect(() =>
+      validateBlocks([
+        {
+          type: "poll",
+          id: "p1",
+          question: "Q?",
+          options: [
+            { id: "a", label: "A", votes: 3 },
+            { id: "b", label: "B" },
+          ],
+        },
+      ]),
+    ).toThrow(/unknown field/i)
+  })
+
+  test("form accepts valid text/select/date fields and rejects invalid shapes/caps/types", () => {
+    const blocks = validateBlocks([
+      {
+        type: "form",
+        id: "handoff-form",
+        title: "  Release handoff  ",
+        fields: [
+          { id: "target_date", label: "Target date", type: "date", required: true },
+          {
+            id: "region",
+            label: "Region",
+            type: "select",
+            required: true,
+            options: ["  us-east  ", "eu-central"],
+            placeholder: "Choose region",
+          },
+          { id: "notes", label: "Notes", type: "text", placeholder: "Context", maxLength: 500 },
+        ],
+      },
+    ])
+    expect(blocks).toEqual([
+      {
+        type: "form",
+        id: "handoff-form",
+        title: "Release handoff",
+        fields: [
+          { id: "target_date", label: "Target date", type: "date", required: true },
+          {
+            id: "region",
+            label: "Region",
+            type: "select",
+            required: true,
+            options: ["us-east", "eu-central"],
+            placeholder: "Choose region",
+          },
+          { id: "notes", label: "Notes", type: "text", placeholder: "Context", maxLength: 500 },
+        ],
+      },
+    ])
+
+    // Field count bounds (1..12)
+    expect(() => validateBlocks([{ type: "form", id: "f1", fields: [] }])).toThrow(/1-12 items/i)
+    expect(() =>
+      validateBlocks([
+        {
+          type: "form",
+          id: "f1",
+          fields: Array.from({ length: FORM_MAX_FIELDS + 1 }, (_, i) => ({
+            id: `f-${i}`,
+            label: `Field ${i}`,
+            type: "text",
+          })),
+        },
+      ]),
+    ).toThrow(/at most 12/i)
+
+    // Duplicate field id, bad field type
+    expect(() =>
+      validateBlocks([
+        {
+          type: "form",
+          id: "f1",
+          fields: [
+            { id: "dup", label: "One", type: "text" },
+            { id: "dup", label: "Two", type: "date" },
+          ],
+        },
+      ]),
+    ).toThrow(/duplicate field id/i)
+    expect(() =>
+      validateBlocks([{ type: "form", id: "f1", fields: [{ id: "a", label: "A", type: "email" }] }]),
+    ).toThrow(/type must be one of/i)
+
+    // Select options rules
+    expect(() =>
+      validateBlocks([{ type: "form", id: "f1", fields: [{ id: "a", label: "A", type: "select", options: ["only-one"] }] }]),
+    ).toThrow(/2-12 items/i)
+    expect(() =>
+      validateBlocks([
+        {
+          type: "form",
+          id: "f1",
+          fields: [
+            {
+              id: "a",
+              label: "A",
+              type: "select",
+              options: Array.from({ length: FORM_SELECT_MAX_OPTIONS + 1 }, (_, i) => `Opt ${i}`),
+            },
+          ],
+        },
+      ]),
+    ).toThrow(/at most 12/i)
+    expect(() =>
+      validateBlocks([
+        {
+          type: "form",
+          id: "f1",
+          fields: [{ id: "a", label: "A", type: "select", options: ["x".repeat(FORM_SELECT_OPTION_MAX_CHARS + 1), "B"] }],
+        },
+      ]),
+    ).toThrow(/at most 80/i)
+    expect(() =>
+      validateBlocks([{ type: "form", id: "f1", fields: [{ id: "a", label: "A", type: "select", options: ["Same", "Same"] }] }]),
+    ).toThrow(/duplicate select option/i)
+    expect(() =>
+      validateBlocks([{ type: "form", id: "f1", fields: [{ id: "a", label: "A", type: "text", options: ["A", "B"] }] }]),
+    ).toThrow(/options is only allowed on select/i)
+
+    // maxLength rules
+    expect(() =>
+      validateBlocks([{ type: "form", id: "f1", fields: [{ id: "a", label: "A", type: "text", maxLength: 0 }] }]),
+    ).toThrow(/integer between 1 and 2000/i)
+    expect(() =>
+      validateBlocks([
+        { type: "form", id: "f1", fields: [{ id: "a", label: "A", type: "text", maxLength: FORM_TEXT_ANSWER_MAX_CHARS + 1 }] },
+      ]),
+    ).toThrow(/integer between 1 and 2000/i)
+    expect(() =>
+      validateBlocks([{ type: "form", id: "f1", fields: [{ id: "a", label: "A", type: "date", maxLength: 10 }] }]),
+    ).toThrow(/maxLength is only allowed on text/i)
+
+    // Caps on title, field label, placeholder, unknown keys
+    expect(() =>
+      validateBlocks([
+        { type: "form", id: "f1", title: "x".repeat(FORM_TITLE_MAX_CHARS + 1), fields: [{ id: "a", label: "A", type: "text" }] },
+      ]),
+    ).toThrow(/at most 120/i)
+    expect(() =>
+      validateBlocks([
+        { type: "form", id: "f1", fields: [{ id: "a", label: "x".repeat(FORM_FIELD_LABEL_MAX_CHARS + 1), type: "text" }] },
+      ]),
+    ).toThrow(/at most 80/i)
+    expect(() =>
+      validateBlocks([
+        {
+          type: "form",
+          id: "f1",
+          fields: [{ id: "a", label: "A", type: "text", placeholder: "x".repeat(FORM_PLACEHOLDER_MAX_CHARS + 1) }],
+        },
+      ]),
+    ).toThrow(/at most 120/i)
+    expect(() =>
+      validateBlocks([{ type: "form", id: "f1", submitLabel: "Go", fields: [{ id: "a", label: "A", type: "text" }] }]),
+    ).toThrow(/unknown field/i)
+    expect(() =>
+      validateBlocks([{ type: "form", id: "f1", fields: [{ id: "a", label: "A", type: "text", defaultValue: "x" }] }]),
+    ).toThrow(/unknown field/i)
+  })
+
+  test("rejects duplicate poll/form ids across card including accordion-nested blocks", () => {
+    const poll = (id: string) => ({
+      type: "poll",
+      id,
+      question: "Pick one",
+      options: [
+        { id: "a", label: "A" },
+        { id: "b", label: "B" },
+      ],
+    })
+    const form = (id: string) => ({
+      type: "form",
+      id,
+      fields: [{ id: "note", label: "Note", type: "text" }],
+    })
+
+    // Top-level poll + form collision
+    expect(() => validateBlocks([poll("shared-id"), form("shared-id")])).toThrow(/duplicate poll\/form block id/i)
+
+    // Top-level + accordion-nested collision
+    expect(() =>
+      validateBlocks([
+        poll("nested-dup"),
+        { type: "accordion", items: [{ title: "More", blocks: [form("nested-dup")] }] },
+      ]),
+    ).toThrow(/duplicate poll\/form block id/i)
+
+    // Two accordion items colliding
+    expect(() =>
+      validateBlocks([
+        {
+          type: "accordion",
+          items: [
+            { title: "One", blocks: [poll("acc-dup")] },
+            { title: "Two", blocks: [form("acc-dup")] },
+          ],
+        },
+      ]),
+    ).toThrow(/duplicate poll\/form block id/i)
+
+    // Distinct ids across top-level + accordion succeed and findInteractiveBlock locates both
+    const valid = validateBlocks([
+      poll("top-poll"),
+      { type: "accordion", items: [{ title: "Details", blocks: [form("nested-form")] }] },
+    ])
+    expect(findInteractiveBlock(valid, "top-poll")?.type).toBe("poll")
+    expect(findInteractiveBlock(valid, "nested-form")?.type).toBe("form")
+    expect(findInteractiveBlock(valid, "missing")).toBeNull()
+  })
+
+  test("validatePollSubmission and validateFormSubmission enforce block definitions", () => {
+    const poll = {
+      type: "poll" as const,
+      id: "window",
+      question: "Deploy window?",
+      options: [
+        { id: "tonight", label: "Tonight" },
+        { id: "tomorrow", label: "Tomorrow" },
+      ],
+    }
+    expect(validatePollSubmission(poll, { optionId: "tonight" })).toEqual({
+      optionId: "tonight",
+      optionLabel: "Tonight",
+    })
+    expect(() => validatePollSubmission(poll, { optionId: "unknown" })).toThrow(/unknown optionId/i)
+    expect(() => validatePollSubmission(poll, { answers: {} })).toThrow(/submit \{optionId\}/i)
+    expect(() => validatePollSubmission(poll, { kind: "form", optionId: "tonight" })).toThrow(/is a poll/i)
+
+    const form = {
+      type: "form" as const,
+      id: "handoff",
+      fields: [
+        { id: "when", label: "Date", type: "date" as const, required: true },
+        { id: "region", label: "Region", type: "select" as const, required: true, options: ["us-east", "eu-central"] },
+        { id: "note", label: "Note", type: "text" as const, maxLength: 20 },
+      ],
+    }
+    expect(
+      validateFormSubmission(form, { answers: { when: "2026-12-28", region: "us-east", note: "  Ready  " } }),
+    ).toEqual({
+      answers: { when: "2026-12-28", region: "us-east", note: "Ready" },
+    })
+    // Optional empty field omitted cleanly
+    expect(validateFormSubmission(form, { answers: { when: "2024-02-29", region: "eu-central", note: "   " } })).toEqual({
+      answers: { when: "2024-02-29", region: "eu-central" },
+    })
+    expect(() => validateFormSubmission(form, { answers: { region: "us-east" } })).toThrow(/missing required field "when"/i)
+    expect(() => validateFormSubmission(form, { answers: { when: "2026-02-29", region: "us-east" } })).toThrow(/real YYYY-MM-DD/i)
+    expect(() => validateFormSubmission(form, { answers: { when: "2026-12-28", region: "mars" } })).toThrow(/must be one of/i)
+    expect(() =>
+      validateFormSubmission(form, { answers: { when: "2026-12-28", region: "us-east", note: "x".repeat(21) } }),
+    ).toThrow(/at most 20/i)
+    expect(() =>
+      validateFormSubmission(form, { answers: { when: "2026-12-28", region: "us-east", bogus: "1" } }),
+    ).toThrow(/unknown field/i)
+    expect(() => validateFormSubmission(form, { optionId: "tonight" })).toThrow(/submit \{answers\}/i)
+
+    expect(isValidIsoDateOnly("2024-02-29")).toBe(true)
+    expect(isValidIsoDateOnly("2026-02-29")).toBe(false)
+    expect(isValidIsoDateOnly("2026-04-31")).toBe(false)
+    expect(isValidIsoDateOnly("2026-13-01")).toBe(false)
+    expect(isValidIsoDateOnly("2026-12-28T00:00:00Z")).toBe(false)
   })
 })

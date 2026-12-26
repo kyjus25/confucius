@@ -11,6 +11,9 @@ import { answerSummary, withDisplayLabels } from "../src/lib/response"
 import type {
   Answer,
   Attachment,
+  BlockSubmission,
+  BlockSubmissionKind,
+  BlockSubmissionPayload,
   CalendarEvent,
   ChatMessage,
   Decision,
@@ -114,6 +117,7 @@ function cardFromRow(r: Row, rel: RelatedMaps, cardId: string): Card {
     links: parseJson(r.links, []),
     relates_to: parseJson(r.relates_to, []),
     components: parseJson(r.components, []),
+    block_submissions: rel.blockSubmissions.get(cardId) ?? [],
     questions: parseJson(r.questions, []),
     responses,
     provenance: parseJson(r.provenance, { basis: "", infoAge: String(r.created_at) }),
@@ -132,6 +136,7 @@ interface RelatedMaps {
   chat: Map<string, ChatMessage[]>
   attachments: Map<string, Attachment[]>
   events: Map<string, CalendarEvent[]>
+  blockSubmissions: Map<string, BlockSubmission[]>
 }
 
 /** Sort key for an event start: date-only means that calendar day. */
@@ -157,7 +162,14 @@ function pushTo<K, V>(map: Map<K, V[]>, key: K, value: V) {
 }
 
 function loadRelated(ids: string[]): RelatedMaps {
-  const rel: RelatedMaps = { history: new Map(), responses: new Map(), chat: new Map(), attachments: new Map(), events: new Map() }
+  const rel: RelatedMaps = {
+    history: new Map(),
+    responses: new Map(),
+    chat: new Map(),
+    attachments: new Map(),
+    events: new Map(),
+    blockSubmissions: new Map(),
+  }
   if (ids.length === 0) return rel
   const db = ensureMigrated()
   const ph = ids.map(() => "?").join(",")
@@ -209,7 +221,27 @@ function loadRelated(ids: string[]): RelatedMaps {
   const evs = db.prepare(`SELECT * FROM events WHERE card_id IN (${ph}) ORDER BY card_id, start_at, created_at`).all(...ids) as Row[]
   for (const e of evs) pushTo(rel.events, String(e.card_id), calendarEventFromRow(e))
   for (const list of rel.events.values()) list.sort((a, b) => eventStartMs(a.start_at) - eventStartMs(b.start_at))
+
+  const subs = db
+    .prepare(`SELECT card_id, block_id, kind, payload, updated_at FROM block_submissions WHERE card_id IN (${ph}) ORDER BY card_id, created_at, block_id`)
+    .all(...ids) as Row[]
+  for (const s of subs) {
+    const parsed = blockSubmissionFromRow(s)
+    if (parsed) pushTo(rel.blockSubmissions, String(s.card_id), parsed)
+  }
   return rel
+}
+
+function blockSubmissionFromRow(r: Row): BlockSubmission | null {
+  const kind = String(r.kind)
+  if (kind !== "poll" && kind !== "form") return null
+  const fallback = kind === "poll" ? { optionId: "" } : { answers: {} }
+  return {
+    block_id: String(r.block_id),
+    kind,
+    payload: parseJson(r.payload, fallback),
+    updated_at: String(r.updated_at),
+  } as BlockSubmission
 }
 
 export interface CardFilters {
@@ -430,7 +462,39 @@ export function pollResponses(sinceIso: string | undefined, sourceAgent: string 
 
 export function deleteAllCards(): void {
   const db = ensureMigrated()
+  db.exec("DELETE FROM block_submissions")
   db.exec("DELETE FROM cards")
+}
+
+// --- Block submissions (poll / form) -----------------------------------------
+// Stored in their own table (PRIMARY KEY(card_id, block_id)) so agent re-pushes
+// of components[] never wipe owner answers; persistCard never touches this table.
+
+export function getBlockSubmission(cardId: string, blockId: string): BlockSubmission | null {
+  const db = ensureMigrated()
+  const row = db
+    .prepare("SELECT block_id, kind, payload, updated_at FROM block_submissions WHERE card_id = ? AND block_id = ?")
+    .get(cardId, blockId) as Row | null
+  return row ? blockSubmissionFromRow(row) : null
+}
+
+export function upsertBlockSubmission(
+  cardId: string,
+  blockId: string,
+  kind: BlockSubmissionKind,
+  payload: BlockSubmissionPayload,
+  at: string,
+): BlockSubmission {
+  const db = ensureMigrated()
+  db.prepare(
+    `INSERT INTO block_submissions (card_id, block_id, kind, payload, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(card_id, block_id) DO UPDATE SET
+       kind = excluded.kind,
+       payload = excluded.payload,
+       updated_at = excluded.updated_at`,
+  ).run(cardId, blockId, kind, JSON.stringify(payload), at, at)
+  return { block_id: blockId, kind, payload, updated_at: at } as BlockSubmission
 }
 
 export type { AgentRow }

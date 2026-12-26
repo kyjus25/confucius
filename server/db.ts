@@ -8,7 +8,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { publishLive } from "./events"
 
-export const DB_SCHEMA_VERSION = 6
+export const DB_SCHEMA_VERSION = 7
 
 const g = globalThis as typeof globalThis & {
   __confuciusDb?: Database
@@ -209,6 +209,16 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
   created_at TEXT NOT NULL,
   last_seen_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS block_submissions (
+  card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  block_id TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('poll', 'form')),
+  payload TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (card_id, block_id)
+);
+CREATE INDEX IF NOT EXISTS idx_block_submissions_card ON block_submissions(card_id);
 `
 
 export interface AgentSeed {
@@ -788,7 +798,7 @@ export function wipeEverything(): void {
   ].map((r) => r.p)
   const tx = db.transaction(() => {
     for (const table of [
-      "events", "attachments", "chat_messages", "card_responses", "card_history",
+      "block_submissions", "events", "attachments", "chat_messages", "card_responses", "card_history",
       "cards", "api_keys", "enrollment_tokens", "wake_targets", "push_subscriptions",
       "agents", "users", "meta",
     ]) db.exec(`DELETE FROM ${table}`)

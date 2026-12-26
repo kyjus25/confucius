@@ -24,6 +24,7 @@ export const schemaDocument = {
       links: [{ label: "string", href: "string", kind: "board|pr|issue|email|ticket|slack|doc|confucius" }],
       relates_to: "same shape as links",
       components: "Block[] (see blocks; prefer structured blocks over prose paragraphs, keep callout one line and accordion sections concise)",
+      block_submissions: "BlockSubmission[] (read-only on card reads; owner submissions for poll/form blocks, keyed by block_id; survives component re-pushes)",
       questions: [{ id: "string", prompt: "string (aim <=140 chars)", options: [{ id: "string", label: "string (aim <=60 chars)", detail: "string? (aim <=140 chars)", recommended: "boolean?", destructive: "boolean?", input: "{type:number|date|time|text,unit?,min?,max?,step?,default?}?" }] }],
       provenance: { basis: "string", infoAge: "ISO timestamp", confidence: "high|medium|low" },
       expires_at: "ISO timestamp? (decision lapses)",
@@ -37,6 +38,7 @@ export const schemaDocument = {
       "Best practices (see GET /api/guide): face of the card = decision/status + stats/badges only; one card = one decision/topic; update in place via dedupe_key/PATCH and rewrite summary to current state (never append history); prefer components (stat_row, metric, badge_row, key_points, comparison, steps, results, table, diff_summary) over prose; callout is one line (title <=60, body <=140); text aim <=280 chars; keep accordion sections concise (bullets/key_points, link out via link_list instead of pasting logs; advisory warning >2000 chars). POST/PATCH responses always include advisory warnings[] (never rejects beyond hard caps).",
       "Keep summary <= 280 chars (aim <=200, 1-2 sentences). Put root cause, fixes, verification, and evidence in brief accordion items: {type:'accordion', items:[{title (<=80 chars), body? (markdown subset, <=8000 ceiling, warns >2000), blocks? (Block[], no nested accordion)}]} (1-12 items).",
       "Expanded blocks (all composable inside accordion items): divider {label?}, badge_row {badges:[{label, tone?: ok|warn|bad|neutral|info}]}, before_after {before:{label?, body?, image?}, after:{...}}, metric {label, value, delta?, tone?, note?}, steps {items:[{title, detail?, status?: done|current|todo}]}, key_points {title?, items:[string]}, diff {title?, language?, lines:[{kind: add|remove|context, text}]}, gallery {title?, images:[{src, alt, caption?}]}, calendar {month?: YYYY-MM, title?, unit?, days:[{date: YYYY-MM-DD, value?, label?, tone?: ok|warn|bad|neutral|info, detail?, blocks?: ContentBlock[]}]} (<=62 unique days, no nested calendar/accordion; out-of-month days ignored in grid), map {label, address?, query?, lat?, lng?, href? (https; requires query, address, or lat+lng)}, countdown {label, target (ISO date/datetime), start? (< target), note?}. Quote blocks require body (<=1000), author (<=80), and source {label (<=80), href (https or /...), kind?}.",
+      "Interactive blocks (also composable inside accordion items, require unique slug id ^[a-z0-9][a-z0-9_-]{0,63}$ across the card): poll {id, question (<=200), options:[{id, label (<=80), detail? (<=200)}] (2-8), allow_change? (default true)}; form {id, title? (<=120), fields:[{id, label (<=80), type: text|select|date, required?, options? (select only: 2-12 <=80), placeholder? (<=120), maxLength? (text only: 1..2000)}] (1-12)}.",
       "UI always offers a Custom free-form answer per question; do not add your own free-text option.",
       "Answering moves a card to responded; the owning agent marks Done or appends follow-up questions.",
       "Done/Resolved/Dismissed cards are frozen; push a new card and link via relates_to.",
@@ -61,6 +63,20 @@ export const schemaDocument = {
       start_at: "ISO date (that calendar day) or datetime (alias: start)",
       end_at: "ISO date or datetime, optional, must not precede start_at (alias: end)",
       created_at: "ISO timestamp",
+      updated_at: "ISO timestamp",
+    },
+  },
+  block_submissions: {
+    description:
+      "Server-stored owner submissions for interactive poll and form blocks, keyed by (card_id, block_id). Attached read-only as Card.block_submissions; agent re-pushes of components[] never wipe stored answers.",
+    endpoints: [
+      "POST /api/cards/{id}/blocks/{blockId}/submit {optionId} (poll) or {answers:{fieldId:value}} (form); owner-only, 409 on frozen card or allow_change=false poll re-vote; returns updated Card",
+    ],
+    wake_events: ["confucius.poll", "confucius.form"],
+    shape: {
+      block_id: "string (matches poll/form block id)",
+      kind: ["poll", "form"],
+      payload: "{optionId, optionLabel?} for poll; {answers: Record<string, string>} for form",
       updated_at: "ISO timestamp",
     },
   },

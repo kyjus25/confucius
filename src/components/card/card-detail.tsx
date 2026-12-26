@@ -19,7 +19,7 @@ import {
   ZapIcon,
 } from "lucide-react"
 import { toast } from "@/lib/toast"
-import { useAcknowledge, useRetryDelivery, useUnsnooze } from "@/lib/queries"
+import { useAcknowledge, useRetryDelivery, useSubmitBlock, useUnsnooze } from "@/lib/queries"
 import type { Card } from "@/lib/types"
 import { agentName } from "@/lib/agents"
 import { dateTime, eventLabel, isStale, parseDeadline, relative } from "@/lib/format"
@@ -514,6 +514,7 @@ export function CardDetailContent({
   const acknowledge = useAcknowledge()
   const unsnooze = useUnsnooze()
   const retryDelivery = useRetryDelivery()
+  const submitBlock = useSubmitBlock()
   const [tab, setTab] = React.useState<CardDetailTab>("overview")
 
   // Opening an FYI records Acknowledged automatically (PRD 5.9, 5.13).
@@ -540,6 +541,10 @@ export function CardDetailContent({
     attachments: card.attachments,
     options: card.questions.flatMap((q) => q.options),
     disabled: card.status !== "open",
+    frozen,
+    blockSubmissions: card.block_submissions,
+    onSubmitBlock: (blockId: string, body: { optionId: string } | { answers: Record<string, string> }) =>
+      submitBlock.mutateAsync({ id: card.id, blockId, body }),
     confirmPicks: card.questions.length === 1,
     onPickOption: (optionId: string, value?: string) =>
       window.dispatchEvent(

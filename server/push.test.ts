@@ -563,8 +563,8 @@ describe("push persistence and delivery (isolated :memory: DB)", () => {
     restore("CONFUCIUS_AGENT_KEYS", origAgentKeys)
   })
 
-  test("schema v6 auto-generates persistent VAPID keys in a 0600 file, never in meta", () => {
-    expect(DB_SCHEMA_VERSION).toBe(6)
+  test("schema v6+ auto-generates persistent VAPID keys in a 0600 file, never in meta", () => {
+    expect(DB_SCHEMA_VERSION).toBeGreaterThanOrEqual(6)
     const first = getPushConfig()
     const second = getPushConfig()
     expect(first.publicKey.length).toBeGreaterThan(20)
