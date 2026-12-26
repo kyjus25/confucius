@@ -53,7 +53,7 @@ describe("completeSetup", () => {
     expect(result.enrollmentToken).toMatch(/^cfx_enroll_/)
     expect(typeof result.enrollmentTokenExpiresAt).toBe("string")
 
-    const expiresMs = Date.parse(result.enrollmentTokenExpiresAt)
+    const expiresMs = Date.parse(result.enrollmentTokenExpiresAt!)
     const dayMs = 24 * 60 * 60 * 1000
     expect(expiresMs).toBeGreaterThanOrEqual(before + dayMs - 1000)
     expect(expiresMs).toBeLessThanOrEqual(after + dayMs + 1000)
@@ -77,20 +77,54 @@ describe("completeSetup", () => {
     expect(db.meForKey(enrolled.wakeSecret)).toBeNull()
   })
 
-  test("still mints a single-use enrollment token when manual agents are created during setup", () => {
+  test("does not mint an enrollment token when manual agents are created during setup", () => {
     const result = db.completeSetup({
       firstName: "Justin",
-      agents: [{ name: "Sage" }],
+      // Owner-added agents may still use a plain-http LAN/tailnet wake
+      // URL; the https gate applies to self-enrollment only.
+      agents: [{ name: "Sage", wakeUrl: "http://192.168.1.10:18765/wake" }],
     })
 
     expect(result.agents).toHaveLength(1)
     expect(result.agentId).toBe(result.agents[0]!.id)
     expect(result.agentToken).toBe(result.agents[0]!.token)
-    expect(result.enrollmentToken).toMatch(/^cfx_enroll_/)
-    expect(db.redeemEnrollmentToken(result.enrollmentToken)).toBe(true)
-    expect(db.redeemEnrollmentToken(result.enrollmentToken)).toBe(false)
+    expect(result.enrollmentToken).toBeNull()
+    expect(result.enrollmentTokenExpiresAt).toBeNull()
 
     // Second setup attempt is rejected.
     expect(() => db.completeSetup({ firstName: "Again" })).toThrow("Setup already complete")
+  })
+})
+
+describe("assertEnrollableWakeUrl", () => {
+  test("accepts https and omitted wake URLs", () => {
+    expect(() => db.assertEnrollableWakeUrl("https://receiver.example/wake")).not.toThrow()
+    expect(() => db.assertEnrollableWakeUrl(undefined)).not.toThrow()
+    expect(() => db.assertEnrollableWakeUrl("")).not.toThrow()
+    expect(() => db.assertEnrollableWakeUrl("   ")).not.toThrow()
+  })
+
+  test("accepts http only for loopback hosts", () => {
+    for (const url of [
+      "http://localhost:18765/wake",
+      "http://receiver.localhost:18765/wake",
+      "http://127.0.0.1:18765/wake",
+      "http://[::1]:18765/wake",
+    ]) {
+      expect(() => db.assertEnrollableWakeUrl(url)).not.toThrow()
+    }
+  })
+
+  test("rejects plain http and other schemes with a clear error", () => {
+    for (const url of [
+      "http://receiver.example/wake",
+      "http://192.168.1.10:18765/wake",
+      "http://localhost.evil.example/wake",
+      "ftp://receiver.example/wake",
+      "ws://receiver.example/wake",
+    ]) {
+      expect(() => db.assertEnrollableWakeUrl(url)).toThrow("Wake URL must use https")
+    }
+    expect(() => db.assertEnrollableWakeUrl("not a url")).toThrow("Wake URL must be a valid URL")
   })
 })

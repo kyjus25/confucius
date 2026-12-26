@@ -16,8 +16,8 @@ interface AgentDraft { name: string; wakeUrl: string; wakeToken: string; pfpData
 interface SetupResult {
   ownerToken: string
   agents: { id: string; name: string; token: string }[]
-  enrollmentToken: string
-  enrollmentTokenExpiresAt: string
+  enrollmentToken: string | null
+  enrollmentTokenExpiresAt: string | null
 }
 
 function buildEnrollPrompt(origin: string, enrollmentToken: string): string {
@@ -167,7 +167,7 @@ function SetupWizard() {
 
   const origin = typeof window !== "undefined" ? window.location.origin : ""
   const enrollPrompt = React.useMemo(
-    () => (result ? buildEnrollPrompt(origin, result.enrollmentToken) : ""),
+    () => (result?.enrollmentToken ? buildEnrollPrompt(origin, result.enrollmentToken) : ""),
     [origin, result],
   )
   const hasNamedAgents = agents.some((a) => a.name.trim())
@@ -257,16 +257,18 @@ function SetupWizard() {
           <p className="text-sm text-muted-foreground">Save these tokens now. They are stored hashed and will not be shown again. You are already signed in on this browser.</p>
           <TokenRow label="Your API token" token={result.ownerToken} />
           {result.agents.map((a) => <TokenRow key={a.id} label={`${a.name} agent key`} token={a.token} />)}
-          <section className="space-y-3 rounded-xl border p-4">
-            <div className="space-y-1">
-              <h2 className="text-sm font-medium">Have an agent self-enroll</h2>
-              <p className="text-xs text-muted-foreground">
-                Single-use token, expires in 24 hours. Hand it to an agent or paste the prompt below. You can create more tokens later in Settings.
-              </p>
-            </div>
-            <TokenRow label="Enrollment token" token={result.enrollmentToken} />
-            <EnrollPromptBlock prompt={enrollPrompt} defaultOpen={result.agents.length === 0} />
-          </section>
+          {result.enrollmentToken && (
+            <section className="space-y-3 rounded-xl border p-4">
+              <div className="space-y-1">
+                <h2 className="text-sm font-medium">Have an agent self-enroll</h2>
+                <p className="text-xs text-muted-foreground">
+                  Single-use token, expires in 24 hours. Hand it to an agent or paste the prompt below. You can create more tokens later in Settings.
+                </p>
+              </div>
+              <TokenRow label="Enrollment token" token={result.enrollmentToken} />
+              <EnrollPromptBlock prompt={enrollPrompt} defaultOpen />
+            </section>
+          )}
           <Button className="w-full" onClick={() => navigate({ to: "/" })}>Open Confucius</Button>
         </div>
       )}

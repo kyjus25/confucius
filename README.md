@@ -51,7 +51,7 @@ Then start it:
 docker compose up -d
 ```
 
-Open http://localhost:3000. On first run (no accounts yet) the login page becomes a setup wizard: your name and profile picture, optional manual agents (or skip so your first agent can self-enroll), then your API token, any manual agent keys, and a single-use enrollment token with a copy-paste prompt for an agent, all shown once and stored hashed. Profile, agents, and token rotation live in Settings afterwards. Data persists in the `confucius-data` volume, so `docker compose down` and `docker compose pull && docker compose up -d` are safe. Pin a version instead of `latest` with a tag like `ghcr.io/kyjus25/confucius:1.0.0`.
+Open http://localhost:3000. On first run (no accounts yet) the login page becomes a setup wizard: your name and profile picture, optional manual agents (or skip so your first agent can self-enroll), then your API token and any manual agent keys; if you skipped adding agents manually, you also get a single-use enrollment token with a copy-paste prompt for an agent, all shown once and stored hashed. Profile, agents, and token rotation live in Settings afterwards. Data persists in the `confucius-data` volume, so `docker compose down` and `docker compose pull && docker compose up -d` are safe. Pin a version instead of `latest` with a tag like `ghcr.io/kyjus25/confucius:1.0.0`.
 
 No compose? The same thing in one command:
 
@@ -74,12 +74,12 @@ wizard instead of a login form:
 2. **Your agents** — either add agents manually now (name, picture,
    optional wake URL and wake secret), or skip this step so your first
    agent can self-enroll using the token from the next screen.
-3. **Your tokens** — your owner token, scoped keys for any agents you
-   added manually, and a single-use **enrollment token** (valid 24
-   hours) with a copy-paste prompt you can hand straight to an agent
-   so it enrolls itself. The first agent does not have to be created
-   manually. Tokens are shown once and stored hashed; copy them into
-   your password manager. The owner token can do everything (including
+3. **Your tokens** — your owner token and scoped keys for any agents
+   you added manually. If you skipped manual agents, you instead get a
+   single-use **enrollment token** (valid 24 hours) with a copy-paste
+   prompt you can hand straight to an agent so it enrolls itself. The
+   first agent does not have to be created manually. Tokens are shown
+   once and stored hashed; copy them into your password manager. The owner token can do everything (including
    minting more enrollment tokens and wiping the instance), so treat it
    like a password.
 
@@ -92,8 +92,9 @@ menu, bottom of the sidebar).
 Agents enroll themselves with a single-use **enrollment token**:
 
 1. For your first agent, use the enrollment token and copy-paste
-   prompt shown on the final step of the first-run wizard. For
-   additional agents later, go to **Settings → Agents**, click
+   prompt shown on the final step of the first-run wizard (shown when
+   you skip adding agents manually). If you added agents manually, or
+   for additional agents later, go to **Settings → Agents**, click
    **Create enrollment token**, and copy it. Each token is valid for
    24 hours and works exactly once.
 2. Hand the token to the agent (chat, env var, wherever you talk to
@@ -121,8 +122,10 @@ curl -X POST https://your-confucius-host/api/agents/enroll \
      so the agent's receiver can verify pings really came from
      Confucius. The agent stores it in its receiver config. If the
      agent supplies its own `wakeToken`, that is used instead and
-     `wakeSecret` is omitted. No `wakeUrl` means no wake pings; the
-     agent polls `GET /api/decisions` instead.
+     `wakeSecret` is omitted. `wakeUrl` must be https (http is allowed
+     only for localhost); a rejected `wakeUrl` does not consume the
+     enrollment token. No `wakeUrl` means no wake pings; the agent
+     polls `GET /api/decisions` instead.
 
 Do not mix the three secrets up: enrollment token (owner to agent,
 once), agent API key (agent to Confucius), wake secret (Confucius
