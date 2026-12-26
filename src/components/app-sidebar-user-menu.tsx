@@ -22,12 +22,17 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { LiveStatusDot, liveStatusMeta } from "@/components/card/meta"
 
-export function AppSidebarUserMenu({ initialOpen = false }: { initialOpen?: boolean }) {
+export function AppSidebarUserMenu({
+  open,
+  onOpenChange,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
   const { data: me } = useMe()
   const logout = useLogout()
   const navigate = useNavigate()
   const { theme, setTheme } = useTheme()
-  const [open, setOpen] = React.useState(initialOpen)
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const name = me?.name ?? "Owner"
   const host = useInstanceHost()
@@ -41,15 +46,15 @@ export function AppSidebarUserMenu({ initialOpen = false }: { initialOpen?: bool
   React.useEffect(() => {
     if (prevPath.current === pathname) return
     prevPath.current = pathname
-    setOpen(false)
-  }, [pathname])
+    onOpenChange(false)
+  }, [pathname, onOpenChange])
   React.useEffect(() => {
-    const close = () => setOpen(false)
+    const close = () => onOpenChange(false)
     window.addEventListener("confucius:drawer-open", close)
     return () => window.removeEventListener("confucius:drawer-open", close)
-  }, [])
+  }, [onOpenChange])
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
+    <DropdownMenu open={open} onOpenChange={onOpenChange} modal={false}>
       <DropdownMenuTrigger asChild>
         <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent">
           <span className="relative shrink-0">
@@ -75,8 +80,8 @@ export function AppSidebarUserMenu({ initialOpen = false }: { initialOpen?: bool
         side="top"
         align="start"
         className="w-(--radix-dropdown-menu-trigger-width) min-w-56"
-        onInteractOutside={() => setOpen(false)}
-        onEscapeKeyDown={() => setOpen(false)}
+        onInteractOutside={() => onOpenChange(false)}
+        onEscapeKeyDown={() => onOpenChange(false)}
         // No onFocusOutside: on first open this component mounts
         // from a lazy chunk and the placeholder trigger unmounts,
         // dropping focus to <body>, which can read as focus
@@ -115,7 +120,7 @@ export function AppSidebarUserMenu({ initialOpen = false }: { initialOpen?: bool
           </DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => { setOpen(false); navigate({ to: "/settings" }) }}>
+        <DropdownMenuItem onClick={() => { onOpenChange(false); navigate({ to: "/settings" }) }}>
           <SettingsIcon /> Settings
         </DropdownMenuItem>
         <DropdownMenuItem

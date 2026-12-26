@@ -81,9 +81,93 @@ function UserMenuPlaceholder({
   )
 }
 
+export type SidebarUserMenuState = {
+  mounted: boolean
+  open: boolean
+}
+
+export type SidebarUserMenuAction =
+  | { type: "activate"; allowOpen?: boolean }
+  | { type: "set-open"; open: boolean; allowOpen?: boolean }
+  | { type: "reset-open" }
+
+export type SidebarSurface = {
+  isMobile: boolean
+  openMobile: boolean
+}
+
+export const INITIAL_USER_MENU_STATE: SidebarUserMenuState = {
+  mounted: false,
+  open: false,
+}
+
+export function sidebarUserMenuReducer(
+  state: SidebarUserMenuState,
+  action: SidebarUserMenuAction,
+): SidebarUserMenuState {
+  switch (action.type) {
+    case "activate": {
+      const nextOpen = action.allowOpen ?? true
+      if (!nextOpen) return state.open ? { mounted: state.mounted, open: false } : state
+      if (state.mounted && state.open) return state
+      return { mounted: true, open: true }
+    }
+    case "set-open": {
+      const nextOpen = action.open && (action.allowOpen ?? true)
+      if (state.open === nextOpen) return state
+      return { mounted: state.mounted || nextOpen, open: nextOpen }
+    }
+    case "reset-open": {
+      if (!state.open) return state
+      return { mounted: state.mounted, open: false }
+    }
+  }
+}
+
+export function shouldResetUserMenu(
+  prev: SidebarSurface,
+  next: SidebarSurface,
+  menuOpen: boolean,
+): boolean {
+  if (!menuOpen) return false
+  // Mobile drawer is closed: popover cannot remain open.
+  if (next.isMobile && !next.openMobile) return true
+  // Switching between mobile sheet and desktop sidebar, or toggling the
+  // mobile drawer, must always start with the profile popover closed.
+  if (prev.isMobile !== next.isMobile) return true
+  if (next.isMobile && prev.openMobile !== next.openMobile) return true
+  return false
+}
+
 export function AppSidebar() {
-  const [userMenu, setUserMenu] = React.useState<{ mounted: boolean; open: boolean }>({ mounted: false, open: false })
-  const { state: sidebarState } = useSidebar()
+  const { state: sidebarState, isMobile, openMobile } = useSidebar()
+  const [userMenu, dispatchUserMenu] = React.useReducer(
+    sidebarUserMenuReducer,
+    INITIAL_USER_MENU_STATE,
+  )
+  const [prevSurface, setPrevSurface] = React.useState<SidebarSurface>({
+    isMobile,
+    openMobile,
+  })
+  const surface: SidebarSurface = { isMobile, openMobile }
+  if (prevSurface.isMobile !== isMobile || prevSurface.openMobile !== openMobile) {
+    setPrevSurface(surface)
+  }
+  if (shouldResetUserMenu(prevSurface, surface, userMenu.open)) {
+    dispatchUserMenu({ type: "reset-open" })
+  }
+
+  const canOpenUserMenu = !isMobile || openMobile
+  const userMenuOpen = userMenu.open && canOpenUserMenu
+  const handleActivateUserMenu = React.useCallback(() => {
+    dispatchUserMenu({ type: "activate", allowOpen: canOpenUserMenu })
+  }, [canOpenUserMenu])
+  const handleUserMenuOpenChange = React.useCallback(
+    (open: boolean) => {
+      dispatchUserMenu({ type: "set-open", open, allowOpen: canOpenUserMenu })
+    },
+    [canOpenUserMenu],
+  )
   const { data: cards = [], isPending: cardsPending } = useCards()
   const { data: me } = useMe()
   const { data: agents = [] } = useAgents()
@@ -319,11 +403,11 @@ export function AppSidebar() {
         <SidebarMenu>
           <SidebarMenuItem>
             {userMenu.mounted ? (
-              <React.Suspense fallback={<UserMenuPlaceholder me={me} busy />}>
-                <AppSidebarUserMenu initialOpen={userMenu.open} />
+              <React.Suspense fallback={<UserMenuPlaceholder me={me} busy={userMenuOpen} />}>
+                <AppSidebarUserMenu open={userMenuOpen} onOpenChange={handleUserMenuOpenChange} />
               </React.Suspense>
             ) : (
-              <UserMenuPlaceholder me={me} onActivate={() => setUserMenu({ mounted: true, open: true })} />
+              <UserMenuPlaceholder me={me} onActivate={handleActivateUserMenu} />
             )}
           </SidebarMenuItem>
         </SidebarMenu>
