@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
 import * as React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, test } from "bun:test"
@@ -14,6 +16,7 @@ import { createQueryClient, queryKeys } from "@/lib/queries"
 import { SidebarProvider } from "@/components/ui/sidebar"
 import {
   AppSidebar,
+  closeMobileDrawerOnNavigate,
   INITIAL_USER_MENU_STATE,
   shouldResetUserMenu,
   sidebarUserMenuReducer,
@@ -235,5 +238,56 @@ describe("AppSidebar primary nav", () => {
       expect(idx).toBeGreaterThan(lastIndex)
       lastIndex = idx
     }
+  })
+})
+
+describe("mobile drawer close on navigation", () => {
+  test("closeMobileDrawerOnNavigate closes only on mobile and leaves desktop untouched", () => {
+    const mobileCalls: boolean[] = []
+    closeMobileDrawerOnNavigate(true, (open) => mobileCalls.push(open))
+    expect(mobileCalls).toEqual([false])
+
+    const desktopCalls: boolean[] = []
+    closeMobileDrawerOnNavigate(false, (open) => desktopCalls.push(open))
+    expect(desktopCalls).toEqual([])
+  })
+
+  test("navigating from an open mobile drawer closes it and resets an open user menu", () => {
+    let openMobile = true
+    const setOpenMobile = (open: boolean) => {
+      openMobile = open
+    }
+    const prevSurface: SidebarSurface = { isMobile: true, openMobile }
+
+    // Opening the profile menu itself must not close the mobile drawer.
+    let menuState = sidebarUserMenuReducer(INITIAL_USER_MENU_STATE, { type: "activate", allowOpen: true })
+    expect(openMobile).toBe(true)
+    expect(menuState).toEqual({ mounted: true, open: true })
+
+    // Selecting a navigation item closes the mobile drawer, which triggers user menu reset.
+    closeMobileDrawerOnNavigate(true, setOpenMobile)
+    expect(openMobile).toBe(false)
+    const nextSurface: SidebarSurface = { isMobile: true, openMobile }
+    menuState = syncSurface(menuState, prevSurface, nextSurface)
+    expect(menuState).toEqual({ mounted: true, open: false })
+
+    // Reopening the drawer starts with the profile menu closed.
+    menuState = syncSurface(menuState, nextSurface, { isMobile: true, openMobile: true })
+    expect(menuState).toEqual({ mounted: true, open: false })
+  })
+
+  test("every sidebar Link wires the shared close-on-navigate handler and passes it to AppSidebarUserMenu", () => {
+    const sidebarSource = readFileSync(resolve(import.meta.dir, "./app-sidebar.tsx"), "utf8")
+    const linkTags = [...sidebarSource.matchAll(/<Link\b[\s\S]*?>/g)].map((m) => m[0])
+    // Logo, Inbox main link, other main nav links, inbox sub-items, per-agent links, Component library.
+    expect(linkTags.length).toBeGreaterThanOrEqual(6)
+    for (const tag of linkTags) {
+      expect(tag).toContain("onClick={handleNavigate}")
+    }
+    expect(sidebarSource).toContain("onNavigate={handleNavigate}")
+
+    const userMenuSource = readFileSync(resolve(import.meta.dir, "./app-sidebar-user-menu.tsx"), "utf8")
+    expect(userMenuSource).toMatch(/onNavigate\?\.\(\)[\s\S]*?navigate\(\{\s*to:\s*"\/settings"\s*\}\)/)
+    expect(userMenuSource).toMatch(/onNavigate\?\.\(\)[\s\S]*?navigate\(\{\s*to:\s*"\/login"\s*\}\)/)
   })
 })

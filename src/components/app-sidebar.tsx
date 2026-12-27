@@ -140,8 +140,15 @@ export function shouldResetUserMenu(
   return false
 }
 
+export function closeMobileDrawerOnNavigate(
+  isMobile: boolean,
+  setOpenMobile: (open: boolean) => void,
+): void {
+  if (isMobile) setOpenMobile(false)
+}
+
 export function AppSidebar() {
-  const { state: sidebarState, isMobile, openMobile } = useSidebar()
+  const { state: sidebarState, isMobile, openMobile, setOpenMobile } = useSidebar()
   const [userMenu, dispatchUserMenu] = React.useReducer(
     sidebarUserMenuReducer,
     INITIAL_USER_MENU_STATE,
@@ -169,6 +176,9 @@ export function AppSidebar() {
     },
     [canOpenUserMenu],
   )
+  const handleNavigate = React.useCallback(() => {
+    closeMobileDrawerOnNavigate(isMobile, setOpenMobile)
+  }, [isMobile, setOpenMobile])
   const { data: cards = [], isPending: cardsPending } = useCards()
   const { data: me } = useMe()
   const { data: agents = [], isPending: agentsPending } = useAgents()
@@ -242,7 +252,7 @@ export function AppSidebar() {
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild className="hover:bg-transparent active:bg-transparent">
-              <Link to="/" className="gap-2.5">
+              <Link to="/" className="gap-2.5" onClick={handleNavigate}>
                 <span className="flex size-8 shrink-0 items-center justify-center">
                   <LogoMark className="size-8" />
                 </span>
@@ -266,12 +276,12 @@ export function AppSidebar() {
                     className={cn(n.to === "/inbox" && path === "/inbox" && sidebarState === "expanded" && "font-medium text-sidebar-accent-foreground")}
                   >
                     {n.to === "/inbox" ? (
-                      <Link to="/inbox" search={{}}>
+                      <Link to="/inbox" search={{}} onClick={handleNavigate}>
                         <n.icon />
                         <span>{n.label}</span>
                       </Link>
                     ) : (
-                      <Link to={n.to}>
+                      <Link to={n.to} onClick={handleNavigate}>
                         <n.icon />
                         <span>{n.label}</span>
                       </Link>
@@ -315,6 +325,7 @@ export function AppSidebar() {
                                 <Link
                                   to="/inbox"
                                   search={s.key === "all" ? {} : { view: s.key }}
+                                  onClick={handleNavigate}
                                 >
                                   <span className="flex-1 truncate">{s.label}</span>
                                   {cardsPending ? (
@@ -361,7 +372,7 @@ export function AppSidebar() {
                 perAgent.map(({ a, n }) => (
                   <SidebarMenuItem key={a.id}>
                     <SidebarMenuButton asChild size="sm" isActive={activeAgent === a.id}>
-                      <Link to="/inbox" search={{ agent: a.id }}>
+                      <Link to="/inbox" search={{ agent: a.id }} onClick={handleNavigate}>
                         <AgentAvatar id={a.id} className="size-5 text-[9px]" />
                         <span>{a.name}</span>
                       </Link>
@@ -390,7 +401,7 @@ export function AppSidebar() {
               ].map((n) => (
                 <SidebarMenuItem key={n.to}>
                   <SidebarMenuButton asChild isActive={isActive(n.to)} tooltip={n.label}>
-                    <Link to={n.to}>
+                    <Link to={n.to} onClick={handleNavigate}>
                       <n.icon />
                       <span>{n.label}</span>
                     </Link>
@@ -407,7 +418,11 @@ export function AppSidebar() {
           <SidebarMenuItem>
             {userMenu.mounted ? (
               <React.Suspense fallback={<UserMenuPlaceholder me={me} busy={userMenuOpen} />}>
-                <AppSidebarUserMenu open={userMenuOpen} onOpenChange={handleUserMenuOpenChange} />
+                <AppSidebarUserMenu
+                  open={userMenuOpen}
+                  onOpenChange={handleUserMenuOpenChange}
+                  onNavigate={handleNavigate}
+                />
               </React.Suspense>
             ) : (
               <UserMenuPlaceholder me={me} onActivate={handleActivateUserMenu} />

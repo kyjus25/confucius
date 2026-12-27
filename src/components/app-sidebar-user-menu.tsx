@@ -26,9 +26,11 @@ import { LiveStatusDot, liveStatusMeta } from "@/components/card/meta"
 export function AppSidebarUserMenu({
   open,
   onOpenChange,
+  onNavigate,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
+  onNavigate?: () => void
 }) {
   const { data: me } = useMe()
   const logout = useLogout()
@@ -121,7 +123,13 @@ export function AppSidebarUserMenu({
           </DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => { onOpenChange(false); navigate({ to: "/settings" }) }}>
+        <DropdownMenuItem
+          onClick={() => {
+            onOpenChange(false)
+            onNavigate?.()
+            navigate({ to: "/settings" })
+          }}
+        >
           <SettingsIcon /> Settings
         </DropdownMenuItem>
         <DropdownMenuItem
@@ -132,6 +140,8 @@ export function AppSidebarUserMenu({
         </DropdownMenuItem>
         <DropdownMenuItem
           onClick={async () => {
+            onOpenChange(false)
+            onNavigate?.()
             await logout()
             navigate({ to: "/login" })
           }}
