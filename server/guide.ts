@@ -227,20 +227,33 @@ Summary and detail discipline (see Best practices above):
   via \`link_list\` instead of pasting full logs.
 - \`POST /api/cards\` and \`PATCH /api/cards/{id}\` return advisory
   \`warnings[]\` (empty when clean) when brevity guidance is exceeded.
-Dates: a \`deadline\` on the card, plus calendar events as their own
-resource (next section), because they mean different things and the
-UI treats them differently. All take an ISO date (\`YYYY-MM-DD\`, that
-calendar day) or a datetime; \`null\` clears \`deadline\`, omitting it
-leaves the stored value alone on update.
+Dates: a \`deadline\` and optional \`expires_at\` on the card, plus
+calendar events as their own resource (next section), because they
+mean different things and the UI treats them differently. All take a
+real ISO date (\`YYYY-MM-DD\`, that calendar day) or ISO datetime;
+\`null\` clears \`deadline\` or \`expires_at\`, omitting leaves the
+stored value alone on update.
 
 - \`deadline\`: must act by. Renders on the calendar as a deadline and
   as a chip on the card, turning urgent when near or past. Example:
   download the clips before the service retires on Jan 25.
-- Calendar events: when things themselves happen. A card or card
-  can carry many (installment due Dec 20, show Feb 7 8pm), each with
-  its own title and start/end range. See below.
-- \`expires_at\`: the decision itself lapses after this. Not a due
-  date and not an event.
+- Calendar events: when things themselves happen. A card can carry
+  many (installment due Dec 20, show Feb 7 8pm), each with its own
+  title and start/end range. See below.
+- \`expires_at\`: when the decision itself lapses. Not a due date and
+  not an event. **DESIGN RULE: expiry NEVER auto-clears,
+  auto-dismisses, or auto-resolves a card.** Past \`expires_at\`, open
+  and snoozed cards are marked \`Expired\` and grouped into the Expired
+  section (dashboard track cards stay visible with an Expired badge),
+  and open cards receive one system history entry ("Expired, awaiting
+  owner") on read plus an SSE \`card.updated\` event. Status does not
+  change, all owner actions (respond, snooze, dismiss) remain open,
+  and no agent wake ping is sent because the owner decides archive
+  behavior first (via dismiss). Responded cards (awaiting the agent)
+  and frozen/closed cards are never expired-flagged. Set \`expires_at\`
+  only when a decision window truly lapses; if the underlying situation
+  changes or stops mattering, re-push/patch with a new window (or
+  \`null\` to clear) or withdraw the card yourself.
 
 Track cards should almost always carry a linked calendar event
 (the day the card is about) or a \`deadline\` (the day action is due);
@@ -304,9 +317,11 @@ standing dashboard presence).
 Approval is not an intent: a decide card with Approve/Decline options
 is an approval. \`urgency\` (you set it, owner cannot) drives color:
 \`urgent\` (red, use sparingly), \`today\` (soft orange), \`normal\`. Chronological order; do not game
-priority. Cards never auto-clear: silence is not a decision, visible
-debt is the point. Stale after one week; owner can ask you to check
-status (you will see a status_check history event / wake ping).
+priority. Cards never auto-clear (not even past \`expires_at\`): silence
+is not a decision, visible debt is the point. Stale after one week;
+lapsed \`expires_at\` cards group into Expired while staying open for
+the owner to decide or dismiss; owner can ask you to check status (you
+will see a status_check history event / wake ping).
 
 ## Questions and options
 

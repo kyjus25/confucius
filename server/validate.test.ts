@@ -1697,3 +1697,57 @@ describe("webhook validation", () => {
     expect(() => validateWebhookPatch({ secret: "cfs_nope" })).toThrow(/unknown field/i)
   })
 })
+
+describe("expires_at validation", () => {
+  const basePush = {
+    dedupe_key: "northwind-renewal",
+    title: "Northwind server renewal",
+    summary: "Renewal window closes tonight.",
+  }
+
+  test("accepts real ISO dates and datetimes on push and patch", () => {
+    for (const valid of [
+      "2026-12-26",
+      "2024-02-29",
+      "2026-12-26T18:30:00Z",
+      "2026-12-26T18:30:00.250Z",
+      "2026-12-26T18:30:00-05:00",
+      "2026-12-26T18:30",
+    ]) {
+      expect(validatePush({ ...basePush, expires_at: valid }).expires_at).toBe(valid)
+      expect(validatePatch({ expires_at: valid }).expires_at).toBe(valid)
+    }
+  })
+
+  test("rejects garbage, non-ISO strings, and impossible calendar dates", () => {
+    for (const bad of [
+      "",
+      "   ",
+      "tomorrow",
+      "not-a-date",
+      "12/26/2026",
+      "December 26, 2026",
+      "2026",
+      "2026-12",
+      "2026-02-29",
+      "2026-02-30",
+      "2026-04-31T12:00:00Z",
+      "2026-02-29T12:00:00Z",
+      "2026-12-26T25:00:00Z",
+      "2026-12-26T12:60:00Z",
+      "2026-12-26T12:00:00+25:00",
+      1234567890,
+      {},
+    ]) {
+      expect(() => validatePush({ ...basePush, expires_at: bad })).toThrow(/expires_at/i)
+      expect(() => validatePatch({ expires_at: bad })).toThrow(/expires_at/i)
+    }
+  })
+
+  test("allows null to clear expires_at on patch and push, while omitted leaves it undefined", () => {
+    expect(validatePatch({ expires_at: null }).expires_at).toBeNull()
+    expect(validatePatch({ title: "No expiry change" }).expires_at).toBeUndefined()
+    expect(validatePush({ ...basePush, expires_at: null }).expires_at).toBeNull()
+    expect(validatePush(basePush).expires_at).toBeUndefined()
+  })
+})

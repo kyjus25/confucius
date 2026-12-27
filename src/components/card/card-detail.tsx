@@ -15,6 +15,7 @@ import {
   RotateCwIcon,
   ShieldCheckIcon,
   SparklesIcon,
+  TimerOffIcon,
   XIcon,
   ZapIcon,
 } from "lucide-react"
@@ -23,6 +24,7 @@ import { useAcknowledge, useRetryDelivery, useSubmitBlock, useUnsnooze } from "@
 import type { Card } from "@/lib/types"
 import { agentName } from "@/lib/agents"
 import { dateTime, eventLabel, isStale, parseDeadline, relative } from "@/lib/format"
+import { expiredLabel, expiryRelative, formatExpiryDate, isExpired } from "@/lib/expiry"
 import { prepareCardDetail } from "@/lib/card-summary"
 import { cn } from "@/lib/utils"
 import { AccordionBlock, Blocks } from "@/components/blocks/blocks"
@@ -34,6 +36,7 @@ import {
   DeadlineChip,
   DeliveryBadge,
   EventChip,
+  ExpiredChip,
   IntentBadge,
   ResolutionBadge,
   StatusBadge,
@@ -92,6 +95,20 @@ function CardInspectorSections({
             <span className="block text-xs font-normal text-muted-foreground">{relative(card.created_at)}</span>
           </dd>
         </div>
+
+        {card.expires_at && (
+          <div className="space-y-1">
+            <dt className="text-xs text-muted-foreground">{isExpired(card) ? "Expired" : "Expires"}</dt>
+            <dd className="text-sm font-medium tabular">
+              {formatExpiryDate(card.expires_at)}
+              {expiryRelative(card.expires_at) && (
+                <span className="block text-xs font-normal text-muted-foreground">
+                  {expiryRelative(card.expires_at)}
+                </span>
+              )}
+            </dd>
+          </div>
+        )}
 
         {card.waiting_on && (
           <div className="min-w-0 space-y-1 sm:col-span-2">
@@ -322,6 +339,7 @@ interface CardDetailWorkspaceProps {
   onNavigate?: () => void
   onOpenCard?: (cardId: string) => void
   stale: boolean
+  expired: boolean
   isUrgent: boolean
   detail: ReturnType<typeof prepareCardDetail>
   blockContext: React.ComponentProps<typeof Blocks>["context"]
@@ -338,6 +356,7 @@ function CardDetailWorkspace({
   onNavigate,
   onOpenCard,
   stale,
+  expired,
   isUrgent,
   detail,
   blockContext,
@@ -347,7 +366,9 @@ function CardDetailWorkspace({
 }: CardDetailWorkspaceProps) {
   const isDrawer = variant === "drawer"
   const counts = getCardDetailCounts(card)
-  const hasStatusBanners = Boolean(card.resolution || card.status === "snoozed" || (stale && card.status === "open"))
+  const hasStatusBanners = Boolean(
+    card.resolution || card.status === "snoozed" || expired || (stale && card.status === "open"),
+  )
 
   return (
     <>
@@ -376,7 +397,7 @@ function CardDetailWorkspace({
           {card.title}
         </h1>
 
-        {(isUrgent || (card.events?.length ?? 0) > 0 || card.deadline) && (
+        {(isUrgent || expired || (card.events?.length ?? 0) > 0 || card.deadline) && (
           <div className="flex flex-wrap items-center gap-1.5">
             {isUrgent && (
               <Badge variant="outline" className="h-5 gap-1 border-destructive/30 bg-destructive/10 px-1.5 text-[11px] font-medium text-destructive">
@@ -384,6 +405,7 @@ function CardDetailWorkspace({
                 Urgent
               </Badge>
             )}
+            <ExpiredChip card={card} className="h-5 text-[11px]" />
             <EventChip card={card} className="h-5 text-[11px]" />
             <DeadlineChip card={card} className="h-5 text-[11px]" />
           </div>
@@ -524,6 +546,7 @@ export function CardDetailContent({
     }
   }, [card.id, card.intent, card.status, acknowledge.mutate])
 
+  const expired = isExpired(card)
   const stale = isStale(card.intent === "track" ? card.updated_at : card.created_at)
   const frozen = card.status !== "open" && card.status !== "snoozed" && card.status !== "responded"
   const isUrgent = card.urgency === "urgent" && card.status === "open"
@@ -591,7 +614,25 @@ export function CardDetailContent({
         </Alert>
       )}
 
-      {stale && card.status === "open" && (
+      {expired && card.expires_at && (
+        <Alert className="border-warning/40 bg-warning/8 [&>svg]:text-warning">
+          <TimerOffIcon className="size-4" />
+          <AlertTitle>{expiredLabel(card.expires_at)}</AlertTitle>
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+            <span>
+              {(() => {
+                const rel = expiryRelative(card.expires_at)
+                return rel
+                  ? `Decision window lapsed ${rel}. Still open until you act or dismiss.`
+                  : "Decision window lapsed. Still open until you act or dismiss."
+              })()}
+            </span>
+            <StatusCheckButton card={card} variant="outline" />
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {!expired && stale && card.status === "open" && (
         <Alert className="border-warning/40 bg-warning/8 [&>svg]:text-warning">
           <HourglassIcon className="size-4" />
           <AlertTitle>Stale</AlertTitle>
@@ -654,6 +695,7 @@ export function CardDetailContent({
       onNavigate={variant === "drawer" ? onClose : undefined}
       onOpenCard={variant === "drawer" ? onOpenCard : undefined}
       stale={stale}
+      expired={expired}
       isUrgent={isUrgent}
       detail={detail}
       blockContext={blockContext}

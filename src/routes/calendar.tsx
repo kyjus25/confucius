@@ -6,6 +6,7 @@ import { useCalendarEvents, useCards } from "@/lib/queries"
 import type { CalendarEvent, Card } from "@/lib/types"
 import { agentName } from "@/lib/agents"
 import { clock, dayLabel, eventLabel, parseDeadline, relative } from "@/lib/format"
+import { isExpired } from "@/lib/expiry"
 import { cn } from "@/lib/utils"
 import { Page, PageTitle, SectionHeading } from "@/components/page"
 import { preloadCardDrawer, useCardDrawer } from "@/components/card/card-drawer"
@@ -80,16 +81,19 @@ export function extractCalendarItems(cards: Card[], calendarEvents?: CalendarEve
         })
       }
     }
-    if (c.expires_at && c.status === "open") {
-      items.push({
-        id: `${c.id}-exp`,
-        at: c.expires_at,
-        date: new Date(c.expires_at),
-        kind: "deadline",
-        title: c.title,
-        detail: c.waiting_on ?? "Decision expires",
-        card: c,
-      })
+    if (c.expires_at && (c.status === "open" || c.status === "snoozed")) {
+      const date = parseDeadline(c.expires_at)
+      if (!Number.isNaN(date.getTime())) {
+        items.push({
+          id: `${c.id}-exp`,
+          at: c.expires_at,
+          date,
+          kind: "deadline",
+          title: c.title,
+          detail: c.waiting_on ?? (isExpired(c) ? "Decision expired" : "Decision expires"),
+          card: c,
+        })
+      }
     }
     if (c.status === "snoozed" && c.snoozed_until) {
       items.push({

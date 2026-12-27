@@ -1195,19 +1195,59 @@ export function validateSchemaVersion(raw: unknown): number {
   return SCHEMA_VERSION
 }
 
-/** Date fields (deadline, calendar-event start_at/end_at, and the
- * deprecated event_at/event_end alias): ISO date (YYYY-MM-DD, that
- * calendar day) or datetime. null clears the field; undefined leaves
- * it alone on update. */
+const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/
+const ISO_DATETIME_RE =
+  /^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?(?:[Zz]|([+-])(\d{2}):(\d{2}))?$/
+
+function isValidYmdDate(year: number, month: number, day: number): boolean {
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false
+  const check = new Date(Date.UTC(year, month - 1, day))
+  return (
+    check.getUTCFullYear() === year &&
+    check.getUTCMonth() === month - 1 &&
+    check.getUTCDate() === day
+  )
+}
+
+/** Date fields (expires_at, deadline, calendar-event start_at/end_at,
+ * and the deprecated event_at/event_end alias): real ISO date
+ * (YYYY-MM-DD, that calendar day) or ISO datetime. null clears the
+ * field; undefined leaves it alone on update. */
 export function optDateField(body: Record<string, unknown>, field: string): string | null | undefined {
   const v = body[field]
   if (v === undefined) return undefined
   if (v === null) return null
   if (typeof v !== "string" || !v.trim()) throw badRequest(`Field ${field} must be an ISO date/datetime string or null`)
   const value = v.trim()
-  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value)
-  const parsed = dateOnly ? new Date(`${value}T12:00:00Z`) : new Date(value)
-  if (Number.isNaN(parsed.getTime()) || (dateOnly && parsed.toISOString().slice(0, 10) !== value))
+  const dateOnly = ISO_DATE_RE.exec(value)
+  if (dateOnly) {
+    const [, y, m, d] = dateOnly
+    if (!isValidYmdDate(Number(y), Number(m), Number(d)))
+      throw badRequest(`Field ${field} must be an ISO date/datetime string or null`)
+    return value
+  }
+  const dt = ISO_DATETIME_RE.exec(value)
+  if (!dt) throw badRequest(`Field ${field} must be an ISO date/datetime string or null`)
+  const year = Number(dt[1])
+  const month = Number(dt[2])
+  const day = Number(dt[3])
+  const hour = Number(dt[4])
+  const minute = Number(dt[5])
+  const second = dt[6] !== undefined ? Number(dt[6]) : 0
+  const tzHour = dt[9] !== undefined ? Number(dt[9]) : 0
+  const tzMin = dt[10] !== undefined ? Number(dt[10]) : 0
+  if (
+    !isValidYmdDate(year, month, day) ||
+    hour > 23 ||
+    minute > 59 ||
+    second > 59 ||
+    tzHour > 23 ||
+    tzMin > 59
+  ) {
+    throw badRequest(`Field ${field} must be an ISO date/datetime string or null`)
+  }
+  const parsed = new Date(value)
+  if (Number.isNaN(parsed.getTime()))
     throw badRequest(`Field ${field} must be an ISO date/datetime string or null`)
   return value
 }
@@ -1318,7 +1358,7 @@ export interface PushPayload {
   waiting_on?: string
   urgency: Card["urgency"]
   tags: string[]
-  expires_at?: string
+  expires_at?: string | null
   deadline?: string | null
   /** Deprecated alias: syncs one linked calendar event (see guide).
    * New code creates events via /api/calendar-events. */
@@ -1369,7 +1409,7 @@ export function validatePush(body: Record<string, unknown>): PushPayload {
     waiting_on: optString(body, "waiting_on"),
     urgency: urgencyField(body),
     tags: stringArray(body, "tags"),
-    expires_at: optString(body, "expires_at"),
+    expires_at: optDateField(body, "expires_at"),
     deadline: optDateField(body, "deadline"),
     event_at: optDateField(body, "event_at"),
     event_end: optDateField(body, "event_end"),
@@ -1400,9 +1440,9 @@ export function validatePatch(body: Record<string, unknown>): Partial<PushPayloa
   if (body.questions !== undefined) maybe("questions", validateQuestions(body.questions))
   if (body.links !== undefined) maybe("links", linkArray(body, "links"))
   if (body.relates_to !== undefined) maybe("relates_to", linkArray(body, "relates_to"))
-  for (const f of ["short_title", "recommendation", "waiting_on", "expires_at"] as const)
+  for (const f of ["short_title", "recommendation", "waiting_on"] as const)
     if (body[f] !== undefined) maybe(f, optString(body, f))
-  for (const f of ["deadline", "event_at", "event_end"] as const)
+  for (const f of ["expires_at", "deadline", "event_at", "event_end"] as const)
     if (body[f] !== undefined) patch[f] = optDateField(body, f)
   if (body.provenance !== undefined) {
     const p = body.provenance

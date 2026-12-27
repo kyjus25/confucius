@@ -13,6 +13,7 @@ import {
   NotebookPenIcon,
   RadioIcon,
   RotateCwIcon,
+  TimerOffIcon,
   Undo2Icon,
   XIcon,
   ZapIcon,
@@ -20,6 +21,7 @@ import {
 import type { AgentId, Card, CardIntent, DeliveryStatus, Resolution, Urgency } from "@/lib/types"
 import { agentInitials, agentName, initialsOf } from "@/lib/agents"
 import { deadlineLabel, deadlineTone, eventLabel, nextCalendarEvent } from "@/lib/format"
+import { expiredLabel, isExpired } from "@/lib/expiry"
 import { cn } from "@/lib/utils"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { useAgents, useLiveStatus, useMe, type LiveStatus } from "@/lib/queries"
@@ -182,6 +184,28 @@ export function EventChip({ card, className }: { card: Card; className?: string 
       <CalendarIcon className="size-3" />
       {eventLabel(next.start_at, next.end_at)}
       {extra > 0 ? <span className="text-info/70">+{extra}</span> : null}
+    </Badge>
+  )
+}
+
+export function ExpiredChip({
+  card,
+  className,
+}: {
+  card: Pick<Card, "status" | "expires_at">
+  className?: string
+}) {
+  if (!isExpired(card) || !card.expires_at) return null
+  return (
+    <Badge
+      variant="outline"
+      className={cn(
+        "max-w-full gap-1 border-warning/45 bg-warning/12 font-medium text-warning",
+        className,
+      )}
+    >
+      <TimerOffIcon className="size-3 shrink-0" />
+      <span className="truncate">{expiredLabel(card.expires_at)}</span>
     </Badge>
   )
 }

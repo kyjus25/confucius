@@ -31,7 +31,7 @@ import { ago, daysAgo, fromNow, hoursAgo } from "@/lib/format"
 import { Page, PageTitle, SectionHeading } from "@/components/page"
 import { BlockView, type BlockContext } from "@/components/blocks/blocks"
 import { DashboardCard } from "@/components/card/dashboard-card"
-import { DeliveryBadge, IntentBadge, ResolutionBadge, deliveryMeta } from "@/components/card/meta"
+import { DeliveryBadge, ExpiredChip, IntentBadge, ResolutionBadge, deliveryMeta } from "@/components/card/meta"
 import { DismissButton, OptionButtons, SnoozeMenu, StatusCheckButton } from "@/components/card/actions"
 import { Card as UiCard, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -847,6 +847,7 @@ function ComponentsPage() {
                 <HourglassIcon className="size-3" />
                 Stale (&gt;7d)
               </Badge>
+              <ExpiredChip card={{ status: "open", expires_at: daysAgo(2) }} />
               <Badge variant="outline" className="gap-1 text-muted-foreground">
                 <EyeIcon className="size-3" />
                 FYI
