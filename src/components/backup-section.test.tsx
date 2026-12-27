@@ -26,8 +26,8 @@ function makePlan(overrides: Partial<BackupDryRunResult> = {}): BackupDryRunResu
     dry_run: true,
     format: "json",
     mode: "replace",
-    schema_version: 10,
-    current_schema_version: 10,
+    schema_version: 11,
+    current_schema_version: 11,
     exported_at: "2026-12-26T15:00:00.000Z",
     counts: {
       cards: 4,
@@ -120,7 +120,7 @@ describe("BackupSection component", () => {
       }),
     })
     expect(html).toContain("Dry-run plan")
-    expect(html).toContain("schema v10")
+    expect(html).toContain("schema v11")
     expect(html).toContain("Block submissions")
     expect(html).toContain("Webhooks")
     expect(html).toContain("Conflicts found (1)")
@@ -135,7 +135,7 @@ describe("BackupSection component", () => {
       ok: true,
       format: "json",
       mode: "replace",
-      schema_version: 10,
+      schema_version: 11,
       counts: {
         cards: 4,
         agents: 2,

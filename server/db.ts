@@ -9,7 +9,7 @@ import { dirname, join } from "node:path"
 import { publishLive } from "./events"
 import { backfillSearchIndex, SEARCH_FTS_SCHEMA } from "./search-index"
 
-export const DB_SCHEMA_VERSION = 10
+export const DB_SCHEMA_VERSION = 11
 
 const g = globalThis as typeof globalThis & {
   __confuciusDb?: Database
@@ -255,6 +255,17 @@ CREATE TABLE IF NOT EXISTS webhook_deliveries (
 );
 CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_webhook ON webhook_deliveries(webhook_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_retry ON webhook_deliveries(status, next_retry_at);
+CREATE TABLE IF NOT EXISTS idempotency_keys (
+  principal_id TEXT NOT NULL,
+  scope TEXT NOT NULL,
+  key TEXT NOT NULL,
+  payload_hash TEXT NOT NULL,
+  response_json TEXT NOT NULL,
+  status INTEGER NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (principal_id, scope, key)
+);
+CREATE INDEX IF NOT EXISTS idx_idempotency_keys_created ON idempotency_keys(created_at);
 `
 
 export interface AgentSeed {
@@ -972,7 +983,7 @@ export function wipeEverything(): void {
   const tx = db.transaction(() => {
     for (const table of [
       "cards_fts", "block_submissions", "events", "attachments", "chat_messages", "card_responses", "card_history",
-      "cards", "api_keys", "enrollment_tokens", "webhook_deliveries", "webhooks",
+      "cards", "idempotency_keys", "api_keys", "enrollment_tokens", "webhook_deliveries", "webhooks",
       "wake_targets", "push_subscriptions", "agents", "users", "meta",
     ]) db.exec(`DELETE FROM ${table}`)
     db.exec("DELETE FROM sqlite_sequence")

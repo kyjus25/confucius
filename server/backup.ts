@@ -1390,6 +1390,7 @@ function executeJsonRestore(bytes: Uint8Array, hooks?: BackupImportHooks): Backu
         "card_responses",
         "card_history",
         "cards",
+        "idempotency_keys",
         "api_keys",
         "enrollment_tokens",
         "webhook_deliveries",
