@@ -69,6 +69,6 @@ export default defineHandler(async (event) =>
     const p = requireAuth(event)
     if (p.role !== "owner") throw forbidden("Owner only")
     const input = validateWebhookCreate(await jsonBody(event))
-    return Response.json(createWebhook(input), { status: 201 })
+    return Response.json(createWebhook(input), { status: 201, headers: { "Cache-Control": "no-store" } })
   }),
 )

@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import type { Block } from "@/lib/types"
 import {
   BlockView,
+  Blocks,
   COUNTDOWN_BAD_MS,
   COUNTDOWN_DEFAULT_WINDOW_MS,
   COUNTDOWN_WARN_MS,
@@ -17,6 +18,7 @@ import {
   stepGalleryIndex,
 } from "./blocks"
 import { DAY_MS, HOUR_MS, MINUTE_MS } from "./block-helpers"
+import { sanitizeHref } from "@/lib/markdown"
 
 describe("buildMapDirectionsUrl", () => {
   test("prefers valid https href over query, coords, and address", () => {
@@ -284,13 +286,17 @@ describe("gallery helpers", () => {
     expect(stepGalleryIndex(0, -1, 0)).toBe(0)
   })
 
-  test("isRenderableGallerySrc allows safe image URLs and rejects script schemes", () => {
+  test("isRenderableGallerySrc allows safe raster image URLs and rejects svg+xml and script schemes", () => {
     expect(isRenderableGallerySrc("https://example.com/a.png")).toBe(true)
     expect(isRenderableGallerySrc("http://localhost:3000/a.png")).toBe(true)
     expect(isRenderableGallerySrc("/api/attachments/att-1")).toBe(true)
     expect(isRenderableGallerySrc("data:image/png;base64,iVBORw0KGgo=")).toBe(true)
-    expect(isRenderableGallerySrc("data:image/svg+xml;utf8,%3Csvg/%3E")).toBe(true)
+    expect(isRenderableGallerySrc("data:image/jpeg;base64,/9j/4AAQ")).toBe(true)
+    expect(isRenderableGallerySrc("data:image/gif;base64,R0lGODlh")).toBe(true)
+    expect(isRenderableGallerySrc("data:image/webp;base64,UklGRh4=")).toBe(true)
 
+    expect(isRenderableGallerySrc("data:image/svg+xml;utf8,%3Csvg/%3E")).toBe(false)
+    expect(isRenderableGallerySrc("data:image/svg+xml;base64,PHN2Zz4=")).toBe(false)
     expect(isRenderableGallerySrc("javascript:alert(1)")).toBe(false)
     expect(isRenderableGallerySrc("data:text/html,<script>alert(1)</script>")).toBe(false)
     expect(isRenderableGallerySrc("//evil.example/a.png")).toBe(false)
@@ -383,5 +389,233 @@ describe("GalleryBlock rendering", () => {
     const html = renderToStaticMarkup(<BlockView block={malformed} />)
     expect(html).toContain('src="/ok.png"')
     expect(html).toContain('alt="Image"')
+  })
+})
+
+describe("type-confused legacy and imported payloads never crash SSR renderers", () => {
+  test("sanitizeHref returns null safely on non-string values", () => {
+    expect(sanitizeHref(123)).toBeNull()
+    expect(sanitizeHref({ url: "https://example.com" })).toBeNull()
+    expect(sanitizeHref(["https://example.com"])).toBeNull()
+    expect(sanitizeHref(null)).toBeNull()
+    expect(sanitizeHref(undefined)).toBeNull()
+  })
+
+  test("map never crashes on numeric or object label, address, query, or href", () => {
+    const numericLabel = {
+      type: "map",
+      label: 42,
+      address: { street: "410 Harbor Ridge Rd" },
+      query: ["Cedar Port"],
+      href: 999,
+      lat: "45.5",
+      lng: {},
+    } as unknown as Block
+    const html1 = renderToStaticMarkup(<BlockView block={numericLabel} />)
+    expect(html1).toContain("Location")
+    expect(html1).not.toContain("[object Object]")
+
+    const objectLabel = {
+      type: "map",
+      label: { text: "Civic Hall" },
+      lat: 45.5231,
+      lng: -122.6765,
+    } as unknown as Block
+    const html2 = renderToStaticMarkup(<BlockView block={objectLabel} />)
+    expect(html2).toContain("45.5231, -122.6765")
+    expect(html2).toContain("Directions")
+  })
+
+  test("quote never crashes on non-string source.href or object body, author, or source", () => {
+    const typeConfused = {
+      type: "quote",
+      body: { nested: "excerpt" },
+      author: { name: "Orin" },
+      source: { label: { text: "Relay" }, href: 12345, kind: { k: "board" } },
+    } as unknown as Block
+    const html1 = renderToStaticMarkup(<BlockView block={typeConfused} />)
+    expect(html1).toContain("<blockquote")
+    expect(html1).not.toContain("<a ")
+
+    const objectHref = {
+      type: "quote",
+      body: "Valid excerpt",
+      author: "Wren",
+      source: { label: "Relay #412", href: { bad: true } },
+    } as unknown as Block
+    const html2 = renderToStaticMarkup(<BlockView block={objectHref} />)
+    expect(html2).toContain("Valid excerpt")
+    expect(html2).toContain("Relay #412")
+    expect(html2).not.toContain("<a ")
+
+    const arraySource = {
+      type: "quote",
+      body: "Array source",
+      author: 99,
+      source: ["not", "an", "object"],
+    } as unknown as Block
+    expect(renderToStaticMarkup(<BlockView block={arraySource} />)).toContain("Array source")
+  })
+
+  test("calendar never crashes on non-array day blocks, null nested entries, or object text fields", () => {
+    const nonArrayBlocks = {
+      type: "calendar",
+      month: "2026-12",
+      title: { bad: true },
+      unit: { bad: true },
+      days: [
+        null,
+        42,
+        {
+          date: "2026-12-26",
+          value: 1200,
+          label: { nested: "kcal" },
+          detail: { nested: "notes" },
+          blocks: "not-an-array",
+        },
+      ],
+    } as unknown as Block
+    const html1 = renderToStaticMarkup(<BlockView block={nonArrayBlocks} />)
+    expect(html1).toContain("December 2026")
+    expect(html1).not.toContain("[object Object]")
+
+    const nullNestedEntries = {
+      type: "calendar",
+      month: "2026-12",
+      days: [
+        {
+          date: "2026-12-26",
+          value: 500,
+          blocks: [null, undefined, 123, [], { type: null }, { type: "quote", body: "Safe nested" }],
+        },
+      ],
+    } as unknown as Block
+    const html2 = renderToStaticMarkup(<BlockView block={nullNestedEntries} />)
+    expect(html2).toContain("Safe nested")
+  })
+
+  test("countdown never crashes on object or numeric label, target, start, or note", () => {
+    const confused = {
+      type: "countdown",
+      label: { title: "Renewal" },
+      target: { iso: "2027-01-15" },
+      start: 12345,
+      note: { text: "Check billing" },
+    } as unknown as Block
+    const html = renderToStaticMarkup(<BlockView block={confused} />)
+    expect(html).toContain('role="progressbar"')
+    expect(html).toContain('aria-label="Countdown"')
+    expect(html).toContain("Invalid date")
+    expect(html).not.toContain("[object Object]")
+  })
+
+  test("diff, gallery, poll, form, and Blocks dispatcher never crash on type-confused payloads", () => {
+    const confusedDiff = {
+      type: "diff",
+      title: { path: "a.ts" },
+      language: 42,
+      lines: [null, 7, ["bad"], { kind: {}, text: { line: "x" } }, { kind: "add", text: "ok" }],
+    } as unknown as Block
+    expect(renderToStaticMarkup(<BlockView block={confusedDiff} />)).toContain("ok")
+
+    const confusedGallery = {
+      type: "gallery",
+      title: { t: "QA" },
+      images: [
+        null,
+        ["not-an-obj"],
+        { src: { u: "/a.png" }, alt: { a: "alt" }, caption: { c: "cap" } },
+        { src: "data:image/svg+xml;utf8,%3Csvg/%3E", alt: "Blocked SVG" },
+      ],
+    } as unknown as Block
+    const galleryHtml = renderToStaticMarkup(<BlockView block={confusedGallery} />)
+    expect(galleryHtml).toContain("Image unavailable")
+    expect(galleryHtml).not.toContain("data:image/svg+xml")
+
+    const confusedPoll = {
+      type: "poll",
+      id: { bad: 1 },
+      question: { q: "Which?" },
+      options: [
+        null,
+        ["bad"],
+        { id: "opt1", label: "Choice A", detail: { nested: "bad detail" } },
+      ],
+    } as unknown as Block
+    const pollHtml = renderToStaticMarkup(<BlockView block={confusedPoll} />)
+    expect(pollHtml).toContain("Choice A")
+    expect(pollHtml).not.toContain("[object Object]")
+
+    const confusedForm = {
+      type: "form",
+      id: { bad: 2 },
+      title: { t: "Details" },
+      fields: [
+        null,
+        ["bad"],
+        {
+          id: "f1",
+          label: "Region",
+          type: "select",
+          required: { yes: true },
+          placeholder: { text: "Pick one" },
+          maxLength: Number.NaN,
+          options: ["us-east", 123, null, { bad: true }],
+        },
+        {
+          id: "f2",
+          label: "Notes",
+          type: "text",
+          placeholder: { text: "Type here" },
+          maxLength: Number.POSITIVE_INFINITY,
+        },
+      ],
+    } as unknown as Block
+    const formHtml = renderToStaticMarkup(<BlockView block={confusedForm} />)
+    expect(formHtml).toContain("Region")
+    expect(formHtml).toContain("Notes")
+    expect(formHtml).not.toContain("[object Object]")
+
+    // BlockView and Blocks tolerate null/non-array inputs cleanly
+    expect(renderToStaticMarkup(<BlockView block={null as unknown as Block} />)).toBe("")
+    expect(renderToStaticMarkup(<Blocks blocks={"bad" as unknown as Block[]} />)).toBe("")
+    expect(
+      renderToStaticMarkup(
+        <Blocks blocks={[null, { type: "quote", body: "Survived" }] as unknown as Block[]} />,
+      ),
+    ).toContain("Survived")
+  })
+
+  test("remaining block types never crash on type-confused legacy payloads", () => {
+    const confused: Record<string, unknown> = {
+      stat_row: { type: "stat_row", stats: [null, { label: {}, value: {}, delta: {}, sparkline: "no" }] },
+      table: { type: "table", columns: [null, { key: {}, label: {} }], rows: [null, { a: null }], caption: {} },
+      timeline: { type: "timeline", events: [null, { at: {}, title: {}, detail: {} }] },
+      checklist: { type: "checklist", items: [null, { label: {}, done: "yes" }] },
+      diff_summary: { type: "diff_summary", files: [null, { path: {}, added: "x", removed: {} }], href: 42 },
+      progress: { type: "progress", label: {}, value: "x", max: {}, note: {} },
+      key_value: { type: "key_value", items: [null, { key: {}, value: {} }] },
+      image: { type: "image", src: {}, caption: {}, alt: {} },
+      link_list: { type: "link_list", title: {}, links: [null, { label: {}, href: {}, kind: {} }] },
+      callout: { type: "callout", tone: {}, title: {}, body: {} },
+      comparison: { type: "comparison", columns: [null, { optionId: {}, label: {} }], rows: [null, { criterion: {}, cells: {} }] },
+      code: { type: "code", code: {}, language: {}, title: {}, highlightLines: "no" },
+      results: { type: "results", rows: [null, { name: {}, status: "bogus", meta: {}, detail: {}, href: {} }] },
+      agenda: { type: "agenda", items: [null, { at: {}, title: {}, location: {}, who: {}, status: "bogus", href: {} }] },
+      file: { type: "file", attachment_id: {} },
+      divider: { type: "divider", label: {} },
+      badge_row: { type: "badge_row", badges: [null, { label: {}, tone: {} }] },
+      before_after: { type: "before_after", before: { label: {}, image: { src: {} } }, after: null },
+      metric: { type: "metric", label: {}, value: {}, delta: {}, note: {} },
+      steps: { type: "steps", items: [null, { title: {}, detail: {}, status: {} }] },
+      key_points: { type: "key_points", title: {}, items: [42, null, { x: 1 }] },
+    }
+    for (const block of Object.values(confused)) {
+      const html = renderToStaticMarkup(<BlockView block={block as Block} />)
+      expect(html).not.toContain("[object Object]")
+    }
+    // Non-array collections render as empty containers instead of throwing on .map/.reduce.
+    expect(renderToStaticMarkup(<BlockView block={{ type: "stat_row", stats: {} } as unknown as Block} />)).toContain("grid")
+    expect(renderToStaticMarkup(<BlockView block={{ type: "checklist", items: "nope" } as unknown as Block} />)).toContain("0 of 0 done")
   })
 })

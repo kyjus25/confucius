@@ -23,6 +23,7 @@ process.env.DATA_DIR = tempDir
 
 const db = await import("./db")
 const webhooks = await import("./webhooks")
+const { runServerStartup } = await import("./plugins/startup")
 const service = await import("./service")
 const validate = await import("./validate")
 
@@ -269,6 +270,7 @@ describe("webhook API routes, auth, secret lifecycle, and schema v8", () => {
       }),
     )) as Response
     expect(createRes.status).toBe(201)
+    expect(createRes.headers.get("cache-control")).toBe("no-store")
     const created = (await createRes.json()) as Record<string, any>
     expect(created.secret).toMatch(/^cfs_/)
     expect(created.enabled).toBe(true)
@@ -337,6 +339,7 @@ describe("webhook API routes, auth, secret lifecycle, and schema v8", () => {
       }),
     )) as Response
     expect(rotateRes.status).toBe(200)
+    expect(rotateRes.headers.get("cache-control")).toBe("no-store")
     const rotated = (await rotateRes.json()) as { id: string; secret: string }
     expect(rotated.secret).toMatch(/^cfs_/)
     expect(rotated.secret).not.toBe(oldSecret)
@@ -651,5 +654,94 @@ describe("retry state machine with injected fetch/clock seams & service hooks", 
     } finally {
       globalThis.fetch = origFetch
     }
+  })
+
+  test("startup hook re-arms retry timer and attempts overdue pending deliveries after simulated restart", async () => {
+    const hook = webhooks.createWebhook({
+      label: "Restart recovery",
+      url: "https://relay.northwind.example/restart",
+      events: ["confucius.decide"],
+      enabled: true,
+    })
+
+    const nowMs = Date.now()
+    const overdueIso = new Date(nowMs - 60_000).toISOString()
+    const deliveryId = "whd_overdue_restart_1"
+    const payload = webhooks.buildWebhookPayload(deliveryId, "confucius.decide", null, overdueIso)
+    db.ensureMigrated()
+      .prepare(
+        `INSERT INTO webhook_deliveries
+           (id, webhook_id, event_type, card_id, payload, status, attempts, last_status_code, last_error, next_retry_at, created_at, updated_at)
+         VALUES (?, ?, 'confucius.decide', NULL, ?, 'pending', 1, 503, 'HTTP 503', ?, ?, ?)`,
+      )
+      .run(deliveryId, hook.id, JSON.stringify(payload), overdueIso, overdueIso, overdueIso)
+
+    // Simulate freshly restarted idle process with no in-memory timer armed.
+    webhooks.clearWebhookRetryTimer()
+    expect(webhooks.hasScheduledWebhookRetryTimer()).toBe(false)
+
+    let attemptsSeen = 0
+    const mockFetch = (async () => {
+      attemptsSeen += 1
+      return new Response("ok", { status: 200 })
+    }) as unknown as typeof fetch
+
+    runServerStartup({ fetch: mockFetch })
+    expect(webhooks.hasScheduledWebhookRetryTimer()).toBe(true)
+
+    // Overdue row schedules with delay 0 and delivers asynchronously on next turn.
+    await new Promise((r) => setTimeout(r, 25))
+
+    expect(attemptsSeen).toBe(1)
+    const [updated] = webhooks.listWebhookDeliveries(hook.id)
+    expect(updated?.id).toBe(deliveryId)
+    expect(updated?.status).toBe("delivered")
+    expect(updated?.attempts).toBe(2)
+    expect(updated?.next_retry_at).toBeNull()
+  })
+
+  test("updateWebhook re-arms retry timer on re-enable and attempts overdue pending deliveries", async () => {
+    const hook = webhooks.createWebhook({
+      label: "Re-enable recovery",
+      url: "https://relay.northwind.example/reenable",
+      events: ["confucius.decide"],
+      enabled: false,
+    })
+
+    const nowMs = Date.now()
+    const overdueIso = new Date(nowMs - 120_000).toISOString()
+    const deliveryId = "whd_overdue_reenable_1"
+    const payload = webhooks.buildWebhookPayload(deliveryId, "confucius.decide", null, overdueIso)
+    db.ensureMigrated()
+      .prepare(
+        `INSERT INTO webhook_deliveries
+           (id, webhook_id, event_type, card_id, payload, status, attempts, last_status_code, last_error, next_retry_at, created_at, updated_at)
+         VALUES (?, ?, 'confucius.decide', NULL, ?, 'pending', 1, 502, 'HTTP 502', ?, ?, ?)`,
+      )
+      .run(deliveryId, hook.id, JSON.stringify(payload), overdueIso, overdueIso, overdueIso)
+
+    // While disabled, scheduling does not arm a timer.
+    expect(webhooks.scheduleNextRetrySweep()).toBe(false)
+    expect(webhooks.hasScheduledWebhookRetryTimer()).toBe(false)
+
+    let attemptsSeen = 0
+    const mockFetch = (async () => {
+      attemptsSeen += 1
+      return new Response("ok", { status: 200 })
+    }) as unknown as typeof fetch
+
+    // Re-enabling immediately arms the retry timer and dispatches the overdue delivery.
+    const updatedHook = webhooks.updateWebhook(hook.id, { enabled: true }, { fetch: mockFetch })
+    expect(updatedHook.enabled).toBe(true)
+    expect(webhooks.hasScheduledWebhookRetryTimer()).toBe(true)
+
+    await new Promise((r) => setTimeout(r, 25))
+
+    expect(attemptsSeen).toBe(1)
+    const [updated] = webhooks.listWebhookDeliveries(hook.id)
+    expect(updated?.id).toBe(deliveryId)
+    expect(updated?.status).toBe("delivered")
+    expect(updated?.attempts).toBe(2)
+    expect(updated?.next_retry_at).toBeNull()
   })
 })

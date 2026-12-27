@@ -301,15 +301,18 @@ export function createWebhook(input: WebhookCreatePayload): WebhookWithSecret {
 }
 
 /** Update label, url, events, or enabled. Changing url intentionally keeps the
- * existing signing secret so owners can migrate endpoints without forced rotation. */
-export function updateWebhook(id: string, patch: WebhookPatchPayload): Webhook {
+ * existing signing secret so owners can migrate endpoints without forced rotation.
+ * Re-enabling a webhook re-arms the retry scheduler so any pending/overdue
+ * deliveries are attempted without waiting for another event. */
+export function updateWebhook(id: string, patch: WebhookPatchPayload, deps?: WebhookRuntimeDeps): Webhook {
   const db = ensureMigrated()
   const row = db.prepare("SELECT id, label, url, secret, events, enabled, created_at FROM webhooks WHERE id = ?").get(id) as WebhookRow | null
   if (!row) throw notFound("Webhook not found")
+  const wasEnabled = row.enabled === 1
   const label = patch.label !== undefined ? patch.label : row.label
   const url = patch.url !== undefined ? patch.url : row.url
   const events = patch.events !== undefined ? patch.events : parseEventsJson(row.events)
-  const enabled = patch.enabled !== undefined ? patch.enabled : row.enabled === 1
+  const enabled = patch.enabled !== undefined ? patch.enabled : wasEnabled
   db.prepare("UPDATE webhooks SET label = ?, url = ?, events = ?, enabled = ? WHERE id = ?").run(
     label,
     url,
@@ -317,6 +320,9 @@ export function updateWebhook(id: string, patch: WebhookPatchPayload): Webhook {
     enabled ? 1 : 0,
     id,
   )
+  if (enabled !== wasEnabled && deps?.scheduleTimer !== false) {
+    scheduleNextRetrySweep(deps?.now ? deps.now() : Date.now(), deps)
+  }
   return { id, label, url, events, enabled, created_at: row.created_at }
 }
 
@@ -365,7 +371,11 @@ export function clearWebhookRetryTimer(): void {
   }
 }
 
-export function scheduleNextRetrySweep(nowMs = Date.now()): void {
+export function hasScheduledWebhookRetryTimer(): boolean {
+  return g.__confuciusWebhookTimer !== undefined
+}
+
+export function scheduleNextRetrySweep(nowMs = Date.now(), deps?: WebhookRuntimeDeps): boolean {
   clearWebhookRetryTimer()
   try {
     const db = ensureMigrated()
@@ -377,19 +387,29 @@ export function scheduleNextRetrySweep(nowMs = Date.now()): void {
           WHERE d.status = 'pending' AND w.enabled = 1 AND d.next_retry_at IS NOT NULL`,
       )
       .get() as { next_at: string | null } | null
-    if (!row?.next_at) return
+    if (!row?.next_at) return false
     const nextMs = Date.parse(row.next_at)
-    if (Number.isNaN(nextMs)) return
+    if (Number.isNaN(nextMs)) return false
     const delayMs = Math.max(0, Math.min(nextMs - nowMs, MAX_TIMER_DELAY_MS))
     const timer = setTimeout(() => {
       g.__confuciusWebhookTimer = undefined
-      void sweepDueWebhookDeliveries().catch(() => {})
+      void sweepDueWebhookDeliveries(deps).catch(() => {})
     }, delayMs)
     timer.unref?.()
     g.__confuciusWebhookTimer = timer
+    return true
   } catch {
     // Best-effort scheduler; emit/list sweeps also drive retries.
+    return false
   }
+}
+
+/** Startup hook: open/migrate DB and arm the retry timer for any pending
+ * deliveries belonging to enabled webhooks (overdue rows fire immediately). */
+export function initWebhookRetryScheduler(deps?: WebhookRuntimeDeps): boolean {
+  ensureMigrated()
+  if (deps?.scheduleTimer === false) return false
+  return scheduleNextRetrySweep(deps?.now ? deps.now() : Date.now(), deps)
 }
 
 async function performHttpDelivery(
@@ -490,7 +510,7 @@ export async function deliverWebhookDelivery(
     )
 
     if (deps?.scheduleTimer !== false && next.status === "pending") {
-      scheduleNextRetrySweep(afterMs)
+      scheduleNextRetrySweep(afterMs, deps)
     }
 
     const updated = db
@@ -540,7 +560,7 @@ export async function sweepDueWebhookDeliveries(
       if (delivered) results.push(delivered)
     }
     if (opts?.scheduleTimer !== false) {
-      scheduleNextRetrySweep(opts?.now ? opts.now() : Date.now())
+      scheduleNextRetrySweep(opts?.now ? opts.now() : Date.now(), opts)
     }
     return results
   } catch (err) {

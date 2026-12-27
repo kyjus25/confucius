@@ -22,7 +22,8 @@ const CONTROL_CHARS_RE = /[\u0000-\u001F\u007F]/
 
 /** Allow only http:, https:, mailto:, and safe relative links.
  * Rejects javascript:, data:, vbscript:, protocol-relative //, and control chars. */
-export function sanitizeHref(raw: string): string | null {
+export function sanitizeHref(raw: unknown): string | null {
+  if (typeof raw !== "string") return null
   const trimmed = raw.trim()
   if (!trimmed || CONTROL_CHARS_RE.test(trimmed)) return null
 
@@ -42,8 +43,8 @@ export function sanitizeHref(raw: string): string | null {
   return null
 }
 
-export function isExternalHref(href: string): boolean {
-  return /^https?:\/\//i.test(href)
+export function isExternalHref(href: unknown): boolean {
+  return typeof href === "string" && /^https?:\/\//i.test(href)
 }
 
 function pushText(nodes: InlineNode[], text: string): void {
@@ -69,6 +70,7 @@ function findClosingParen(input: string, openIdx: number): number {
 }
 
 export function parseInlineMarkdown(input: string): InlineNode[] {
+  if (typeof input !== "string" || input.length === 0) return []
   const nodes: InlineNode[] = []
   let i = 0
   let plainStart = 0
@@ -178,6 +180,7 @@ function isBlockStart(line: string): boolean {
 }
 
 export function parseMarkdown(input: string, depth = 0): MarkdownBlock[] {
+  if (typeof input !== "string" || input.length === 0) return []
   const normalized = input.replace(/\r\n?/g, "\n")
   const lines = normalized.split("\n")
   const blocks: MarkdownBlock[] = []

@@ -33,14 +33,14 @@ export type CalendarGridCell =
   | { kind: "day"; key: string; day: number; date: string }
 
 export function parseYearMonth(ym: string | undefined): ParsedYearMonth | null {
-  if (!ym || !/^\d{4}-(0[1-9]|1[0-2])$/.test(ym)) return null
+  if (typeof ym !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(ym)) return null
   const year = Number(ym.slice(0, 4))
   const monthIndex = Number(ym.slice(5, 7)) - 1
   return { year, monthIndex, monthKey: ym }
 }
 
 export function isRealDateKey(dateKey: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return false
+  if (typeof dateKey !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return false
   const parsed = new Date(`${dateKey}T12:00:00Z`)
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === dateKey
 }
@@ -63,7 +63,7 @@ export function resolveCalendarMonth(
   const explicit = parseYearMonth(month)
   if (explicit) return explicit
   for (const d of days) {
-    if (typeof d?.date === "string" && isRealDateKey(d.date)) {
+    if (d && typeof d === "object" && typeof d.date === "string" && isRealDateKey(d.date)) {
       const derived = parseYearMonth(d.date.slice(0, 7))
       if (derived) return derived
     }
@@ -97,7 +97,7 @@ export function indexMonthDays(monthKey: string, days: readonly CalendarBlockDay
   const prefix = `${monthKey}-`
   const map = new Map<string, CalendarBlockDay>()
   for (const d of days) {
-    if (typeof d?.date === "string" && d.date.startsWith(prefix) && isRealDateKey(d.date)) {
+    if (d && typeof d === "object" && typeof d.date === "string" && d.date.startsWith(prefix) && isRealDateKey(d.date)) {
       map.set(d.date, d)
     }
   }
@@ -141,7 +141,7 @@ export function resolveCalendarTone(tone: unknown): CalendarTone | undefined {
 export function getMaxPositiveValue(days: Iterable<CalendarBlockDay>): number {
   let max = 0
   for (const d of days) {
-    if (typeof d.value === "number" && Number.isFinite(d.value) && d.value > max) {
+    if (d && typeof d === "object" && typeof d.value === "number" && Number.isFinite(d.value) && d.value > max) {
       max = d.value
     }
   }
@@ -181,8 +181,9 @@ export function formatCompactValue(value: number): string {
 export function formatFullValue(value: number, unit?: string): string {
   if (!Number.isFinite(value)) return ""
   const num = value.toLocaleString("en-US", { maximumFractionDigits: 2 })
-  if (!unit) return num
-  return unit === "%" ? `${num}%` : `${num} ${unit}`
+  const safeUnit = typeof unit === "string" && unit.trim() ? unit.trim() : undefined
+  if (!safeUnit) return num
+  return safeUnit === "%" ? `${num}%` : `${num} ${safeUnit}`
 }
 
 export function formatMonthHeading(year: number, monthIndex: number): string {
@@ -190,7 +191,7 @@ export function formatMonthHeading(year: number, monthIndex: number): string {
 }
 
 export function formatFullDayDate(dateKey: string): string {
-  if (!isRealDateKey(dateKey)) return dateKey
+  if (typeof dateKey !== "string" || !isRealDateKey(dateKey)) return typeof dateKey === "string" ? dateKey : ""
   const year = Number(dateKey.slice(0, 4))
   const monthIndex = Number(dateKey.slice(5, 7)) - 1
   const day = Number(dateKey.slice(8, 10))
@@ -206,14 +207,14 @@ export function buildDayAriaLabel(
 ): string {
   const parts: string[] = [formatFullDayDate(dateKey)]
   if (isToday) parts.push("today")
-  if (!dayData) {
+  if (!dayData || typeof dayData !== "object") {
     parts.push("no data")
     return parts.join(", ")
   }
   if (typeof dayData.value === "number" && Number.isFinite(dayData.value)) {
     parts.push(formatFullValue(dayData.value, unit))
   }
-  if (dayData.label) {
+  if (typeof dayData.label === "string" && dayData.label.trim()) {
     parts.push(dayData.label)
   }
   return parts.join(", ")

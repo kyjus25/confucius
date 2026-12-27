@@ -42,7 +42,7 @@ import {
   writeFileSync,
 } from "node:fs"
 import { tmpdir } from "node:os"
-import { dirname, isAbsolute, join, relative, resolve } from "node:path"
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path"
 import {
   BACKUP_CONFIRM_TTL_MS,
   BACKUP_FORMAT,
@@ -75,10 +75,36 @@ import { ApiError, badRequest, conflict, payloadTooLarge } from "./errors"
 import { publishLive } from "./events"
 import { backfillSearchIndex, populateSearchIndex } from "./search-index"
 import { attachmentsDir } from "./service"
-import { generateWebhookSecret } from "./webhooks"
+import { generateWebhookSecret, scheduleNextRetrySweep } from "./webhooks"
 
 const SQLITE_MAGIC = new TextEncoder().encode("SQLite format 3\0")
 const BASE64_RE = /^[A-Za-z0-9+/]*={0,2}$/
+const PENDING_ATTACHMENT_SWAP_KEY = "pending_attachment_swap"
+const SAFE_SWAP_DIR_RE = /^\.attachments-(?:restore|prev)-[a-f0-9]+$/
+
+interface PendingAttachmentSwap {
+  stageDir: string | null
+  prevDir: string
+  hasStage: boolean
+}
+
+export type AttachmentSwapStep =
+  | "before_move_live"
+  | "after_move_live"
+  | "after_move_stage"
+  | "after_clear_meta"
+  | "before_remove_prev"
+
+export interface BackupImportHooks {
+  /** Optional seam for tests: called at named filesystem swap milestones. */
+  onAttachmentSwapStep?: (step: AttachmentSwapStep) => void
+}
+
+export interface AttachmentReconcileResult {
+  action: "none" | "completed_swap" | "restored_prev" | "cleaned"
+  removed: string[]
+  restoredPrev: boolean
+}
 
 const g = globalThis as typeof globalThis & {
   __confuciusBackupHmacSecret?: Buffer
@@ -505,6 +531,169 @@ function restoreDbFileFromSnapshot(snapshotPath: string): void {
   rmSync(`${target}-shm`, { force: true })
   copyFileSync(snapshotPath, target)
   ensureMigrated()
+}
+
+function isSafeSwapDirName(name: unknown): name is string {
+  return typeof name === "string" && SAFE_SWAP_DIR_RE.test(name)
+}
+
+function parsePendingAttachmentSwap(raw: string): PendingAttachmentSwap | null {
+  try {
+    const parsed = JSON.parse(raw) as unknown
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null
+    const obj = parsed as Record<string, unknown>
+    if (!isSafeSwapDirName(obj.prevDir)) return null
+    if (typeof obj.hasStage !== "boolean") return null
+    const stageDir = obj.stageDir === null || obj.stageDir === undefined ? null : obj.stageDir
+    if (stageDir !== null && !isSafeSwapDirName(stageDir)) return null
+    return { stageDir, prevDir: obj.prevDir, hasStage: obj.hasStage }
+  } catch {
+    return null
+  }
+}
+
+/** Unconditionally restore the filesystem attachments directory back to its
+ * pre-restore state after an in-process failure during swap. Always removes
+ * any newly-placed live directory before moving oldAttBackup back into place
+ * so DB rollback and attachments never diverge. */
+function restoreAttachmentDirUnconditionally(
+  liveAttDir: string,
+  oldAttBackup: string,
+  hadOldAtt: boolean,
+  stageAttDir: string,
+): void {
+  if (existsSync(stageAttDir)) {
+    try {
+      rmSync(stageAttDir, { recursive: true, force: true })
+    } catch {}
+  }
+  if (hadOldAtt && existsSync(oldAttBackup)) {
+    if (existsSync(liveAttDir)) {
+      const discardDir = join(dataDir(), `.attachments-discard-${randomBytes(6).toString("hex")}`)
+      try {
+        renameSync(liveAttDir, discardDir)
+        rmSync(discardDir, { recursive: true, force: true })
+      } catch {
+        try {
+          rmSync(liveAttDir, { recursive: true, force: true })
+        } catch {}
+      }
+    }
+    try {
+      renameSync(oldAttBackup, liveAttDir)
+    } catch {}
+  } else if (!hadOldAtt && existsSync(liveAttDir)) {
+    try {
+      rmSync(liveAttDir, { recursive: true, force: true })
+    } catch {}
+  }
+}
+
+/** Startup reconciliation for JSON backup attachment directory swaps.
+ * - If meta[pending_attachment_swap] is present, the DB transaction committed
+ *   before a hard crash, so finish the attachment swap forward and clean up.
+ * - Otherwise, remove any uncommitted .attachments-restore-* staging dirs (and
+ *   .attachments-discard-* leftovers), restore .attachments-prev-* if the live
+ *   directory is missing, or delete leftover .attachments-prev-* once live exists. */
+export function reconcileAttachmentRestoreDirs(): AttachmentReconcileResult {
+  const root = dataDir()
+  const liveAttDir = attachmentsDir()
+  const db = ensureMigrated()
+  const removed: string[] = []
+
+  const row = db
+    .prepare("SELECT value FROM meta WHERE key = ?")
+    .get(PENDING_ATTACHMENT_SWAP_KEY) as { value: string } | null
+
+  if (row) {
+    const pending = parsePendingAttachmentSwap(row.value)
+    if (pending) {
+      const stagePath = pending.stageDir ? join(root, pending.stageDir) : null
+      const prevPath = join(root, pending.prevDir)
+      if (pending.hasStage && stagePath && existsSync(stagePath)) {
+        if (existsSync(liveAttDir)) {
+          if (existsSync(prevPath)) rmSync(prevPath, { recursive: true, force: true })
+          renameSync(liveAttDir, prevPath)
+        }
+        mkdirSync(dirname(liveAttDir), { recursive: true })
+        renameSync(stagePath, liveAttDir)
+      } else if (!pending.hasStage) {
+        if (existsSync(liveAttDir) && !existsSync(prevPath)) {
+          renameSync(liveAttDir, prevPath)
+        }
+        if (!existsSync(liveAttDir)) {
+          mkdirSync(liveAttDir, { recursive: true })
+        }
+      } else if (!existsSync(liveAttDir)) {
+        mkdirSync(liveAttDir, { recursive: true })
+      }
+      db.prepare("DELETE FROM meta WHERE key = ?").run(PENDING_ATTACHMENT_SWAP_KEY)
+      if (existsSync(prevPath)) {
+        rmSync(prevPath, { recursive: true, force: true })
+        removed.push(pending.prevDir)
+      }
+      // Clean any remaining stale restore/prev/discard directories.
+      if (existsSync(root)) {
+        for (const entry of readdirSync(root)) {
+          if (
+            entry.startsWith(".attachments-restore-") ||
+            entry.startsWith(".attachments-prev-") ||
+            entry.startsWith(".attachments-discard-")
+          ) {
+            rmSync(join(root, entry), { recursive: true, force: true })
+            if (!removed.includes(entry)) removed.push(entry)
+          }
+        }
+      }
+      return { action: "completed_swap", removed, restoredPrev: false }
+    }
+    // Malformed marker: clear it and fall through to orphan cleanup.
+    db.prepare("DELETE FROM meta WHERE key = ?").run(PENDING_ATTACHMENT_SWAP_KEY)
+  }
+
+  if (!existsSync(root)) {
+    return { action: "none", removed: [], restoredPrev: false }
+  }
+
+  const entries = readdirSync(root)
+  const restoreDirs = entries.filter(
+    (e) => e.startsWith(".attachments-restore-") || e.startsWith(".attachments-discard-"),
+  )
+  const prevDirs = entries.filter((e) => e.startsWith(".attachments-prev-"))
+
+  for (const name of restoreDirs) {
+    rmSync(join(root, name), { recursive: true, force: true })
+    removed.push(name)
+  }
+
+  let restoredPrev = false
+  if (prevDirs.length > 0) {
+    if (!existsSync(liveAttDir)) {
+      const sorted = [...prevDirs].sort((a, b) => {
+        try {
+          return statSync(join(root, b)).mtimeMs - statSync(join(root, a)).mtimeMs
+        } catch {
+          return b.localeCompare(a)
+        }
+      })
+      const chosen = sorted[0]!
+      mkdirSync(dirname(liveAttDir), { recursive: true })
+      renameSync(join(root, chosen), liveAttDir)
+      restoredPrev = true
+      for (const extra of sorted.slice(1)) {
+        rmSync(join(root, extra), { recursive: true, force: true })
+        removed.push(extra)
+      }
+    } else {
+      for (const name of prevDirs) {
+        rmSync(join(root, name), { recursive: true, force: true })
+        removed.push(name)
+      }
+    }
+  }
+
+  const action = restoredPrev ? "restored_prev" : removed.length > 0 ? "cleaned" : "none"
+  return { action, removed, restoredPrev }
 }
 
 // ---------------------------------------------------------------------------
@@ -1083,7 +1272,7 @@ function decodeAttachmentBase64(b64: string, attId: string): Buffer {
   return buf
 }
 
-function executeJsonRestore(bytes: Uint8Array): BackupImportResult {
+function executeJsonRestore(bytes: Uint8Array, hooks?: BackupImportHooks): BackupImportResult {
   const parsed = parseAndInspectJsonBackup(bytes)
   const { envelope, skipped, warnings } = parsed
   const tables = envelope.tables
@@ -1094,7 +1283,9 @@ function executeJsonRestore(bytes: Uint8Array): BackupImportResult {
   // Prepare attachment files in a staging directory BEFORE touching the DB or
   // live attachments directory, with strict path traversal protection.
   const liveAttDir = attachmentsDir()
-  const stageAttDir = join(dataDir(), `.attachments-restore-${randomBytes(6).toString("hex")}`)
+  const swapToken = randomBytes(6).toString("hex")
+  const stageAttDir = join(dataDir(), `.attachments-restore-${swapToken}`)
+  const oldAttBackup = join(dataDir(), `.attachments-prev-${swapToken}`)
   let stageCreated = false
 
   interface StagedAttachment {
@@ -1524,28 +1715,41 @@ function executeJsonRestore(bytes: Uint8Array): BackupImportResult {
       db.prepare(
         "INSERT INTO meta (key, value) VALUES ('schema_version', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
       ).run(String(DB_SCHEMA_VERSION))
+      // Record crash-recovery swap intent atomically inside the same DB tx so a
+      // hard crash between tx commit and directory rename can reconcile forward.
+      const pendingSwap: PendingAttachmentSwap = {
+        stageDir: stageCreated ? basename(stageAttDir) : null,
+        prevDir: basename(oldAttBackup),
+        hasStage: stageCreated,
+      }
+      db.prepare(
+        "INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      ).run(PENDING_ATTACHMENT_SWAP_KEY, JSON.stringify(pendingSwap))
     })
 
     // Execute DB replacement atomically.
     tx()
 
-    // Swap staged attachments into place cleanly; rollback DB if swap fails.
-    const oldAttBackup = join(dataDir(), `.attachments-prev-${randomBytes(6).toString("hex")}`)
+    // Swap staged attachments into place cleanly; on any error unconditionally
+    // restore the previous live directory before rolling back the DB snapshot.
     const hadOldAtt = existsSync(liveAttDir)
     try {
+      hooks?.onAttachmentSwapStep?.("before_move_live")
       if (hadOldAtt) renameSync(liveAttDir, oldAttBackup)
+      hooks?.onAttachmentSwapStep?.("after_move_live")
       if (stageCreated) {
         mkdirSync(dirname(liveAttDir), { recursive: true })
         renameSync(stageAttDir, liveAttDir)
         stageCreated = false
+      } else {
+        mkdirSync(liveAttDir, { recursive: true })
       }
-      if (hadOldAtt) rmSync(oldAttBackup, { recursive: true, force: true })
+      hooks?.onAttachmentSwapStep?.("after_move_stage")
+      db.prepare("DELETE FROM meta WHERE key = ?").run(PENDING_ATTACHMENT_SWAP_KEY)
+      hooks?.onAttachmentSwapStep?.("after_clear_meta")
     } catch (fsErr) {
-      if (hadOldAtt && existsSync(oldAttBackup) && !existsSync(liveAttDir)) {
-        try {
-          renameSync(oldAttBackup, liveAttDir)
-        } catch {}
-      }
+      restoreAttachmentDirUnconditionally(liveAttDir, oldAttBackup, hadOldAtt, stageAttDir)
+      stageCreated = false
       restoreDbFileFromSnapshot(snapshot.path)
       throw new ApiError(
         500,
@@ -1553,6 +1757,19 @@ function executeJsonRestore(bytes: Uint8Array): BackupImportResult {
       )
     }
 
+    // Best-effort post-commit removal of the superseded attachments directory.
+    // Both DB and live attachments are already consistent; if removal fails,
+    // startup reconciliation cleans up any leftover .attachments-prev-* dir.
+    if (hadOldAtt && existsSync(oldAttBackup)) {
+      try {
+        hooks?.onAttachmentSwapStep?.("before_remove_prev")
+        rmSync(oldAttBackup, { recursive: true, force: true })
+      } catch (cleanupErr) {
+        console.warn("[confucius] failed to remove previous attachments backup dir; will reconcile on startup", cleanupErr)
+      }
+    }
+
+    scheduleNextRetrySweep()
     publishLive({ type: "instance.restored" })
     return {
       ok: true,
@@ -1626,6 +1843,7 @@ function executeSqliteRestore(bytes: Uint8Array): BackupImportResult {
         .prepare("INSERT INTO meta (key, value) VALUES ('fts_backfill_v1', '1') ON CONFLICT(key) DO UPDATE SET value = '1'")
         .run()
     }
+    scheduleNextRetrySweep()
     publishLive({ type: "instance.restored" })
     return {
       ok: true,
@@ -1664,7 +1882,10 @@ export interface BackupImportRequest {
 }
 
 /** Main entry point for POST /api/backup/import (and /dry-run). */
-export function runBackupImport(req: BackupImportRequest): BackupDryRunResult | BackupImportResult {
+export function runBackupImport(
+  req: BackupImportRequest,
+  hooks?: BackupImportHooks,
+): BackupDryRunResult | BackupImportResult {
   const mode = req.mode?.trim() || (req.dryRun ? "replace" : "")
   if (req.dryRun) {
     return dryRunBackupImport(req.bytes, mode || "replace")
@@ -1685,7 +1906,7 @@ export function runBackupImport(req: BackupImportRequest): BackupDryRunResult | 
   }
   g.__confuciusBackupImportBusy = true
   try {
-    return format === "json" ? executeJsonRestore(req.bytes) : executeSqliteRestore(req.bytes)
+    return format === "json" ? executeJsonRestore(req.bytes, hooks) : executeSqliteRestore(req.bytes)
   } finally {
     g.__confuciusBackupImportBusy = false
   }
