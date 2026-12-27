@@ -221,7 +221,7 @@ describe("dashboard layout persistence, patch, backup, and v12 -> v13 migration"
 })
 
 describe("guide and schema documentation", () => {
-  test("documents dashboard widget layout, calorie and weight examples, and today-only Your day rules", () => {
+  test("documents dashboard widget layout, composition steering, and today-only Your day rules", () => {
     const guide = AGENT_GUIDE
     expect(guide).toContain("Dashboard widgets and layout")
     expect(guide).toContain("Your day\" is strictly for today")
@@ -230,6 +230,12 @@ describe("guide and schema documentation", () => {
     expect(guide).toContain("\"span\": \"full\"")
     expect(guide).toContain("\"span\": \"two-thirds\"")
     expect(guide).toContain("\"span\": \"third\"")
+    expect(guide).toContain("Composition guidance")
+    expect(guide).toContain("Prefer stat cards")
+    expect(guide).toContain("Use timelines sparingly")
+    expect(guide).toContain("Agenda only when dates matter")
+    expect(guide).toContain("There is no quarter span")
+    expect(guide).not.toContain("`half` + `half` timelines")
     expect(schemaDocument.card.fields.dashboard).toContain("two-thirds")
   })
 })

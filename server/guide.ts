@@ -69,8 +69,8 @@ dashboard, not a mailbox you occasionally drop a question into.
   \`track\` card you keep current by re-pushing with the same
   \`dedupe_key\` as facts change: health/calories/weight, concerts/trips,
   a project's status, a person's follow-up. Compose them as rich widgets
-  (full-width graphs, big-number stat tiles, compact timelines) via the
-  optional \`dashboard\` field or let Confucius infer the layout from
+  (full-width graphs, big-number stat cards, agendas for upcoming dates)
+  via the optional \`dashboard\` field or let Confucius infer the layout from
   \`components[]\`. Stale track cards are worse than none; refresh them
   when you learn something, and when the owner presses status-check.
 - **"Your day" is strictly for today.** Only an open \`track\` card with
@@ -866,16 +866,46 @@ Optional \`dashboard\` field on \`POST /api/cards\` and \`PATCH /api/cards/{id}\
 (pass \`null\` to clear back to automatic inference):
 
 - \`span\`: \`full\` (6/6), \`two-thirds\` (4/6), \`half\` (3/6), \`third\` (2/6).
-  Mix spans intentionally: e.g. a \`full\` daily graph on top, a \`two-thirds\`
-  trend graph paired with a \`third\` stat card, \`half\` + \`half\` timelines,
-  or three \`third\` stat widgets in a row.
+  There is no quarter span; stat rows are three \`third\` cards across (the
+  top summary strip is built-in app chrome, not an agent span). Mix spans
+  deliberately: a \`full\` graph on top, \`two-thirds\` + \`third\` pairs, and
+  rows of three \`third\` stat cards.
 - \`widget\`: \`chart\` (real line/area/bar graph on the dashboard face, with
   optional paired KPI strip), \`stat\` (big tabular numbers from \`metric\` or
-  \`stat_row\`), \`timeline\` (compact vertical timeline, top 4 items on face),
-  \`agenda\` (compact chronological schedule, top 4 items on face), or
-  \`standard\` (default face blocks).
+  \`stat_row\`, plus optional \`badge_row\` for status chips), \`agenda\` (compact
+  chronological schedule, top 4 items on face), \`timeline\` (compact vertical
+  timeline, top 4 items on face), or \`standard\` (default face blocks).
 - \`order\`: optional integer \`-1000..1000\` to pin priority widgets near the
   top (lower numbers first).
+
+### Composition guidance
+
+- **Prefer stat cards.** Big number, label, subline. Use a \`metric\` block
+  (and \`badge_row\` for status chips) on a \`stat\` widget; put supporting
+  detail in \`accordion\` items inside the drawer, not on the face.
+- **Vary spans; avoid half/half walls.** Do not default to 2-column
+  \`half\` + \`half\` grids. A dashboard of identical halves reads like a
+  spreadsheet. Pair a \`full\` chart on top with \`two-thirds\` + \`third\` rows
+  and rows of three \`third\` stat cards.
+- **Use timelines sparingly.** Reach for \`timeline\` only when the sequence
+  itself is the point (a run history, an incident unfolding). Most trackers
+  belong as a \`stat\` card or \`chart\`, not a timeline.
+- **Agenda only when dates matter.** Use \`agenda\` for real dated schedules
+  (upcoming shows, trips, appointments). If nothing is scheduled, make it a
+  \`stat\` or \`standard\` card, not an agenda.
+
+### Example dashboard layout (4 rows)
+
+| Row | Span | Widget | Order | Card |
+| --- | --- | --- | --- | --- |
+| 1 | \`full\` | \`chart\` | 1 | Daily calories (14-day line graph + KPI strip) |
+| 2 | \`two-thirds\` | \`chart\` | 2 | Weight trend (line graph vs goal) |
+| 2 | \`third\` | \`stat\` | 3 | Daily steps (\`9,420\` 7-day avg) |
+| 3 | \`third\` | \`stat\` | 4 | E2E failures (\`0\`, status chip + run details in accordion) |
+| 3 | \`third\` | \`stat\` | 5 | PRs awaiting review (\`4\`, open PR list in accordion) |
+| 3 | \`third\` | \`stat\` | 6 | Bills due (\`$30.50\`, breakdown in accordion) |
+| 4 | \`two-thirds\` | \`agenda\` | 7 | Upcoming concerts (dated show schedule) |
+| 4 | \`third\` | \`stat\` | 8 | Next trip (\`12 days\`, itinerary in accordion) |
 
 When \`dashboard\` is omitted, Confucius infers sensible defaults from
 \`components[]\`:
@@ -941,7 +971,7 @@ engineering health.
 }
 \`\`\`
 
-### Example: Weight trend graph (2/3) paired with a stat widget (1/3) and a timeline (1/2)
+### Example: Weight trend graph (2/3) paired with a stat widget (1/3)
 
 \`\`\`json
 {
@@ -999,24 +1029,40 @@ Stat widget (\`span: "third"\`, pairs beside the 2/3 weight graph):
 }
 \`\`\`
 
-Timeline widget (\`span: "half"\`):
+Stat card in a 3-up row (\`span: "third"\`, \`metric\` + \`badge_row\` on the face, details in \`accordion\`):
 
 \`\`\`json
 {
-  "dedupe_key": "home-server-milestones",
+  "dedupe_key": "e2e-failures",
   "intent": "track",
   "urgency": "normal",
-  "title": "Home server maintenance",
-  "summary": "Backup checks green; VPN key rotation pending approval.",
-  "tags": ["infra"],
-  "dashboard": { "span": "half", "widget": "timeline", "order": 4 },
+  "title": "E2E failures",
+  "summary": "0 failing specs across 48 tests on main.",
+  "tags": ["ci"],
+  "dashboard": { "span": "third", "widget": "stat", "order": 4 },
   "components": [
     {
-      "type": "timeline",
-      "events": [
-        { "at": "2026-12-27T08:00:00Z", "title": "Nightly NAS snapshot verified", "detail": "0 errors, 1.4 TB synced", "tone": "ok" },
-        { "at": "2026-12-25T19:30:00Z", "title": "Relay upgraded to v0.9.2", "detail": "41s zero-downtime restart", "tone": "ok" },
-        { "at": "2026-12-22T14:00:00Z", "title": "UPS battery test passed", "detail": "34 min runtime at load", "tone": "neutral" }
+      "type": "metric",
+      "label": "Failing specs",
+      "value": "0",
+      "delta": "48/48 green",
+      "tone": "ok",
+      "note": "Last run 20m ago"
+    },
+    {
+      "type": "badge_row",
+      "badges": [
+        { "label": "main green", "tone": "ok" },
+        { "label": "6m 14s", "tone": "neutral" }
+      ]
+    },
+    {
+      "type": "accordion",
+      "items": [
+        {
+          "title": "Latest run summary",
+          "body": "All 48 specs passed on run #1843 with 0 retries."
+        }
       ]
     }
   ]
