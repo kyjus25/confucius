@@ -35,6 +35,10 @@ import {
   CALENDAR_UNIT_MAX_CHARS,
   COUNTDOWN_LABEL_MAX_CHARS,
   COUNTDOWN_NOTE_MAX_CHARS,
+  DASHBOARD_ORDER_MAX,
+  DASHBOARD_ORDER_MIN,
+  DASHBOARD_SPANS,
+  DASHBOARD_WIDGET_KINDS,
   DIFF_LANGUAGE_MAX_CHARS,
   DIFF_LINE_TEXT_MAX_CHARS,
   DIFF_MAX_LINES,
@@ -102,6 +106,9 @@ import {
   type Card,
   type CardRelationInput,
   type ContentBlock,
+  type DashboardLayout,
+  type DashboardSpan,
+  type DashboardWidgetKind,
   type DiffLine,
   type DiffLineKind,
   type FormBlock,
@@ -142,6 +149,10 @@ export {
   CALENDAR_UNIT_MAX_CHARS,
   COUNTDOWN_LABEL_MAX_CHARS,
   COUNTDOWN_NOTE_MAX_CHARS,
+  DASHBOARD_ORDER_MAX,
+  DASHBOARD_ORDER_MIN,
+  DASHBOARD_SPANS,
+  DASHBOARD_WIDGET_KINDS,
   DIFF_LANGUAGE_MAX_CHARS,
   DIFF_LINE_TEXT_MAX_CHARS,
   DIFF_MAX_LINES,
@@ -1439,6 +1450,45 @@ export function urgencyField(body: Record<string, unknown>): Card["urgency"] {
   return v as Card["urgency"]
 }
 
+/** Validate optional Dashboard layout hints for track cards.
+ * Passing null explicitly clears stored layout hints back to content inference. */
+export function validateDashboardLayout(raw: unknown): DashboardLayout | null | undefined {
+  if (raw === undefined) return undefined
+  if (raw === null) return null
+  if (!isRecord(raw)) {
+    throw badRequest("Field dashboard must be an object with span, widget, and/or order (or null to clear)")
+  }
+  rejectUnknownKeys(raw, ["span", "widget", "order"], "dashboard")
+  const out: DashboardLayout = {}
+  if (raw.span !== undefined && raw.span !== null) {
+    if (typeof raw.span !== "string" || !(DASHBOARD_SPANS as readonly string[]).includes(raw.span)) {
+      throw badRequest(`dashboard.span must be one of: ${DASHBOARD_SPANS.join(", ")}`)
+    }
+    out.span = raw.span as DashboardSpan
+  }
+  if (raw.widget !== undefined && raw.widget !== null) {
+    if (typeof raw.widget !== "string" || !(DASHBOARD_WIDGET_KINDS as readonly string[]).includes(raw.widget)) {
+      throw badRequest(`dashboard.widget must be one of: ${DASHBOARD_WIDGET_KINDS.join(", ")}`)
+    }
+    out.widget = raw.widget as DashboardWidgetKind
+  }
+  if (raw.order !== undefined && raw.order !== null) {
+    if (
+      typeof raw.order !== "number" ||
+      !Number.isInteger(raw.order) ||
+      raw.order < DASHBOARD_ORDER_MIN ||
+      raw.order > DASHBOARD_ORDER_MAX
+    ) {
+      throw badRequest(`dashboard.order must be an integer between ${DASHBOARD_ORDER_MIN} and ${DASHBOARD_ORDER_MAX}`)
+    }
+    out.order = raw.order
+  }
+  if (out.span === undefined && out.widget === undefined && out.order === undefined) {
+    throw badRequest("Field dashboard must set at least one of: span, widget, order (or pass null to clear)")
+  }
+  return out
+}
+
 export interface PushPayload {
   schema_version: number
   source_agent?: string
@@ -1461,6 +1511,7 @@ export interface PushPayload {
   links: Card["links"]
   relates_to: Card["relates_to"]
   relations: CardRelationInput[]
+  dashboard?: DashboardLayout | null
   components: Block[]
   questions: Question[]
   provenance?: Card["provenance"]
@@ -1511,6 +1562,7 @@ export function validatePush(body: Record<string, unknown>): PushPayload {
     links: linkArray(body, "links"),
     relates_to: linkArray(body, "relates_to"),
     relations: validateRelations(body.relations),
+    dashboard: validateDashboardLayout(body.dashboard),
     components: validateBlocks(body.components),
     questions: validateQuestionsForSeverity(body),
     provenance,
@@ -1535,6 +1587,7 @@ export function validatePatch(body: Record<string, unknown>, cardId?: string): P
   if (body.links !== undefined) maybe("links", linkArray(body, "links"))
   if (body.relates_to !== undefined) maybe("relates_to", linkArray(body, "relates_to"))
   if (body.relations !== undefined) maybe("relations", validateRelations(body.relations, { selfCardId: cardId }))
+  if (body.dashboard !== undefined) patch.dashboard = validateDashboardLayout(body.dashboard)
   for (const f of ["short_title", "recommendation", "waiting_on"] as const)
     if (body[f] !== undefined) maybe(f, optString(body, f))
   for (const f of ["expires_at", "deadline", "event_at", "event_end"] as const)

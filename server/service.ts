@@ -425,7 +425,7 @@ export function getCardFor(p: Principal, id: string): Card {
 
 const PATCHABLE = [
   "intent", "title", "short_title", "summary", "recommendation", "waiting_on", "urgency", "tags",
-  "expires_at", "deadline", "links", "relates_to", "relations", "components", "questions", "provenance", "attachments",
+  "expires_at", "deadline", "links", "relates_to", "relations", "dashboard", "components", "questions", "provenance", "attachments",
 ] as const
 
 const URGENCY_RANK = { urgent: 0, today: 1, normal: 2 } as const
@@ -473,6 +473,7 @@ export function pushCard(p: Principal, payload: PushPayload): Card {
       if (!provided.has(f) && !(f === "intent" && provided.has("kind"))) continue
       if (f === "attachments") next.attachments = payload.attachments
       else if (f === "expires_at" || f === "deadline") next[f] = payload[f] ?? undefined
+      else if (f === "dashboard") next.dashboard = payload.dashboard ?? undefined
       else (next as unknown as Record<string, unknown>)[f] = (payload as unknown as Record<string, unknown>)[f]
     }
     next = wakeIfSnoozedAndEscalated(existing, next)
@@ -514,6 +515,7 @@ export function pushCard(p: Principal, payload: PushPayload): Card {
     links: payload.links,
     relates_to: payload.relates_to,
     relations,
+    dashboard: payload.dashboard ?? undefined,
     components: payload.components,
     questions: payload.questions,
     responses: [],
@@ -541,6 +543,7 @@ export function patchCard(p: Principal, id: string, patch: Partial<PushPayload> 
     if (!(f in patch)) continue
     if (f === "attachments") continue // attachments change via push/upload only
     if (f === "expires_at" || f === "deadline") next[f] = patch[f] ?? undefined
+    else if (f === "dashboard") next.dashboard = patch.dashboard ?? undefined
     else (next as unknown as Record<string, unknown>)[f] = (patch as unknown as Record<string, unknown>)[f]
   }
   next = wakeIfSnoozedAndEscalated(t, next)

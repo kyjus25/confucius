@@ -3,8 +3,10 @@
 // chart block scrolls near the viewport (see LazyChartBlock in
 // blocks.tsx), never in the initial bundle.
 
+import * as React from "react"
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, XAxis, YAxis } from "recharts"
 import type { Block } from "@/lib/types"
+import { cn } from "@/lib/utils"
 import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart"
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -15,7 +17,12 @@ function displayText(value: unknown): string {
   return typeof value === "string" ? value : typeof value === "number" || typeof value === "boolean" ? String(value) : ""
 }
 
-export function ChartBlock({ variant, series, data, x, goal, unit }: Extract<Block, { type: "chart" }>) {
+export type ChartBlockProps = Extract<Block, { type: "chart" }> & {
+  className?: string
+}
+
+export function ChartBlock({ variant, series, data, x, goal, unit, className }: ChartBlockProps) {
+  const uid = React.useId().replace(/[^a-zA-Z0-9_-]/g, "")
   const safeSeries = (Array.isArray(series) ? series.filter(isRecord) : []).map((s) => ({
     key: displayText(s.key),
     label: displayText(s.label),
@@ -24,10 +31,12 @@ export function ChartBlock({ variant, series, data, x, goal, unit }: Extract<Blo
   const safeGoal = typeof goal === "number" && Number.isFinite(goal) ? goal : undefined
   const safeUnit = displayText(unit) || undefined
   const safeX = displayText(x)
-  const config = Object.fromEntries(safeSeries.map((s, i) => [s.key, { label: s.label, color: `var(--chart-${i + 1})` }])) as ChartConfig
-  const values = safeData.flatMap((d) => safeSeries.map((s) => Number(isRecord(d) ? d[s.key] : undefined)))
-  const lo = Math.min(...values, safeGoal ?? Infinity)
-  const hi = Math.max(...values, safeGoal ?? -Infinity)
+  const config = Object.fromEntries(safeSeries.map((s, i) => [s.key, { label: s.label, color: `var(--chart-${(i % 5) + 1})` }])) as ChartConfig
+  const values = safeData
+    .flatMap((d) => safeSeries.map((s) => Number(isRecord(d) ? d[s.key] : undefined)))
+    .filter((n) => Number.isFinite(n))
+  const lo = values.length > 0 || safeGoal !== undefined ? Math.min(...values, safeGoal ?? Infinity) : 0
+  const hi = values.length > 0 || safeGoal !== undefined ? Math.max(...values, safeGoal ?? -Infinity) : 10
   const pad = (hi - lo) * 0.15 || 1
   const domain: [number, number] = variant === "bar" ? [0, Math.ceil(hi * 1.16)] : [Math.floor(lo - pad), Math.ceil(hi + pad)]
   const common = { data: safeData, margin: { left: 2, right: 10, top: 14, bottom: 0 } }
@@ -57,7 +66,7 @@ export function ChartBlock({ variant, series, data, x, goal, unit }: Extract<Blo
     </>
   )
   return (
-    <ChartContainer config={config} className="aspect-auto h-full min-h-48 w-full min-w-0 max-w-full flex-1 overflow-hidden">
+    <ChartContainer config={config} className={cn("aspect-auto h-full min-h-48 w-full min-w-0 max-w-full flex-1 overflow-hidden", className)}>
       {variant === "bar" ? (
         <BarChart {...common}>
           {axes}
@@ -69,7 +78,7 @@ export function ChartBlock({ variant, series, data, x, goal, unit }: Extract<Blo
         <AreaChart {...common}>
           <defs>
             {safeSeries.map((s) => (
-              <linearGradient key={s.key} id={`fill-${s.key}`} x1="0" y1="0" x2="0" y2="1">
+              <linearGradient key={s.key} id={`fill-${uid}-${s.key}`} x1="0" y1="0" x2="0" y2="1">
                 <stop offset="5%" stopColor={`var(--color-${s.key})`} stopOpacity={0.35} />
                 <stop offset="95%" stopColor={`var(--color-${s.key})`} stopOpacity={0.02} />
               </linearGradient>
@@ -77,7 +86,7 @@ export function ChartBlock({ variant, series, data, x, goal, unit }: Extract<Blo
           </defs>
           {axes}
           {safeSeries.map((s) => (
-            <Area key={s.key} dataKey={s.key} type="monotone" stroke={`var(--color-${s.key})`} strokeWidth={2} fill={`url(#fill-${s.key})`} />
+            <Area key={s.key} dataKey={s.key} type="monotone" stroke={`var(--color-${s.key})`} strokeWidth={2} fill={`url(#fill-${uid}-${s.key})`} />
           ))}
         </AreaChart>
       ) : (

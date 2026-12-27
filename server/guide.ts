@@ -67,10 +67,23 @@ dashboard, not a mailbox you occasionally drop a question into.
   effectively forgotten. Card it.
 - **Track cards are the dashboard.** Ongoing areas of life get a
   \`track\` card you keep current by re-pushing with the same
-  \`dedupe_key\` as facts change: today, health/weight, concerts/trips,
-  a project's status, a person's follow-up. Stale track cards are
-  worse than none; refresh them when you learn something, and when the
-  owner presses status-check.
+  \`dedupe_key\` as facts change: health/calories/weight, concerts/trips,
+  a project's status, a person's follow-up. Compose them as rich widgets
+  (full-width graphs, big-number stat tiles, compact timelines) via the
+  optional \`dashboard\` field or let Confucius infer the layout from
+  \`components[]\`. Stale track cards are worse than none; refresh them
+  when you learn something, and when the owner presses status-check.
+- **"Your day" is strictly for today.** Only an open \`track\` card with
+  \`dedupe_key: "today"\` updated for today fills the "Your day" slot
+  (tagging another card \`life\` does NOT put it in "Your day"). Put ONLY
+  today's events, today's due items, and today's focus in \`today\`.
+  Never put future agendas, trips next month, or concerts next year in
+  \`today\`; those belong in their own \`track\` cards on the Dashboard
+  and as calendar events via \`POST /api/calendar-events\`. If no fresh
+  \`today\` card exists (or it is stale from an earlier day), Confucius
+  builds "Your day" automatically from real today data (calendar events
+  overlapping today, cards due today, and today's decisions) and shows
+  "Nothing is due today." when clear.
 - **Progress is content.** Milestones, numbers moving, things finishing
   or slipping: update the card, add a \`know\` card when it is news.
   The owner should never have to ask "how is X going?" when you already
@@ -217,7 +230,7 @@ Summary and detail discipline (see Best practices above):
   history.
 - Dashboard card faces render only the short summary plus compact
   glanceable blocks (\`stat_row\`, \`metric\`, \`badge_row\`, \`callout\`,
-  \`progress\`, \`chart\`, \`checklist\`, \`agenda\`, \`calendar\`, \`map\`,
+  \`progress\`, \`chart\`, \`checklist\`, \`timeline\`, \`agenda\`, \`calendar\`, \`map\`,
   \`countdown\`). Keep \`callout\` to one line. Heavy blocks and \`accordion\`
   sections stay in the detail/drawer view behind a compact details count.
 - Keep \`text\` blocks short (aim <=280 chars; over 600 chars
@@ -804,6 +817,177 @@ the card or moving it through formal question rounds.
 2. Owner answers; you get a wake ping and/or poll /api/decisions.
 3. Act on the answer (your own checks first), ack the decision.
 4. Mark Done with detail, or append follow-up questions.
+
+## Dashboard widgets and layout (\`intent: "track"\`)
+
+The Home **Dashboard** is a 6-column responsive grid on desktop (collapsing
+to a single column on mobile) that renders open \`track\` cards as rich,
+clickable widgets. Clicking any widget opens its full card drawer
+(accordions, history, chat, actions). Keep the card face brief: short
+title, summary <= 280 chars (aim <= 200), the visual widget, and any
+details inside \`accordion\` items. Update each tracker in place by
+re-pushing with the same \`dedupe_key\`.
+
+Optional \`dashboard\` field on \`POST /api/cards\` and \`PATCH /api/cards/{id}\`
+(pass \`null\` to clear back to automatic inference):
+
+- \`span\`: \`full\` (6/6), \`two-thirds\` (4/6), \`half\` (3/6), \`third\` (2/6).
+  Mix spans intentionally: e.g. a \`full\` daily graph on top, a \`two-thirds\`
+  trend graph paired with a \`third\` stat card, \`half\` + \`half\` timelines,
+  or three \`third\` stat widgets in a row.
+- \`widget\`: \`chart\` (real line/area/bar graph on the dashboard face, with
+  optional paired KPI strip), \`stat\` (big tabular numbers from \`metric\` or
+  \`stat_row\`), \`timeline\` (compact vertical timeline, top 4 items on face),
+  \`agenda\` (compact chronological schedule, top 4 items on face), or
+  \`standard\` (default face blocks).
+- \`order\`: optional integer \`-1000..1000\` to pin priority widgets near the
+  top (lower numbers first).
+
+When \`dashboard\` is omitted, Confucius infers sensible defaults from
+\`components[]\`:
+
+- Contains \`chart\` -> \`widget: "chart"\` (\`span: "full"\` when paired with
+  \`stat_row\`/\`metric\` or >=10 data points, else \`"two-thirds"\`).
+- Contains \`timeline\` or \`agenda\` -> \`widget: "timeline"\` or \`"agenda"\`
+  (\`span: "half"\`).
+- Stat/metric heavy (\`metric\` or \`stat_row\` without heavier list blocks)
+  -> \`widget: "stat"\` (\`span: "third"\` for 1-2 stats, \`"half"\` for 3+).
+- Single \`progress\` or \`countdown\` -> \`widget: "standard"\`, \`span: "third"\`.
+- Everything else -> \`widget: "standard"\`, \`span: "half"\`.
+
+Tailor widgets to the owner's actual life: nutrition/calories, weight,
+sleep/steps, savings/budgets, upcoming shows/trips, home projects, or
+engineering health.
+
+### Example: Full-width calorie line graph (\`track\` + \`chart\` + \`stat_row\`)
+
+\`\`\`json
+{
+  "dedupe_key": "daily-calories",
+  "intent": "track",
+  "urgency": "normal",
+  "title": "Daily calories",
+  "short_title": "Calories",
+  "summary": "Averaging 2,140 kcal over the last 14 days, 160 under the 2,300 goal.",
+  "change_note": "Logged dinner (640 kcal)",
+  "tags": ["health", "nutrition"],
+  "dashboard": { "span": "full", "widget": "chart", "order": 1 },
+  "provenance": { "basis": "Daily nutrition log", "infoAge": "2026-12-27T18:00:00Z", "confidence": "high" },
+  "components": [
+    {
+      "type": "stat_row",
+      "stats": [
+        { "label": "Today", "value": "1,820 kcal", "delta": "480 left", "tone": "neutral" },
+        { "label": "14-day avg", "value": "2,140 kcal", "delta": "-160 vs goal", "tone": "ok" },
+        { "label": "Protein avg", "value": "148 g", "delta": "+8 g", "tone": "ok" }
+      ]
+    },
+    {
+      "type": "chart",
+      "variant": "line",
+      "x": "day",
+      "goal": 2300,
+      "unit": "kcal",
+      "series": [
+        { "key": "kcal", "label": "Calories" },
+        { "key": "avg", "label": "7-day avg" }
+      ],
+      "data": [
+        { "day": "Dec 14", "kcal": 2210, "avg": 2190 },
+        { "day": "Dec 16", "kcal": 2080, "avg": 2170 },
+        { "day": "Dec 18", "kcal": 2340, "avg": 2195 },
+        { "day": "Dec 20", "kcal": 2120, "avg": 2180 },
+        { "day": "Dec 22", "kcal": 2010, "avg": 2155 },
+        { "day": "Dec 24", "kcal": 2480, "avg": 2185 },
+        { "day": "Dec 26", "kcal": 2090, "avg": 2160 },
+        { "day": "Dec 27", "kcal": 1820, "avg": 2140 }
+      ]
+    }
+  ]
+}
+\`\`\`
+
+### Example: Weight trend graph (2/3) paired with a stat widget (1/3) and a timeline (1/2)
+
+\`\`\`json
+{
+  "dedupe_key": "weight-trend",
+  "intent": "track",
+  "urgency": "normal",
+  "title": "Weight trend",
+  "summary": "184.4 lb this morning, down 6.8 lb since Oct 1 and on pace for the 182 lb goal.",
+  "tags": ["health"],
+  "dashboard": { "span": "two-thirds", "widget": "chart", "order": 2 },
+  "components": [
+    {
+      "type": "chart",
+      "variant": "line",
+      "x": "week",
+      "goal": 182,
+      "unit": "lb",
+      "series": [
+        { "key": "weight", "label": "Scale" },
+        { "key": "trend", "label": "7-day trend" }
+      ],
+      "data": [
+        { "week": "Oct 1", "weight": 191.2, "trend": 191.0 },
+        { "week": "Nov 1", "weight": 188.4, "trend": 188.9 },
+        { "week": "Dec 1", "weight": 186.2, "trend": 186.8 },
+        { "week": "Dec 15", "weight": 185.0, "trend": 185.6 },
+        { "week": "Dec 27", "weight": 184.4, "trend": 184.7 }
+      ]
+    }
+  ]
+}
+\`\`\`
+
+Stat widget (\`span: "third"\`, pairs beside the 2/3 weight graph):
+
+\`\`\`json
+{
+  "dedupe_key": "daily-steps",
+  "intent": "track",
+  "urgency": "normal",
+  "title": "Daily steps",
+  "summary": "9,420 average over 7 days, beating the 8,000 target five days straight.",
+  "tags": ["health"],
+  "dashboard": { "span": "third", "widget": "stat", "order": 3 },
+  "components": [
+    {
+      "type": "metric",
+      "label": "7-day average",
+      "value": "9,420",
+      "delta": "+14% vs goal",
+      "tone": "ok",
+      "note": "Today: 8,640 steps so far"
+    }
+  ]
+}
+\`\`\`
+
+Timeline widget (\`span: "half"\`):
+
+\`\`\`json
+{
+  "dedupe_key": "home-server-milestones",
+  "intent": "track",
+  "urgency": "normal",
+  "title": "Home server maintenance",
+  "summary": "Backup checks green; VPN key rotation pending approval.",
+  "tags": ["infra"],
+  "dashboard": { "span": "half", "widget": "timeline", "order": 4 },
+  "components": [
+    {
+      "type": "timeline",
+      "events": [
+        { "at": "2026-12-27T08:00:00Z", "title": "Nightly NAS snapshot verified", "detail": "0 errors, 1.4 TB synced", "tone": "ok" },
+        { "at": "2026-12-25T19:30:00Z", "title": "Relay upgraded to v0.9.2", "detail": "41s zero-downtime restart", "tone": "ok" },
+        { "at": "2026-12-22T14:00:00Z", "title": "UPS battery test passed", "detail": "34 min runtime at load", "tone": "neutral" }
+      ]
+    }
+  ]
+}
+\`\`\`
 
 ## Example: E2E track card (summary + face stats + accordion details)
 

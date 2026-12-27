@@ -257,11 +257,11 @@ describe("card relations persistence, inverses, and scoping", () => {
     const migrated = ensureMigrated()
     const cols = (migrated.prepare("PRAGMA table_info(cards)").all() as { name: string }[]).map((c) => c.name)
     expect(cols).toContain("relations")
-    expect(DB_SCHEMA_VERSION).toBe(12)
+    expect(DB_SCHEMA_VERSION).toBeGreaterThanOrEqual(12)
     const versionRow = migrated.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as {
       value: string
     }
-    expect(versionRow.value).toBe("12")
+    expect(versionRow.value).toBe(String(DB_SCHEMA_VERSION))
     const legacyCard = getCardFor(owner, "legacy-1")
     expect(legacyCard.relations).toEqual([])
     expect(legacyCard.relation_targets).toEqual({})
@@ -338,11 +338,11 @@ describe("card relations persistence, inverses, and scoping", () => {
     const migrated = ensureMigrated()
     const cols = (migrated.prepare("PRAGMA table_info(cards)").all() as { name: string }[]).map((c) => c.name)
     expect(cols).toContain("relations")
-    expect(DB_SCHEMA_VERSION).toBe(12)
+    expect(DB_SCHEMA_VERSION).toBeGreaterThanOrEqual(12)
     const versionRow = migrated.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as {
       value: string
     }
-    expect(versionRow.value).toBe("12")
+    expect(versionRow.value).toBe(String(DB_SCHEMA_VERSION))
 
     // Existing v11 card, agent, and idempotency_keys rows survive intact.
     const existingCard = getCardFor(owner, "v11-card-1")
@@ -366,7 +366,7 @@ describe("card relations persistence, inverses, and scoping", () => {
     const versionAfterRerun = rerun.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as {
       value: string
     }
-    expect(versionAfterRerun.value).toBe("12")
+    expect(versionAfterRerun.value).toBe(String(DB_SCHEMA_VERSION))
     const rerunCard = getCardFor(owner, "v11-card-1")
     expect(rerunCard.relations).toEqual([{ card_id: "card-upstream", kind: "blocked_by" }])
     const rerunIdem = rerun
