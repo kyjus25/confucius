@@ -28,10 +28,10 @@ the status.
 | Reserve chips/\`badge_row\` for a single genuine status not stated elsewhere on the face; move run IDs, gate lists, dates, and labels into \`accordion\` | Add decorative \`badge_row\` chips or tags that repeat the title, summary, agenda dates, stat values, run IDs, or gate names |
 | Keep \`callout\` to ONE line, one fact (a flag, not a report) | Put multi-sentence reports inside a \`callout\` |
 | Keep \`accordion\` sections brief (bullets/\`key_points\`, a few lines) and link out via \`link_list\` to full logs/docs/PRs | Treat \`accordion\` as a dumping ground or paste full logs (the 8,000-char cap is a ceiling, not a target) |
-| Keep \`title\` short and plain; put commit hashes, run IDs, and dates in \`accordion\`, \`key_value\`, links, or calendar events | Stuff commit SHAs, run IDs, or ISO dates into \`title\` unless the date is the point |
+| Keep \`title\` to the topic in 1-2 words (e.g. \`Concerts\`, \`E2E run\`); detail, names, hashes, run IDs, and dates go in \`summary\`, \`accordion\`, \`key_value\`, links, or calendar events | List the contents in \`title\` (\`Concerts: Isakov, Daughtry, Nickelback\`) or stuff commit SHAs, run IDs, or ISO dates into it |
 
 Field guidance (soft targets unless marked hard cap):
-- \`title\`: one line, aim <=60 chars (guidance <=80); \`short_title\`: ~40 chars
+- \`title\`: the topic in 1-2 words (e.g. \`Concerts\`); never a list of contents. \`short_title\`: same topic, ~40 chars max
 - \`summary\`: 1-2 sentences, current state only, aim <=200 chars (hard cap 280)
 - \`recommendation\`: <=200 chars; \`waiting_on\`: <=80 chars; \`change_note\`: <=120 chars (one line)
 - \`questions[].prompt\`: <=140 chars; \`options[].label\`: <=60 chars; \`options[].detail\`: <=140 chars
