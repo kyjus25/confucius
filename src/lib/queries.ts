@@ -314,6 +314,7 @@ interface CardMutationOptions<V> {
   optimistic?: (card: Card, vars: V) => Card
   onSuccess?: (card: Card, vars: V) => void
   onMutate?: (vars: V) => void
+  errorMessage?: (error: unknown) => string | undefined
 }
 
 /** Shared card mutation: optimistic patch of list + detail caches,
@@ -334,10 +335,10 @@ function useCardMutation<V extends { id: string }>(fn: (vars: V) => Promise<Card
       }
       return { prevList, prevCard }
     },
-    onError: (_e, vars, ctx) => {
+    onError: (e, vars, ctx) => {
       if (ctx?.prevList) qc.setQueryData(queryKeys.cards, ctx.prevList)
       if (ctx?.prevCard) qc.setQueryData(queryKeys.card(vars.id), ctx.prevCard)
-      toast.error("Something went wrong")
+      toast.error(opts.errorMessage?.(e) ?? "Something went wrong")
     },
     onSuccess: (card, vars) => {
       qc.setQueryData<Card[]>(queryKeys.cards, (cs) => {
@@ -417,5 +418,23 @@ export function useRetryDelivery() {
   return useCardMutation(async ({ id }: { id: string }) => (await loadApi()).retryDelivery(id), {
     onSuccess: () => toast("Retrying"),
   })
+}
+
+export function useSubmitBlock() {
+  return useCardMutation(
+    async ({
+      id,
+      blockId,
+      body,
+    }: {
+      id: string
+      blockId: string
+      body: { optionId: string } | { answers: Record<string, string> }
+    }) => (await loadApi()).submitBlock(id, blockId, body),
+    {
+      onSuccess: (_c, { body }) => toast.success("optionId" in body ? "Vote recorded" : "Form submitted"),
+      errorMessage: (e) => (e instanceof Error && e.message ? e.message : undefined),
+    },
+  )
 }
 

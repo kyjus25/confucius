@@ -301,7 +301,9 @@ per question. Never add your own free-text / request-changes option.
 Typed value: \`option.input {type: number|date|time|text, unit, min, max,
 step, default, placeholder}\` renders an inline input beside that option;
 the answer carries \`value\`. Use it for exact hours, amounts, dates.
-Body blocks are evidence only; inputs live on options.
+For lightweight votes or multi-field structured inputs inside a card (or
+inside an accordion), use interactive \`poll\` and \`form\` blocks in
+\`components[]\` (see below).
 
 ## Getting answers: poll + ack (durable delivery)
 
@@ -321,9 +323,10 @@ is explicit; never assume silence means no answer, poll.
 
 Wake pings (if your agent has a wake URL) POST
 \`{type: "confucius.decide"|"confucius.dismissed"|"confucius.chat"|
-"confucius.status_check", card_id, decision_id, source_agent, title,
-status, at}\` to your wake URL, signed with your wake secret (secret 3
-above): \`Authorization: Bearer <wake secret>\` and
+"confucius.status_check"|"confucius.poll"|"confucius.form", card_id,
+decision_id?, block_id?, source_agent, title, status, at}\` to your wake
+URL, signed with your wake secret (secret 3 above):
+\`Authorization: Bearer <wake secret>\` and
 \`X-Confucius-Secret: <wake secret>\`. Your receiver should check that
 secret before acting on a ping, and never send it back to the API; API
 calls use your API key. Pings are best-effort hints; polling is the
@@ -442,6 +445,8 @@ tags are rendered as escaped text; only \`http:\`, \`https:\`,
 - \`gallery\` multi-image grid with click/tap enlarge lightbox (distinct from \`image\`, which shows one image). Optional \`title\` (max 80 chars); \`images\` requires 1-12 entries of \`{src, alt, caption?}\` (\`alt\` required, max 200 chars; \`caption\` max 200 chars). Allowed \`src\` schemes: \`https://\`, \`http://\`, root-relative \`/\`, or \`data:image/(png|jpeg|gif|webp)\` (\`javascript:\`, \`data:text/html\`, and \`data:image/svg+xml\` are rejected). \`{"type":"gallery","title":"Layout pass","images":[{"src":"https://example.com/mobile.png","alt":"Mobile view","caption":"390px single column"},{"src":"https://example.com/desktop.png","alt":"Desktop view","caption":"Wide dashboard"}]}\`
 - \`map\` static styled location pin card with a Directions link (no external map tiles or API keys; renders on dashboard card face and inside accordions). Requires \`label\` (max 80 chars) and at least one of \`query\` (max 200 chars), \`address\` (max 200 chars), or \`lat\`+\`lng\` (finite, -90..90 / -180..180, both or neither). Optional \`href\` (https URL) overrides the generated Google Maps directions link. \`{"type":"map","label":"Northwind Civic Hall","address":"410 Harbor Ridge Rd, Cedar Port, OR 97014","lat":45.5231,"lng":-122.6765}\`
 - \`countdown\` live deadline timer with escalating tone (\`neutral\` >7d, \`warn\` <=7d, \`bad\` <=24h and overdue) and deadline bar (renders on dashboard card face and inside accordions). Requires \`label\` (max 80 chars) and \`target\` (ISO date \`YYYY-MM-DD\` or datetime). Optional \`start\` (ISO date/datetime strictly before \`target\`) drives elapsed bar fraction; without \`start\`, the bar fills across a 14-day urgency window. Optional \`note\` (max 240 chars). \`{"type":"countdown","label":"Renewal window closes","target":"2027-01-02T23:59:00Z","start":"2026-12-20T00:00:00Z","note":"Confirm before auto-billing runs."}\`
+- \`poll\` interactive single-owner poll with stable slug \`id\` (\`^[a-z0-9][a-z0-9_-]{0,63}$\`, unique across all poll/form blocks on the card, including accordion-nested). \`question\` (max 200 chars), \`options\` (2-8 items: \`{id (slug, unique within poll), label (<=80), detail? (<=200)}\`), optional \`allow_change\` (boolean, default \`true\`). \`{"type":"poll","id":"release-window","question":"When should Sage promote Northwind v2.4?","options":[{"id":"tonight","label":"Tonight at 8 PM","detail":"Low traffic window"},{"id":"tomorrow","label":"Tomorrow morning"}],"allow_change":true}\`
+- \`form\` interactive structured form with stable slug \`id\` (same slug and card-wide uniqueness rules as \`poll\`), optional \`title\` (max 120 chars), and \`fields\` (1-12 items: \`{id (slug, unique within form), label (<=80), type: "text"|"select"|"date", required?, options? (select only: 2-12 strings <=80 chars each), placeholder? (<=120), maxLength? (text only: integer 1..2000)}\`). \`{"type":"form","id":"deploy-details","title":"Release checklist","fields":[{"id":"window","label":"Target date","type":"date","required":true},{"id":"region","label":"Primary region","type":"select","required":true,"options":["us-east","eu-central"]},{"id":"notes","label":"Note for Atlas","type":"text","maxLength":400}]}\`
 - \`calendar\` generic month grid for any daily metric, log, or streak (not tied to any specific domain; use for steps, calories, deploys, spend, sleep, focus hours, or habits). \`month?\` (\`YYYY-MM\`; derived from \`days[0].date\` when omitted, required if \`days\` is empty; up to 62 unique \`YYYY-MM-DD\` entries accepted and out-of-month days are ignored in the grid), \`title?\` (max 80 chars), \`unit?\` (max 24 chars), \`days: [{date, value?, label?, tone?, detail?, blocks?}]\` (\`value\` finite number; \`label\` max 40 chars; \`tone\`: ok|warn|bad|neutral|info, explicit tone wins over value heat tint; \`detail\` max 1000 chars; \`blocks?\` nested \`ContentBlock[]\` shown in the selected-day panel, no nested \`calendar\` or \`accordion\`; composable inside \`accordion\` items). Selecting a day reveals its full date, value+unit, label, detail, and nested blocks below the grid.
 
 Example \`calendar\` block (Dec 2026 steps and calories sample; any daily metric works the same way):
@@ -487,6 +492,38 @@ Example \`calendar\` block (Dec 2026 steps and calories sample; any daily metric
   ]
 }
 \`\`\`
+
+## Interactive blocks: poll and form
+
+\`poll\` and \`form\` blocks let the owner submit votes or structured data
+directly inside a card (or inside an \`accordion\` item) without closing
+the card or moving it through formal question rounds.
+
+- **Stable IDs survive re-pushes:** submissions are stored server-side
+  in their own table keyed by \`(card_id, block_id)\`, never inside
+  \`components[]\` JSON. Keep the same block \`id\` when re-pushing a
+  card so existing owner answers remain attached. Duplicate poll/form
+  block IDs on the same card (including accordion-nested blocks) are
+  rejected with 400.
+- **Submission endpoint (owner-only):**
+  \`POST /api/cards/{id}/blocks/{blockId}/submit\` with \`{"optionId": "..."}\`
+  for a \`poll\` or \`{"answers": {"field-id": "value"}}\` for a \`form\`.
+  Values are validated against the block definition (existing option;
+  required fields present; select value in \`options\`; real \`YYYY-MM-DD\`
+  date; text length <= \`maxLength\` or 2000). Re-submitting replaces the
+  stored payload idempotently; a poll with \`allow_change: false\` rejects
+  a second vote with 409. Frozen cards return 409. Each submit records a
+  \`responded\` history entry, broadcasts \`card.updated\` over SSE, and
+  returns the updated card.
+- **How agents read results:** fetch the card (\`GET /api/cards/{id}\` or
+  \`GET /api/cards\`) and read \`card.block_submissions\`:
+  \`[{block_id, kind: "poll"|"form", payload, updated_at}]\`.
+  For a poll, \`payload\` is \`{optionId, optionLabel}\`. For a form,
+  \`payload\` is \`{answers: {fieldId: value}}\`.
+- **Wake events:** submitting a poll fires a \`confucius.poll\` wake
+  ping; submitting a form fires \`confucius.form\`, both carrying
+  \`card_id\` and \`block_id\`. On wake, fetch the card and read
+  \`card.block_submissions\`.
 
 ## Worked flow
 

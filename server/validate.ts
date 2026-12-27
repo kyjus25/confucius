@@ -15,6 +15,8 @@ import {
   BEFORE_AFTER_BODY_MAX_CHARS,
   BEFORE_AFTER_CAPTION_MAX_CHARS,
   BEFORE_AFTER_LABEL_MAX_CHARS,
+  BLOCK_ID_MAX_CHARS,
+  BLOCK_ID_PATTERN,
   CALENDAR_DETAIL_MAX_CHARS,
   CALENDAR_LABEL_MAX_CHARS,
   CALENDAR_MAX_DAYS,
@@ -27,6 +29,15 @@ import {
   DIFF_MAX_LINES,
   DIFF_TITLE_MAX_CHARS,
   DIVIDER_LABEL_MAX_CHARS,
+  FORM_FIELD_LABEL_MAX_CHARS,
+  FORM_MAX_FIELDS,
+  FORM_MIN_FIELDS,
+  FORM_PLACEHOLDER_MAX_CHARS,
+  FORM_SELECT_MAX_OPTIONS,
+  FORM_SELECT_MIN_OPTIONS,
+  FORM_SELECT_OPTION_MAX_CHARS,
+  FORM_TEXT_ANSWER_MAX_CHARS,
+  FORM_TITLE_MAX_CHARS,
   GALLERY_ALT_MAX_CHARS,
   GALLERY_CAPTION_MAX_CHARS,
   GALLERY_MAX_IMAGES,
@@ -43,6 +54,11 @@ import {
   METRIC_LABEL_MAX_CHARS,
   METRIC_NOTE_MAX_CHARS,
   METRIC_VALUE_MAX_CHARS,
+  POLL_MAX_OPTIONS,
+  POLL_MIN_OPTIONS,
+  POLL_OPTION_DETAIL_MAX_CHARS,
+  POLL_OPTION_LABEL_MAX_CHARS,
+  POLL_QUESTION_MAX_CHARS,
   QUOTE_AUTHOR_MAX_CHARS,
   QUOTE_BODY_MAX_CHARS,
   QUOTE_SOURCE_HREF_MAX_CHARS,
@@ -67,9 +83,16 @@ import {
   type ContentBlock,
   type DiffLine,
   type DiffLineKind,
+  type FormBlock,
+  type FormField,
+  type FormFieldType,
+  type FormSubmissionPayload,
   type GalleryImage,
   type Link,
   type LinkKind,
+  type PollBlock,
+  type PollOption,
+  type PollSubmissionPayload,
   type Question,
   type StepStatus,
   type Tone,
@@ -85,6 +108,8 @@ export {
   BEFORE_AFTER_BODY_MAX_CHARS,
   BEFORE_AFTER_CAPTION_MAX_CHARS,
   BEFORE_AFTER_LABEL_MAX_CHARS,
+  BLOCK_ID_MAX_CHARS,
+  BLOCK_ID_PATTERN,
   CALENDAR_DETAIL_MAX_CHARS,
   CALENDAR_LABEL_MAX_CHARS,
   CALENDAR_MAX_DAYS,
@@ -97,6 +122,15 @@ export {
   DIFF_MAX_LINES,
   DIFF_TITLE_MAX_CHARS,
   DIVIDER_LABEL_MAX_CHARS,
+  FORM_FIELD_LABEL_MAX_CHARS,
+  FORM_MAX_FIELDS,
+  FORM_MIN_FIELDS,
+  FORM_PLACEHOLDER_MAX_CHARS,
+  FORM_SELECT_MAX_OPTIONS,
+  FORM_SELECT_MIN_OPTIONS,
+  FORM_SELECT_OPTION_MAX_CHARS,
+  FORM_TEXT_ANSWER_MAX_CHARS,
+  FORM_TITLE_MAX_CHARS,
   GALLERY_ALT_MAX_CHARS,
   GALLERY_CAPTION_MAX_CHARS,
   GALLERY_MAX_IMAGES,
@@ -112,6 +146,11 @@ export {
   METRIC_LABEL_MAX_CHARS,
   METRIC_NOTE_MAX_CHARS,
   METRIC_VALUE_MAX_CHARS,
+  POLL_MAX_OPTIONS,
+  POLL_MIN_OPTIONS,
+  POLL_OPTION_DETAIL_MAX_CHARS,
+  POLL_OPTION_LABEL_MAX_CHARS,
+  POLL_QUESTION_MAX_CHARS,
   QUOTE_AUTHOR_MAX_CHARS,
   QUOTE_BODY_MAX_CHARS,
   QUOTE_SOURCE_HREF_MAX_CHARS,
@@ -183,7 +222,7 @@ function linkArray(body: Record<string, unknown>, field: string): Card["links"] 
 export const BLOCK_TYPES = [
   "text", "stat_row", "table", "timeline", "checklist", "diff_summary", "quote", "progress",
   "key_value", "image", "link_list", "callout", "chart", "comparison", "code", "results", "agenda", "file",
-  "divider", "badge_row", "before_after", "metric", "steps", "key_points", "calendar", "map", "countdown", "diff", "gallery",
+  "divider", "badge_row", "before_after", "metric", "steps", "key_points", "calendar", "map", "countdown", "diff", "gallery", "poll", "form",
   "accordion",
 ] as const
 
@@ -217,6 +256,8 @@ const BLOCK_REQUIRED_KEYS: Record<(typeof BLOCK_TYPES)[number], string[]> = {
   countdown: ["label", "target"],
   diff: ["lines"],
   gallery: ["images"],
+  poll: ["id", "question", "options"],
+  form: ["id", "fields"],
   accordion: ["items"],
 }
 
@@ -224,6 +265,7 @@ const TONES: readonly Tone[] = ["ok", "warn", "bad", "neutral"]
 const BADGE_TONES: readonly BadgeTone[] = ["ok", "warn", "bad", "neutral", "info"]
 const STEP_STATUSES: readonly StepStatus[] = ["done", "current", "todo"]
 const DIFF_LINE_KINDS: readonly DiffLineKind[] = ["add", "remove", "context"]
+const FORM_FIELD_TYPES: readonly FormFieldType[] = ["text", "select", "date"]
 
 function rejectUnknownKeys(obj: Record<string, unknown>, allowed: readonly string[], path: string): void {
   const unknown = Object.keys(obj).filter((k) => !allowed.includes(k))
@@ -419,7 +461,11 @@ function isValidCalendarDate(value: string): boolean {
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value
 }
 
-function validateCalendarBlock(b: Record<string, unknown>, path: string): CalendarBlock {
+function validateCalendarBlock(
+  b: Record<string, unknown>,
+  path: string,
+  seenInteractiveIds: Set<string>,
+): CalendarBlock {
   const blockPath = `${path} (calendar)`
   rejectUnknownKeys(b, ["type", "month", "title", "unit", "days"], blockPath)
 
@@ -490,6 +536,7 @@ function validateCalendarBlock(b: Record<string, unknown>, path: string): Calend
           raw.blocks,
           { allowAccordion: false, allowCalendar: false },
           `${itemPath}.blocks`,
+          seenInteractiveIds,
         ) as ContentBlock[]
       }
     }
@@ -720,6 +767,149 @@ function validateGalleryBlock(b: Record<string, unknown>, path: string): Extract
   })
   return title !== undefined ? { type: "gallery", title, images } : { type: "gallery", images }
 }
+
+function reqSlugId(obj: Record<string, unknown>, field: string, path: string): string {
+  const raw = obj[field]
+  if (typeof raw !== "string" || !BLOCK_ID_PATTERN.test(raw)) {
+    throw badRequest(
+      `${path}: ${field} must match ^[a-z0-9][a-z0-9_-]{0,${BLOCK_ID_MAX_CHARS - 1}}$ (lowercase slug, 1-${BLOCK_ID_MAX_CHARS} chars)`,
+    )
+  }
+  return raw
+}
+
+function optBoolean(obj: Record<string, unknown>, field: string, path: string): boolean | undefined {
+  const raw = obj[field]
+  if (raw === undefined || raw === null) return undefined
+  if (typeof raw !== "boolean") {
+    throw badRequest(`${path}: ${field} must be a boolean`)
+  }
+  return raw
+}
+
+function registerInteractiveBlockId(id: string, seenInteractiveIds: Set<string>, path: string): void {
+  if (seenInteractiveIds.has(id)) {
+    throw badRequest(`${path}: duplicate poll/form block id "${id}" on the same card`)
+  }
+  seenInteractiveIds.add(id)
+}
+
+function validatePollBlock(b: Record<string, unknown>, path: string, seenInteractiveIds: Set<string>): PollBlock {
+  const blockPath = `${path} (poll)`
+  rejectUnknownKeys(b, ["type", "id", "question", "options", "allow_change"], blockPath)
+  const id = reqSlugId(b, "id", blockPath)
+  registerInteractiveBlockId(id, seenInteractiveIds, blockPath)
+  const question = reqBoundedString(b, "question", POLL_QUESTION_MAX_CHARS, blockPath)
+  const allowChange = optBoolean(b, "allow_change", blockPath)
+  const rawOptions = b.options
+  if (!Array.isArray(rawOptions) || rawOptions.length < POLL_MIN_OPTIONS) {
+    throw badRequest(`${blockPath}: options must be an array with ${POLL_MIN_OPTIONS}-${POLL_MAX_OPTIONS} items`)
+  }
+  if (rawOptions.length > POLL_MAX_OPTIONS) {
+    throw badRequest(`${blockPath}: options may have at most ${POLL_MAX_OPTIONS} entries (got ${rawOptions.length})`)
+  }
+  const seenOptionIds = new Set<string>()
+  const options: PollOption[] = rawOptions.map((raw, j) => {
+    const optPath = `${blockPath}.options[${j}]`
+    if (!isRecord(raw)) throw badRequest(`${optPath} must be an object with id, label, and optional detail`)
+    rejectUnknownKeys(raw, ["id", "label", "detail"], optPath)
+    const optId = reqSlugId(raw, "id", optPath)
+    if (seenOptionIds.has(optId)) {
+      throw badRequest(`${optPath}: duplicate option id "${optId}" within poll "${id}"`)
+    }
+    seenOptionIds.add(optId)
+    const label = reqBoundedString(raw, "label", POLL_OPTION_LABEL_MAX_CHARS, optPath)
+    const detail = optBoundedString(raw, "detail", POLL_OPTION_DETAIL_MAX_CHARS, optPath)
+    return detail !== undefined ? { id: optId, label, detail } : { id: optId, label }
+  })
+  const out: PollBlock = { type: "poll", id, question, options }
+  if (allowChange !== undefined) out.allow_change = allowChange
+  return out
+}
+
+function validateFormBlock(b: Record<string, unknown>, path: string, seenInteractiveIds: Set<string>): FormBlock {
+  const blockPath = `${path} (form)`
+  rejectUnknownKeys(b, ["type", "id", "title", "fields"], blockPath)
+  const id = reqSlugId(b, "id", blockPath)
+  registerInteractiveBlockId(id, seenInteractiveIds, blockPath)
+  const title = optBoundedString(b, "title", FORM_TITLE_MAX_CHARS, blockPath)
+  const rawFields = b.fields
+  if (!Array.isArray(rawFields) || rawFields.length < FORM_MIN_FIELDS) {
+    throw badRequest(`${blockPath}: fields must be an array with ${FORM_MIN_FIELDS}-${FORM_MAX_FIELDS} items`)
+  }
+  if (rawFields.length > FORM_MAX_FIELDS) {
+    throw badRequest(`${blockPath}: fields may have at most ${FORM_MAX_FIELDS} entries (got ${rawFields.length})`)
+  }
+  const seenFieldIds = new Set<string>()
+  const fields: FormField[] = rawFields.map((raw, j) => {
+    const fieldPath = `${blockPath}.fields[${j}]`
+    if (!isRecord(raw)) throw badRequest(`${fieldPath} must be an object with id, label, and type`)
+    rejectUnknownKeys(raw, ["id", "label", "type", "required", "options", "placeholder", "maxLength"], fieldPath)
+    const fieldId = reqSlugId(raw, "id", fieldPath)
+    if (seenFieldIds.has(fieldId)) {
+      throw badRequest(`${fieldPath}: duplicate field id "${fieldId}" within form "${id}"`)
+    }
+    seenFieldIds.add(fieldId)
+    const label = reqBoundedString(raw, "label", FORM_FIELD_LABEL_MAX_CHARS, fieldPath)
+    if (typeof raw.type !== "string" || !FORM_FIELD_TYPES.includes(raw.type as FormFieldType)) {
+      throw badRequest(`${fieldPath}: type must be one of: ${FORM_FIELD_TYPES.join(", ")}`)
+    }
+    const type = raw.type as FormFieldType
+    const required = optBoolean(raw, "required", fieldPath)
+    const placeholder = optBoundedString(raw, "placeholder", FORM_PLACEHOLDER_MAX_CHARS, fieldPath)
+
+    let options: string[] | undefined
+    if (type === "select") {
+      const rawOpts = raw.options
+      if (!Array.isArray(rawOpts) || rawOpts.length < FORM_SELECT_MIN_OPTIONS) {
+        throw badRequest(`${fieldPath}: select options must be an array with ${FORM_SELECT_MIN_OPTIONS}-${FORM_SELECT_MAX_OPTIONS} items`)
+      }
+      if (rawOpts.length > FORM_SELECT_MAX_OPTIONS) {
+        throw badRequest(`${fieldPath}: select options may have at most ${FORM_SELECT_MAX_OPTIONS} entries (got ${rawOpts.length})`)
+      }
+      const seenOptValues = new Set<string>()
+      options = rawOpts.map((opt, k) => {
+        const optPath = `${fieldPath}.options[${k}]`
+        if (typeof opt !== "string" || !opt.trim()) {
+          throw badRequest(`${optPath} must be a non-empty string`)
+        }
+        const trimmed = opt.trim()
+        if (trimmed.length > FORM_SELECT_OPTION_MAX_CHARS) {
+          throw badRequest(`${optPath} must be at most ${FORM_SELECT_OPTION_MAX_CHARS} characters (got ${trimmed.length})`)
+        }
+        if (seenOptValues.has(trimmed)) {
+          throw badRequest(`${optPath}: duplicate select option "${trimmed}"`)
+        }
+        seenOptValues.add(trimmed)
+        return trimmed
+      })
+    } else if (raw.options !== undefined && raw.options !== null) {
+      throw badRequest(`${fieldPath}: options is only allowed on select fields`)
+    }
+
+    let maxLength: number | undefined
+    if (raw.maxLength !== undefined && raw.maxLength !== null) {
+      if (type !== "text") {
+        throw badRequest(`${fieldPath}: maxLength is only allowed on text fields`)
+      }
+      if (typeof raw.maxLength !== "number" || !Number.isInteger(raw.maxLength) || raw.maxLength < 1 || raw.maxLength > FORM_TEXT_ANSWER_MAX_CHARS) {
+        throw badRequest(`${fieldPath}: maxLength must be an integer between 1 and ${FORM_TEXT_ANSWER_MAX_CHARS}`)
+      }
+      maxLength = raw.maxLength
+    }
+
+    const field: FormField = { id: fieldId, label, type }
+    if (required !== undefined) field.required = required
+    if (options !== undefined) field.options = options
+    if (placeholder !== undefined) field.placeholder = placeholder
+    if (maxLength !== undefined) field.maxLength = maxLength
+    return field
+  })
+  const out: FormBlock = { type: "form", id, fields }
+  if (title !== undefined) out.title = title
+  return out
+}
+
 const CALLOUT_TONES = ["info", "warn", "risk", "money", "deadline"] as const
 // The generic Tone vocabulary (ok/warn/bad/neutral) collides with callout
 // tones; accept those aliases and store the canonical tone. Anything else
@@ -746,7 +936,7 @@ export function normalizeCalloutTone(raw: unknown, index = 0): (typeof CALLOUT_T
   )
 }
 
-function validateAccordionBlock(b: Record<string, unknown>, path: string): AccordionBlock {
+function validateAccordionBlock(b: Record<string, unknown>, path: string, seenInteractiveIds: Set<string>): AccordionBlock {
   const rawItems = b.items
   if (!Array.isArray(rawItems) || rawItems.length === 0) {
     throw badRequest(`${path} (accordion): items must be a non-empty array (1-${ACCORDION_MAX_ITEMS} items)`)
@@ -780,6 +970,7 @@ function validateAccordionBlock(b: Record<string, unknown>, path: string): Accor
           raw.blocks,
           { allowAccordion: false, allowCalendar: true },
           `${itemPath}.blocks`,
+          seenInteractiveIds,
         ) as ContentBlock[]
       }
     }
@@ -798,6 +989,7 @@ function validateBlocksInternal(
   raw: unknown,
   opts: { allowAccordion: boolean; allowCalendar: boolean },
   path: string,
+  seenInteractiveIds: Set<string>,
 ): Block[] {
   if (raw === undefined || raw === null) return []
   if (!Array.isArray(raw)) throw badRequest(`Field ${path} must be an array`)
@@ -818,26 +1010,136 @@ function validateBlocksInternal(
     }
     for (const key of BLOCK_REQUIRED_KEYS[b.type as (typeof BLOCK_TYPES)[number]])
       if (!(key in b)) throw badRequest(`${entryPath} (${b.type}): missing required field "${key}"`)
-    if (b.type === "accordion") return validateAccordionBlock(b, entryPath)
+    if (b.type === "accordion") return validateAccordionBlock(b, entryPath, seenInteractiveIds)
     if (b.type === "divider") return validateDividerBlock(b, entryPath)
     if (b.type === "badge_row") return validateBadgeRowBlock(b, entryPath)
     if (b.type === "before_after") return validateBeforeAfterBlock(b, entryPath)
     if (b.type === "metric") return validateMetricBlock(b, entryPath)
     if (b.type === "steps") return validateStepsBlock(b, entryPath)
     if (b.type === "key_points") return validateKeyPointsBlock(b, entryPath)
-    if (b.type === "calendar") return validateCalendarBlock(b, entryPath)
+    if (b.type === "calendar") return validateCalendarBlock(b, entryPath, seenInteractiveIds)
     if (b.type === "map") return validateMapBlock(b, entryPath)
     if (b.type === "countdown") return validateCountdownBlock(b, entryPath)
     if (b.type === "quote") return validateQuoteBlock(b, entryPath)
     if (b.type === "diff") return validateDiffBlock(b, entryPath)
     if (b.type === "gallery") return validateGalleryBlock(b, entryPath)
+    if (b.type === "poll") return validatePollBlock(b, entryPath, seenInteractiveIds)
+    if (b.type === "form") return validateFormBlock(b, entryPath, seenInteractiveIds)
     if (b.type === "callout") return { ...b, tone: normalizeCalloutTone(b.tone, i) } as unknown as Block
     return b as unknown as Block
   })
 }
 
 export function validateBlocks(raw: unknown): Block[] {
-  return validateBlocksInternal(raw, { allowAccordion: true, allowCalendar: true }, "components")
+  return validateBlocksInternal(raw, { allowAccordion: true, allowCalendar: true }, "components", new Set())
+}
+
+/** Find a poll or form block by id across top-level components, accordion-nested, and calendar-nested blocks. */
+export function findInteractiveBlock(components: Block[], blockId: string): PollBlock | FormBlock | null {
+  for (const b of components) {
+    if ((b.type === "poll" || b.type === "form") && b.id === blockId) return b
+    if (b.type === "accordion" && Array.isArray(b.items)) {
+      for (const item of b.items) {
+        if (!Array.isArray(item.blocks)) continue
+        for (const nested of item.blocks) {
+          if ((nested.type === "poll" || nested.type === "form") && nested.id === blockId) return nested
+          if (nested.type === "calendar" && Array.isArray(nested.days)) {
+            for (const day of nested.days) {
+              if (!Array.isArray(day.blocks)) continue
+              for (const dayBlock of day.blocks) {
+                if ((dayBlock.type === "poll" || dayBlock.type === "form") && dayBlock.id === blockId) return dayBlock
+              }
+            }
+          }
+        }
+      }
+    }
+    if (b.type === "calendar" && Array.isArray(b.days)) {
+      for (const day of b.days) {
+        if (!Array.isArray(day.blocks)) continue
+        for (const nested of day.blocks) {
+          if ((nested.type === "poll" || nested.type === "form") && nested.id === blockId) return nested
+        }
+      }
+    }
+  }
+  return null
+}
+
+/** Validate a real calendar date in YYYY-MM-DD format (rejects impossible dates like 2026-02-29). */
+export function isValidIsoDateOnly(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const parsed = new Date(`${value}T12:00:00Z`)
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value
+}
+
+export function validatePollSubmission(block: PollBlock, body: Record<string, unknown>): PollSubmissionPayload {
+  if (body.kind !== undefined && body.kind !== null && body.kind !== "poll") {
+    throw badRequest(`Block "${block.id}" is a poll, not "${String(body.kind)}"`)
+  }
+  if ("answers" in body) {
+    throw badRequest(`Block "${block.id}" is a poll; submit {optionId} instead of answers`)
+  }
+  rejectUnknownKeys(body, ["kind", "optionId"], `poll "${block.id}" submit`)
+  const optionId = reqString(body, "optionId").trim()
+  const option = block.options.find((o) => o.id === optionId)
+  if (!option) {
+    throw badRequest(`Unknown optionId "${optionId}" for poll "${block.id}"`)
+  }
+  return { optionId: option.id, optionLabel: option.label }
+}
+
+export function validateFormSubmission(block: FormBlock, body: Record<string, unknown>): FormSubmissionPayload {
+  if (body.kind !== undefined && body.kind !== null && body.kind !== "form") {
+    throw badRequest(`Block "${block.id}" is a form, not "${String(body.kind)}"`)
+  }
+  if ("optionId" in body) {
+    throw badRequest(`Block "${block.id}" is a form; submit {answers} instead of optionId`)
+  }
+  rejectUnknownKeys(body, ["kind", "answers"], `form "${block.id}" submit`)
+  const rawAnswers = body.answers
+  if (!isRecord(rawAnswers)) {
+    throw badRequest(`Field answers must be an object mapping field ids to values`)
+  }
+  const fieldIds = new Set(block.fields.map((f) => f.id))
+  const unknownFields = Object.keys(rawAnswers).filter((k) => !fieldIds.has(k))
+  if (unknownFields.length > 0) {
+    throw badRequest(
+      `form "${block.id}" answers: unknown field(s) ${unknownFields.map((k) => `"${k}"`).join(", ")}`,
+    )
+  }
+  const normalized: Record<string, string> = {}
+  for (const field of block.fields) {
+    const raw = rawAnswers[field.id]
+    if (raw === undefined || raw === null) {
+      if (field.required) throw badRequest(`Missing required field "${field.id}"`)
+      continue
+    }
+    if (typeof raw !== "string") {
+      throw badRequest(`Field "${field.id}" must be a string`)
+    }
+    const val = raw.trim()
+    if (!val) {
+      if (field.required) throw badRequest(`Missing required field "${field.id}"`)
+      continue
+    }
+    if (field.type === "text") {
+      const limit = field.maxLength ?? FORM_TEXT_ANSWER_MAX_CHARS
+      if (val.length > limit) {
+        throw badRequest(`Field "${field.id}" must be at most ${limit} characters (got ${val.length})`)
+      }
+    } else if (field.type === "select") {
+      if (!field.options?.includes(val)) {
+        throw badRequest(`Field "${field.id}" must be one of: ${(field.options ?? []).join(", ")}`)
+      }
+    } else if (field.type === "date") {
+      if (!isValidIsoDateOnly(val)) {
+        throw badRequest(`Field "${field.id}" must be a real YYYY-MM-DD date`)
+      }
+    }
+    normalized[field.id] = val
+  }
+  return { answers: normalized }
 }
 
 export function validateQuestions(raw: unknown): Question[] {

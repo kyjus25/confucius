@@ -480,6 +480,48 @@ const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
     },
   },
   {
+    name: "poll",
+    purpose: "Interactive single-owner poll with live results bar.",
+    block: {
+      type: "poll",
+      id: "demo-release-window",
+      question: "When should Sage promote Northwind v2.4 to production?",
+      options: [
+        { id: "tonight", label: "Tonight at 8:00 PM", detail: "Low traffic window; Atlas on call" },
+        { id: "tomorrow-am", label: "Tomorrow at 9:00 AM", detail: "Full team online for monitoring" },
+        { id: "hold", label: "Hold until Monday", detail: "Wait for Wren's soak test report" },
+      ],
+      allow_change: true,
+    },
+  },
+  {
+    name: "form",
+    purpose: "Interactive structured form with text, select, and date fields.",
+    block: {
+      type: "form",
+      id: "demo-handoff-form",
+      title: "Release handoff details",
+      fields: [
+        { id: "target-date", label: "Target deploy date", type: "date", required: true },
+        {
+          id: "region",
+          label: "Primary rollout region",
+          type: "select",
+          required: true,
+          options: ["us-east", "eu-central", "ap-southeast"],
+          placeholder: "Select a region",
+        },
+        {
+          id: "owner-note",
+          label: "Note for Sage",
+          type: "text",
+          placeholder: "Any guardrails or timing notes",
+          maxLength: 400,
+        },
+      ],
+    },
+  },
+  {
     name: "accordion",
     purpose: "Collapsible detail sections (brief bullets, link out to full logs).",
     block: {

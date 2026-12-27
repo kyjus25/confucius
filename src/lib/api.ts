@@ -60,6 +60,11 @@ export const api = {
     req<void>(`/api/calendar-events/${encodeURIComponent(id)}`, { method: "DELETE" }),
   listAgents: () => req<Agent[]>("/api/agents"),
   respond: (id: string, answers: Answer[]) => post<Card>(`/api/cards/${id}/decide`, { answers }),
+  submitBlock: (
+    id: string,
+    blockId: string,
+    body: { optionId: string } | { answers: Record<string, string> },
+  ) => post<Card>(`/api/cards/${encodeURIComponent(id)}/blocks/${encodeURIComponent(blockId)}/submit`, body),
   dismiss: (id: string, reason: string) => post<Card>(`/api/cards/${id}/dismiss`, { reason }),
   snooze: (id: string, until: string, label: string) => post<Card>(`/api/cards/${id}/snooze`, { until, label }),
   unsnooze: (id: string) => post<Card>(`/api/cards/${id}/unsnooze`),

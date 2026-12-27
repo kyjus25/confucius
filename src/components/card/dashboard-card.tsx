@@ -4,7 +4,7 @@ import { ChevronRightIcon, ClockIcon, HourglassIcon, MoreHorizontalIcon } from "
 import type { Card } from "@/lib/types"
 import { relative, isStale } from "@/lib/format"
 import { partitionDashboardFace } from "@/lib/card-summary"
-import { useCheckStatus, useRespond } from "@/lib/queries"
+import { useCheckStatus, useRespond, useSubmitBlock } from "@/lib/queries"
 import { cn } from "@/lib/utils"
 import { Blocks, MarkdownLite } from "@/components/blocks/blocks"
 import { Card as UiCard, CardContent, CardDescription, CardTitle } from "@/components/ui/card"
@@ -20,6 +20,8 @@ const DashboardCardMenu = React.lazy(() => loadCardMenu().then((m) => ({ default
 export function DashboardCard({ card, className, onOpen }: { card: Card; className?: string; onOpen?: () => void }) {
   const statusCheck = useCheckStatus()
   const respond = useRespond()
+  const submitBlock = useSubmitBlock()
+  const frozen = card.status !== "open" && card.status !== "snoozed" && card.status !== "responded"
   const [dismissing, setDismissing] = React.useState(false)
   const [menu, setMenu] = React.useState<{ mounted: boolean; open: boolean }>({ mounted: false, open: false })
   const stale = isStale(card.updated_at)
@@ -147,6 +149,9 @@ export function DashboardCard({ card, className, onOpen }: { card: Card; classNa
               attachments: card.attachments,
               options: card.questions.flatMap((q) => q.options),
               disabled: card.status !== "open",
+              frozen,
+              blockSubmissions: card.block_submissions,
+              onSubmitBlock: (blockId, body) => submitBlock.mutateAsync({ id: card.id, blockId, body }),
               onPickOption: (optionId, value) => {
                 const q = card.questions.find((qq) => qq.options.some((o) => o.id === optionId))
                 const o = q?.options.find((oo) => oo.id === optionId)
