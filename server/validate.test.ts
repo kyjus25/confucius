@@ -30,6 +30,8 @@ import {
   GALLERY_CAPTION_MAX_CHARS,
   GALLERY_MAX_IMAGES,
   GALLERY_TITLE_MAX_CHARS,
+  IDEMPOTENCY_KEY_MAX_LENGTH,
+  IDEMPOTENCY_KEY_MIN_LENGTH,
   KEY_POINTS_ITEM_MAX_CHARS,
   KEY_POINTS_MAX_ITEMS,
   KEY_POINTS_TITLE_MAX_CHARS,
@@ -53,11 +55,13 @@ import {
   WEBHOOK_LABEL_MAX_CHARS,
   WEBHOOK_MAX_EVENTS,
   WEBHOOK_URL_MAX_CHARS,
+  extractIdempotencyKey,
   findInteractiveBlock,
   isValidIsoDateOnly,
   normalizeCalloutTone,
   validateBlocks,
   validateFormSubmission,
+  validateIdempotencyKey,
   validatePatch,
   validatePollSubmission,
   validatePush,
@@ -1749,5 +1753,69 @@ describe("expires_at validation", () => {
     expect(validatePatch({ title: "No expiry change" }).expires_at).toBeUndefined()
     expect(validatePush({ ...basePush, expires_at: null }).expires_at).toBeNull()
     expect(validatePush(basePush).expires_at).toBeUndefined()
+  })
+})
+
+describe("idempotency key validation", () => {
+  test("accepts valid 8..128 printable ASCII keys without spaces", () => {
+    expect(validateIdempotencyKey("12345678")).toBe("12345678")
+    expect(validateIdempotencyKey("550e8400-e29b-41d4-a716-446655440000")).toBe(
+      "550e8400-e29b-41d4-a716-446655440000",
+    )
+    const boundary = `!${"a".repeat(IDEMPOTENCY_KEY_MAX_LENGTH - 2)}~`
+    expect(boundary.length).toBe(IDEMPOTENCY_KEY_MAX_LENGTH)
+    expect(validateIdempotencyKey(boundary)).toBe(boundary)
+  })
+
+  test("rejects keys outside length bounds, with spaces, control chars, or non-ASCII", () => {
+    for (const bad of [
+      "",
+      "a".repeat(IDEMPOTENCY_KEY_MIN_LENGTH - 1),
+      "a".repeat(IDEMPOTENCY_KEY_MAX_LENGTH + 1),
+      "has space123",
+      " leading123",
+      "trailing123 ",
+      "tab\there123",
+      "newline\n1234",
+      "del\x7fchar1234",
+      "café-key-1234",
+      12345678,
+      true,
+    ]) {
+      expect(() => validateIdempotencyKey(bad)).toThrow(/8-128 printable ASCII/i)
+    }
+  })
+
+  test("extractIdempotencyKey prefers header over body and returns null when absent", () => {
+    const reqNoHeader = new Request("http://localhost/api/cards", { method: "POST" })
+    expect(extractIdempotencyKey(reqNoHeader, {})).toBeNull()
+    expect(extractIdempotencyKey(reqNoHeader, { idempotency_key: null })).toBeNull()
+    expect(extractIdempotencyKey(reqNoHeader, { idempotency_key: "body-key-1234" })).toBe("body-key-1234")
+
+    const reqWithHeader = new Request("http://localhost/api/cards", {
+      method: "POST",
+      headers: { "Idempotency-Key": "header-key-1234" },
+    })
+    expect(extractIdempotencyKey(reqWithHeader, { idempotency_key: "body-key-1234" })).toBe("header-key-1234")
+    expect(extractIdempotencyKey(reqWithHeader, { idempotency_key: "bad" })).toBe("header-key-1234")
+
+    const reqBadHeader = new Request("http://localhost/api/cards", {
+      method: "POST",
+      headers: { "Idempotency-Key": "short" },
+    })
+    expect(() => extractIdempotencyKey(reqBadHeader, { idempotency_key: "body-key-1234" })).toThrow(
+      /8-128 printable ASCII/i,
+    )
+  })
+
+  test("validatePush excludes idempotency_key from provided fields", () => {
+    const pushed = validatePush({
+      idempotency_key: "body-key-1234",
+      dedupe_key: "deploy-check",
+      title: "Deploy check",
+      summary: "All tests green.",
+    })
+    expect(pushed.provided).not.toContain("idempotency_key")
+    expect(pushed.provided).toContain("title")
   })
 })

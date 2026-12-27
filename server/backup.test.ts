@@ -660,7 +660,7 @@ describe("validation, confirm tokens, rollback, and path traversal safety", () =
     expect(store.listCards()[0]!.block_submissions).toHaveLength(1)
 
     // Legacy v6 JSON payload omits block_submissions, webhooks, and webhook_deliveries:
-    // restoring it must succeed, upgrade schema_version to current, and wipe old v7-v10 rows.
+    // restoring it must succeed, upgrade schema_version to current, and wipe old v7-v11 rows.
     const legacyV6 = structuredClone(exported)
     legacyV6.schema_version = 6
     delete legacyV6.tables.block_submissions

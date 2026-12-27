@@ -143,6 +143,10 @@ export const BACKUP_JSON_EXCLUDED_SECRETS = [
   "vapid_keys",
 ] as const
 
+export const IDEMPOTENCY_KEY_MIN_LENGTH = 8
+export const IDEMPOTENCY_KEY_MAX_LENGTH = 128
+export const IDEMPOTENCY_WINDOW_HOURS = 24
+
 export type AgentId = "sage" | "atlas" | "wren" | "pm-check" | "pr-watcher" | "e2e-watcher" | "orin" | (string & {})
 
 /** Intent drives placement: decide/act land in the inbox (needs

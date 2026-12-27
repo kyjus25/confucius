@@ -489,6 +489,7 @@ export function deleteAllCards(): void {
   db.exec("DELETE FROM block_submissions")
   db.exec("DELETE FROM cards")
   db.exec("DELETE FROM cards_fts")
+  db.exec("DELETE FROM idempotency_keys")
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000

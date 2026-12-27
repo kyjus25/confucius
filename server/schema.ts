@@ -1,6 +1,11 @@
 // GET /api/schema payload: versioned card/component contract agents
 // self-serve (PRD section 6). Keep in sync with src/lib/types.ts.
-import { SCHEMA_VERSION } from "../src/lib/types"
+import {
+  IDEMPOTENCY_KEY_MAX_LENGTH,
+  IDEMPOTENCY_KEY_MIN_LENGTH,
+  IDEMPOTENCY_WINDOW_HOURS,
+  SCHEMA_VERSION,
+} from "../src/lib/types"
 import { BLOCK_TYPES } from "./validate"
 
 export const schemaDocument = {
@@ -45,7 +50,22 @@ export const schemaDocument = {
       "Card expiry (expires_at) NEVER auto-clears, auto-dismisses, or auto-resolves a decision. Past expires_at, open/snoozed cards are marked Expired and grouped separately (responded and frozen cards are never flagged), one system history entry ('Expired, awaiting owner') is logged on read with an SSE card.updated frame, status stays unchanged, and no wake ping is sent because the owner decides first.",
       "Cross-agent input is a suggestion via chat; only the owning agent mutates a card.",
       "Delivery is durable poll: GET /api/decisions, ack via POST /api/decisions/:id/ack. Idempotency key is (card_id, decision_id).",
+      "Retry-safe writes: send Idempotency-Key header (preferred, or idempotency_key body field) on POST /api/cards and POST /api/cards/{id}/chat (plus /api/tickets aliases). Use a fresh UUID per logical operation and reuse across retries; replays within 24h return the original stored response with Idempotent-Replay: true, payload mismatches return 409.",
     ],
+  },
+  idempotency: {
+    routes: [
+      "POST /api/cards (and POST /api/tickets alias)",
+      "POST /api/cards/{id}/chat (and POST /api/tickets/{id}/chat alias; scope includes card id)",
+    ],
+    header: "Idempotency-Key (preferred; takes precedence over body idempotency_key)",
+    body_field: "idempotency_key (optional fallback)",
+    key_format: `${IDEMPOTENCY_KEY_MIN_LENGTH}-${IDEMPOTENCY_KEY_MAX_LENGTH} printable ASCII characters, no spaces (invalid returns 400); recommend a fresh UUID per logical operation and reuse on retries`,
+    window_hours: IDEMPOTENCY_WINDOW_HOURS,
+    replay_header: "Idempotent-Replay: true",
+    conflict_status: 409,
+    semantics:
+      "Scoped by (principal, route scope, key). Same canonical JSON payload within 24h returns the original stored response verbatim (for chat, this returns the original card snapshot with the same stable chat message id and may be stale vs later card updates) with Idempotent-Replay: true and no duplicate write, history entry, wake ping, or push. Different payload with the same key within 24h returns 409 Conflict and writes nothing. Keys expire after 24h and may be reused as new. Omitting the key preserves existing behavior (including dedupe_key upsert on cards).",
   },
   calendar_event: {
     description:

@@ -384,8 +384,8 @@ describe("POST /api/agents/{id}/revoke-key", () => {
 })
 
 describe("schema v10 migration", () => {
-  test("DB_SCHEMA_VERSION is 10 and upgrades cleanly and idempotently from v6 through v9", () => {
-    expect(db.DB_SCHEMA_VERSION).toBe(10)
+  test("DB_SCHEMA_VERSION is at least 10 and upgrades cleanly and idempotently from v6 through v9", () => {
+    expect(db.DB_SCHEMA_VERSION).toBeGreaterThanOrEqual(10)
     const setup = db.completeSetup({
       firstName: "Alex",
       lastName: "Rivers",
@@ -447,18 +447,18 @@ describe("schema v10 migration", () => {
       const versionRow = upgraded
         .prepare("SELECT value FROM meta WHERE key = 'schema_version'")
         .get() as { value: string }
-      expect(versionRow.value).toBe("10")
+      expect(versionRow.value).toBe(String(db.DB_SCHEMA_VERSION))
 
       // Existing key still authenticates after upgrade.
       expect(db.meForKey(sageToken)?.agentId).toBe("sage")
     }
 
-    // Re-running migration at v10 is idempotent.
+    // Re-running migration at current version is idempotent.
     db.resetDbForTest()
     const rerun = db.ensureMigrated()
     const versionAfterRerun = rerun
       .prepare("SELECT value FROM meta WHERE key = 'schema_version'")
       .get() as { value: string }
-    expect(versionAfterRerun.value).toBe("10")
+    expect(versionAfterRerun.value).toBe(String(db.DB_SCHEMA_VERSION))
   })
 })

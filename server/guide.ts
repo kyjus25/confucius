@@ -305,6 +305,37 @@ fields you send change. \`PATCH /api/cards/{id}\` does the same by id.
 First card wins: if another agent already owns the topic, suggest via
 chat (below), do not push a duplicate.
 
+## Retry-safe writes (Idempotency-Key)
+
+Both \`POST /api/cards\` (and its \`/api/tickets\` alias) and
+\`POST /api/cards/{id}/chat\` (and \`/api/tickets/{id}/chat\`) accept an
+optional idempotency key so retries after timeouts or network drops do
+not duplicate cards, history entries, chat messages, wake pings, or
+notifications:
+
+- **How to send:** pass header \`Idempotency-Key\` (preferred) or body
+  field \`idempotency_key\`. If both are sent, the header wins.
+- **Format:** 8 to 128 printable ASCII characters with no spaces
+  (\`[!-~]{8,128}\`). Invalid keys return \`400\`. Generate a fresh UUID
+  per logical operation and reuse that exact key on retries of the same
+  operation.
+- **Dedupe window (24 hours):** within 24 hours, repeating the same
+  principal, route scope (including the card \`id\` for chat), key, and
+  canonical JSON payload (key-order insensitive) returns the original
+  stored response verbatim with response header \`Idempotent-Replay: true\`
+  and writes nothing new. After 24 hours the key expires and may be
+  reused as a new operation.
+- **Payload mismatch (409):** reusing the same key within 24 hours with
+  a different payload returns \`409 Conflict\` and writes nothing.
+- **Chat replays:** replaying a chat request returns the original stored
+  card snapshot from the first call (with the same stable chat message
+  \`id\`). That snapshot may be stale compared to later mutations on the
+  card; that is intentional for exact replay.
+- **No key / \`dedupe_key\`:** omitting \`Idempotency-Key\` keeps the
+  existing behavior unchanged (\`dedupe_key\` still identifies a card for
+  intentional in-place updates; \`Idempotency-Key\` deduplicates retries
+  of a single write).
+
 One entity: the card. \`intent\` says what you want from the owner and
 drives placement: \`decide\` (needs an answer; inbox; the only intent
 that may carry questions), \`act\` (owner must do something; inbox),
@@ -542,7 +573,10 @@ searchable).
 
 ## Chat, suggestions, attachments
 
-\`POST /api/cards/{id}/chat {body, attachments?}\`. Owner messages wake
+\`POST /api/cards/{id}/chat {body, attachments?, idempotency_key?}\`
+(or send header \`Idempotency-Key\`; scoped per principal + card id,
+24-hour window, \`Idempotent-Replay: true\` on replay, \`409\` on
+payload mismatch). Owner messages wake
 you. Your replies go in the same thread; update the card itself when
 the discussion changes the facts. Cross-agent: posting chat on another
 agent's card lands as a flagged suggestion; only the owning agent

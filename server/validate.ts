@@ -8,6 +8,13 @@ import { answerDisplayLabel } from "../src/lib/response"
 import { parseSearchParams, type ParsedSearchParams } from "../src/lib/search"
 import { isKnownAgent } from "./db"
 import {
+  extractIdempotencyKey,
+  IDEMPOTENCY_KEY_MAX_LENGTH,
+  IDEMPOTENCY_KEY_MIN_LENGTH,
+  IDEMPOTENCY_WINDOW_HOURS,
+  validateIdempotencyKey,
+} from "./idempotency"
+import {
   ACCORDION_BODY_MAX_CHARS,
   ACCORDION_MAX_ITEMS,
   ACCORDION_TITLE_MAX_CHARS,
@@ -140,6 +147,9 @@ export {
   GALLERY_CAPTION_MAX_CHARS,
   GALLERY_MAX_IMAGES,
   GALLERY_TITLE_MAX_CHARS,
+  IDEMPOTENCY_KEY_MAX_LENGTH,
+  IDEMPOTENCY_KEY_MIN_LENGTH,
+  IDEMPOTENCY_WINDOW_HOURS,
   KEY_POINTS_ITEM_MAX_CHARS,
   KEY_POINTS_MAX_ITEMS,
   KEY_POINTS_TITLE_MAX_CHARS,
@@ -168,6 +178,8 @@ export {
   WEBHOOK_LABEL_MAX_CHARS,
   WEBHOOK_MAX_EVENTS,
   WEBHOOK_URL_MAX_CHARS,
+  extractIdempotencyKey,
+  validateIdempotencyKey,
 }
 
 export const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v)
@@ -1421,7 +1433,7 @@ export function validatePush(body: Record<string, unknown>): PushPayload {
     questions: validateQuestionsForSeverity(body),
     provenance,
     attachments: validateAttachments(body.attachments, source_agent ?? "owner"),
-    provided: Object.keys(body),
+    provided: Object.keys(body).filter((k) => k !== "idempotency_key"),
   }
 }
 
