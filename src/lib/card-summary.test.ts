@@ -137,11 +137,14 @@ describe("partitionDashboardFace", () => {
     expect(face.hiddenDetailCount).toBe(5)
   })
 
-  test("allows compact metric, badge_row, and calendar on face while hiding heavier expanded blocks", () => {
+  test("allows compact metric, badge_row, calendar, map, and countdown on face while hiding heavier expanded blocks", () => {
     const components: Block[] = [
       { type: "badge_row", badges: [{ label: "Canary", tone: "info" }] },
       { type: "metric", label: "P95", value: "310ms", delta: "-78%", tone: "ok" },
       { type: "calendar", month: "2026-12", days: [{ date: "2026-12-26", value: 10840, tone: "ok" }] },
+      { type: "map", label: "Northwind Civic Hall", address: "410 Harbor Ridge Rd, Cedar Port, OR" },
+      { type: "countdown", label: "Renewal closes", target: "2027-01-15" },
+      { type: "quote", body: "Looks ready.", author: "Orin", source: { label: "Relay #412", href: "/cards/412" } },
       { type: "divider", label: "Details" },
       { type: "before_after", before: { body: "Old" }, after: { body: "New" } },
       { type: "steps", items: [{ title: "Deploy", status: "done" }] },
@@ -149,7 +152,7 @@ describe("partitionDashboardFace", () => {
     ]
 
     const face = partitionDashboardFace("Rollout healthy.", components)
-    expect(face.faceBlocks.map((b) => b.type)).toEqual(["badge_row", "metric", "calendar"])
-    expect(face.hiddenDetailCount).toBe(4)
+    expect(face.faceBlocks.map((b) => b.type)).toEqual(["badge_row", "metric", "calendar", "map", "countdown"])
+    expect(face.hiddenDetailCount).toBe(5)
   })
 })

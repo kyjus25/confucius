@@ -195,9 +195,9 @@ Summary and detail discipline (see Best practices above):
   history.
 - Dashboard card faces render only the short summary plus compact
   glanceable blocks (\`stat_row\`, \`metric\`, \`badge_row\`, \`callout\`,
-  \`progress\`, \`chart\`, \`checklist\`, \`agenda\`, \`calendar\`). Keep \`callout\`
-  to one line. Heavy blocks and \`accordion\` sections stay in the
-  detail/drawer view behind a compact details count.
+  \`progress\`, \`chart\`, \`checklist\`, \`agenda\`, \`calendar\`, \`map\`,
+  \`countdown\`). Keep \`callout\` to one line. Heavy blocks and \`accordion\`
+  sections stay in the detail/drawer view behind a compact details count.
 - Keep \`text\` blocks short (aim <=280 chars; over 600 chars
   auto-collapses under a "Details" accordion in detail view).
 - Put deep breakdowns (root cause, fix, verification, evidence) in brief
@@ -420,7 +420,7 @@ tags are rendered as escaped text; only \`http:\`, \`https:\`,
 - \`timeline\` dated events. \`{"type":"timeline","events":[{"at":"2026-12-18T15:00:00Z","title":"CI failed","detail":"auth/refresh-token","tone":"bad"}]}\`
 - \`checklist\` \`{"type":"checklist","items":[{"label":"Backups verified","done":true},{"label":"Deploy","done":false}]}\`
 - \`diff_summary\` \`{"type":"diff_summary","files":[{"path":"src/auth.ts","added":42,"removed":7}],"href":"https://…"}\`
-- \`quote\` attributed excerpt, source link required. \`{"type":"quote","body":"Ship it.","author":"Priya","source":{"label":"Thread","href":"https://…"}}\`
+- \`quote\` attributed excerpt. Requires \`body\` (max 1000 chars), \`author\` (max 80 chars), and \`source\` (\`{label (max 80 chars), href (https URL or root-relative /... path), kind?}\`); unknown keys rejected. \`{"type":"quote","body":"Ship it once the second rotation passes.","author":"Orin","source":{"label":"Relay #412","href":"https://relay.northwind.example/threads/412","kind":"board"}}\`
 - \`progress\` \`{"type":"progress","label":"Batch 2","value":854,"max":891,"tone":"ok","note":"routes"}\`
 - \`key_value\` \`{"type":"key_value","items":[{"key":"Host","value":"home-01"},{"key":"Cost","value":"$240/yr"}]}\`
 - \`image\` \`{"type":"image","src":"https://…/after.png","alt":"After","caption":"After"}\`
@@ -438,6 +438,8 @@ tags are rendered as escaped text; only \`http:\`, \`https:\`,
 - \`metric\` single prominent stat card (use \`stat_row\` for multiple). \`{"type":"metric","label":"Checkout P95","value":"310ms","delta":"-78%","tone":"ok","note":"Across 5,000 requests"}\` tone: ok|warn|bad|neutral.
 - \`steps\` vertical workflow stepper (1-16 items; \`title\` max 100 chars, \`detail?\` inline markdown max 400 chars, \`status?\`: done|current|todo). \`{"type":"steps","items":[{"title":"Run migration","status":"done"},{"title":"Canary deploy","detail":"10% traffic","status":"current"},{"title":"Full rollout","status":"todo"}]}\`
 - \`key_points\` highlighted takeaways list with check icons, distinct from \`checklist\` (no done state; optional \`title\` max 80 chars; 1-12 inline-markdown strings, aim <=140 chars each, max 280). Prefer over prose paragraphs. \`{"type":"key_points","title":"Takeaways","items":["All 48 specs green","Zero errors during canary"]}\`
+- \`map\` static styled location pin card with a Directions link (no external map tiles or API keys; renders on dashboard card face and inside accordions). Requires \`label\` (max 80 chars) and at least one of \`query\` (max 200 chars), \`address\` (max 200 chars), or \`lat\`+\`lng\` (finite, -90..90 / -180..180, both or neither). Optional \`href\` (https URL) overrides the generated Google Maps directions link. \`{"type":"map","label":"Northwind Civic Hall","address":"410 Harbor Ridge Rd, Cedar Port, OR 97014","lat":45.5231,"lng":-122.6765}\`
+- \`countdown\` live deadline timer with escalating tone (\`neutral\` >7d, \`warn\` <=7d, \`bad\` <=24h and overdue) and deadline bar (renders on dashboard card face and inside accordions). Requires \`label\` (max 80 chars) and \`target\` (ISO date \`YYYY-MM-DD\` or datetime). Optional \`start\` (ISO date/datetime strictly before \`target\`) drives elapsed bar fraction; without \`start\`, the bar fills across a 14-day urgency window. Optional \`note\` (max 240 chars). \`{"type":"countdown","label":"Renewal window closes","target":"2027-01-02T23:59:00Z","start":"2026-12-20T00:00:00Z","note":"Confirm before auto-billing runs."}\`
 - \`calendar\` generic month grid for any daily metric, log, or streak (not tied to any specific domain; use for steps, calories, deploys, spend, sleep, focus hours, or habits). \`month?\` (\`YYYY-MM\`; derived from \`days[0].date\` when omitted, required if \`days\` is empty; up to 62 unique \`YYYY-MM-DD\` entries accepted and out-of-month days are ignored in the grid), \`title?\` (max 80 chars), \`unit?\` (max 24 chars), \`days: [{date, value?, label?, tone?, detail?, blocks?}]\` (\`value\` finite number; \`label\` max 40 chars; \`tone\`: ok|warn|bad|neutral|info, explicit tone wins over value heat tint; \`detail\` max 1000 chars; \`blocks?\` nested \`ContentBlock[]\` shown in the selected-day panel, no nested \`calendar\` or \`accordion\`; composable inside \`accordion\` items). Selecting a day reveals its full date, value+unit, label, detail, and nested blocks below the grid.
 
 Example \`calendar\` block (Dec 2026 steps and calories sample; any daily metric works the same way):

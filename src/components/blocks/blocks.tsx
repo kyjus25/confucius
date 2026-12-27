@@ -16,6 +16,8 @@ import {
   FileTextIcon,
   ImageIcon,
   InfoIcon,
+  MapPinIcon,
+  NavigationIcon,
   PaperclipIcon,
   ShieldAlertIcon,
   SparklesIcon,
@@ -62,9 +64,32 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { Button } from "@/components/ui/button"
 import { LinkIcon } from "@/components/card/link-icon"
 import { ConfirmPickDialog, preloadDialogs, type PendingPick } from "@/components/card/lazy-dialogs"
+import { isExternalHref, sanitizeHref } from "@/lib/markdown"
 import { Markdown, MarkdownLite } from "./markdown-lite"
+import {
+  COUNTDOWN_BAD_MS,
+  COUNTDOWN_DEFAULT_WINDOW_MS,
+  COUNTDOWN_WARN_MS,
+  buildMapDirectionsUrl,
+  countdownState,
+  formatCountdownTarget,
+  formatMapCoords,
+  parseIsoDateMs,
+  type CountdownState,
+} from "./block-helpers"
 
-export { Markdown, MarkdownLite }
+export {
+  COUNTDOWN_BAD_MS,
+  COUNTDOWN_DEFAULT_WINDOW_MS,
+  COUNTDOWN_WARN_MS,
+  Markdown,
+  MarkdownLite,
+  buildMapDirectionsUrl,
+  countdownState,
+  formatCountdownTarget,
+  formatMapCoords,
+  type CountdownState,
+}
 
 /** Card-scoped context threaded through Blocks so interactive blocks
  * (comparison, file) can act on the card they belong to. */
@@ -775,17 +800,184 @@ function DiffSummary({ files, href }: Extract<Block, { type: "diff_summary" }>) 
 
 // ---------- quote ----------
 function QuoteBlock({ body, author, source }: Extract<Block, { type: "quote" }>) {
+  const safeHref = source?.href ? sanitizeHref(source.href) : null
+  const external = safeHref ? isExternalHref(safeHref) : false
   return (
     <figure className="min-w-0 rounded-lg border-l-2 border-primary/60 bg-muted/40 py-3 pr-4 pl-4">
       <blockquote className="text-[0.95rem] leading-relaxed text-foreground/90 [overflow-wrap:anywhere]">“{body}”</blockquote>
-      <figcaption className="mt-2 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-        <span className="min-w-0 [overflow-wrap:anywhere]">{author}</span>
-        <a href={source.href} className="inline-flex min-w-0 items-center gap-1 font-medium text-primary hover:underline">
-          <LinkIcon kind={source.kind} className="size-3 shrink-0" />
-          <span className="[overflow-wrap:anywhere]">{source.label}</span>
-        </a>
+      <figcaption className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+        {author && <span className="min-w-0 [overflow-wrap:anywhere]">{author}</span>}
+        {source?.label &&
+          (safeHref ? (
+            <a
+              href={safeHref}
+              target={external ? "_blank" : undefined}
+              rel={external ? "noreferrer" : undefined}
+              className="inline-flex min-w-0 items-center gap-1 font-medium text-primary hover:underline"
+            >
+              <LinkIcon kind={source.kind} className="size-3 shrink-0" />
+              <span className="[overflow-wrap:anywhere]">{source.label}</span>
+            </a>
+          ) : (
+            <span className="inline-flex min-w-0 items-center gap-1 font-medium text-muted-foreground">
+              <LinkIcon kind={source.kind} className="size-3 shrink-0" />
+              <span className="[overflow-wrap:anywhere]">{source.label}</span>
+            </span>
+          ))}
       </figcaption>
     </figure>
+  )
+}
+
+// ---------- map ----------
+function MapBlock({ label, address, query, lat, lng, href }: Extract<Block, { type: "map" }>) {
+  const coords = formatMapCoords(lat, lng)
+  const directionsUrl = buildMapDirectionsUrl({ href, query, lat, lng, address })
+  const displayLabel = label?.trim() || address?.trim() || query?.trim() || coords || "Location"
+
+  return (
+    <div className="min-w-0 max-w-full overflow-hidden rounded-lg border bg-card">
+      {/* Static stylized map surface: no external tiles, API keys, or network fetches */}
+      <div
+        aria-hidden
+        className="relative flex h-20 items-center justify-center overflow-hidden border-b bg-muted/40 text-muted-foreground/25 sm:h-24"
+      >
+        <svg
+          viewBox="0 0 360 120"
+          preserveAspectRatio="xMidYMid slice"
+          className="absolute inset-0 h-full w-full"
+        >
+          {/* Subtle city-block grid */}
+          <path
+            d="M0 30 H360 M0 60 H360 M0 90 H360 M60 0 V120 M120 0 V120 M180 0 V120 M240 0 V120 M300 0 V120"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1"
+            opacity="0.45"
+          />
+          {/* Stylized arterial roads */}
+          <path
+            d="M-10 98 C75 74, 130 68, 180 60 C235 51, 295 36, 370 18"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="4"
+            strokeLinecap="round"
+            opacity="0.65"
+          />
+          <path
+            d="M112 -8 C142 36, 162 50, 180 60 C206 75, 240 94, 278 128"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="3"
+            strokeLinecap="round"
+            opacity="0.55"
+          />
+        </svg>
+        <span className="relative z-10 flex size-9 items-center justify-center rounded-full border border-primary/25 bg-background/95 text-primary shadow-xs ring-4 ring-primary/10">
+          <MapPinIcon className="size-4" strokeWidth={2.25} />
+        </span>
+      </div>
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3.5 py-3">
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <p className="text-sm leading-snug font-medium text-foreground [overflow-wrap:anywhere]">{displayLabel}</p>
+          {address && (
+            <p className="text-xs leading-snug text-muted-foreground [overflow-wrap:anywhere]">{address}</p>
+          )}
+          {coords && (
+            <p className="font-mono text-[11px] leading-snug text-muted-foreground/80 tabular">{coords}</p>
+          )}
+        </div>
+        {directionsUrl && (
+          <a
+            href={directionsUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-md border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          >
+            <NavigationIcon className="size-3.5 text-primary" />
+            <span>Directions</span>
+            <ExternalLinkIcon className="size-3 text-muted-foreground" />
+          </a>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ---------- countdown ----------
+const countdownToneMeta: Record<CountdownState["tone"], { border: string; value: string; bar: string }> = {
+  neutral: { border: "border-border", value: "text-foreground", bar: "bg-primary/65" },
+  warn: { border: "border-warning/40", value: "text-warning", bar: "bg-warning" },
+  bad: { border: "border-destructive/40", value: "text-destructive", bar: "bg-destructive" },
+}
+
+const COUNTDOWN_TICK_MS = 30_000
+
+function CountdownBlock({ label, target, start, note }: Extract<Block, { type: "countdown" }>) {
+  // SSR-safe: `now` starts null so server HTML and initial client hydration match identically.
+  // On mount, immediately compute live remaining time and tick every 30s client-side only.
+  const [now, setNow] = React.useState<number | null>(null)
+
+  React.useEffect(() => {
+    setNow(Date.now())
+    const id = window.setInterval(() => setNow(Date.now()), COUNTDOWN_TICK_MS)
+    return () => window.clearInterval(id)
+  }, [])
+
+  const targetValid = parseIsoDateMs(target) !== null
+  const state = now !== null ? countdownState(target, start, now) : null
+  const tone = state?.tone ?? "neutral"
+  const style = countdownToneMeta[tone] ?? countdownToneMeta.neutral
+  const pct = state ? Math.round(state.progress * 100) : 0
+  const formattedTarget = formatCountdownTarget(target)
+
+  const displayText = state
+    ? state.display
+    : targetValid
+      ? "\u00A0"
+      : typeof target === "string" && target.trim()
+        ? target.trim()
+        : "Invalid date"
+
+  return (
+    <div className={cn("flex min-w-0 max-w-full flex-col gap-2 rounded-lg border bg-card px-3.5 py-3 sm:p-4", style.border)}>
+      <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+        <p className="min-w-0 text-xs font-medium text-muted-foreground [overflow-wrap:anywhere]">{label}</p>
+        {formattedTarget.text &&
+          (formattedTarget.isDateOnly ? (
+            <time dateTime={target} className="shrink-0 text-xs text-muted-foreground tabular">
+              {formattedTarget.text}
+            </time>
+          ) : (
+            // Local timezone formatting for ISO datetimes can differ between SSR server and browser
+            <time suppressHydrationWarning dateTime={target} className="shrink-0 text-xs text-muted-foreground tabular">
+              {formattedTarget.text}
+            </time>
+          ))}
+      </div>
+      <p
+        className={cn(
+          "tabular text-xl leading-none font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-2xl",
+          style.value,
+        )}
+      >
+        {displayText}
+      </p>
+      <div
+        className="h-1.5 overflow-hidden rounded-full bg-muted"
+        role="progressbar"
+        aria-label={label}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={pct}
+      >
+        <div
+          className={cn("h-full rounded-full transition-[width] duration-500", style.bar)}
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+      {note && <p className="text-xs leading-snug text-muted-foreground [overflow-wrap:anywhere]">{note}</p>}
+    </div>
   )
 }
 
@@ -1356,6 +1548,10 @@ export function BlockView({ block, context }: { block: Block; context?: BlockCon
       return <KeyPointsBlock {...block} />
     case "calendar":
       return <CalendarBlockView {...block} context={context} />
+    case "map":
+      return <MapBlock {...block} />
+    case "countdown":
+      return <CountdownBlock {...block} />
     case "accordion":
       return <AccordionBlock items={block.items} context={context} />
   }

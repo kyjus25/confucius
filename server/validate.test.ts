@@ -12,13 +12,21 @@ import {
   CALENDAR_MAX_DAYS,
   CALENDAR_TITLE_MAX_CHARS,
   CALENDAR_UNIT_MAX_CHARS,
+  COUNTDOWN_LABEL_MAX_CHARS,
+  COUNTDOWN_NOTE_MAX_CHARS,
   DIVIDER_LABEL_MAX_CHARS,
   KEY_POINTS_ITEM_MAX_CHARS,
   KEY_POINTS_MAX_ITEMS,
   KEY_POINTS_TITLE_MAX_CHARS,
+  MAP_ADDRESS_MAX_CHARS,
+  MAP_LABEL_MAX_CHARS,
+  MAP_QUERY_MAX_CHARS,
   METRIC_LABEL_MAX_CHARS,
   METRIC_NOTE_MAX_CHARS,
   METRIC_VALUE_MAX_CHARS,
+  QUOTE_AUTHOR_MAX_CHARS,
+  QUOTE_BODY_MAX_CHARS,
+  QUOTE_SOURCE_LABEL_MAX_CHARS,
   STEPS_DETAIL_MAX_CHARS,
   STEPS_MAX_ITEMS,
   STEPS_TITLE_MAX_CHARS,
@@ -627,6 +635,14 @@ describe("validateBlocks expanded palette", () => {
                 title: "Daily error rate",
                 days: [{ date: "2026-12-26", value: 0.1, tone: "ok" }],
               },
+              { type: "map", label: "Northwind Civic Hall", address: "410 Harbor Ridge Rd, Cedar Port, OR 97014" },
+              { type: "countdown", label: "Launch window", target: "2027-01-15" },
+              {
+                type: "quote",
+                body: "Verified on staging.",
+                author: "Orin",
+                source: { label: "Relay #412", href: "/cards/relay-412", kind: "board" },
+              },
             ],
           },
         ],
@@ -642,7 +658,244 @@ describe("validateBlocks expanded palette", () => {
         "steps",
         "key_points",
         "calendar",
+        "map",
+        "countdown",
+        "quote",
       ])
     }
+  })
+})
+
+describe("validateBlocks map, countdown, and quote", () => {
+  test("map accepts valid destination variants, boundary coords, and https href", () => {
+    expect(
+      validateBlocks([
+        { type: "map", label: "  Northwind Civic Hall  ", address: "  410 Harbor Ridge Rd, Cedar Port, OR  " },
+        { type: "map", label: "Cedar Port Station", query: "Cedar Port Station OR" },
+        { type: "map", label: "Null Island", lat: 0, lng: 0 },
+        {
+          type: "map",
+          label: "Polar Relay",
+          lat: -90,
+          lng: 180,
+          href: "https://maps.northwind.example/dir?to=polar",
+        },
+      ]),
+    ).toEqual([
+      { type: "map", label: "Northwind Civic Hall", address: "410 Harbor Ridge Rd, Cedar Port, OR" },
+      { type: "map", label: "Cedar Port Station", query: "Cedar Port Station OR" },
+      { type: "map", label: "Null Island", lat: 0, lng: 0 },
+      {
+        type: "map",
+        label: "Polar Relay",
+        lat: -90,
+        lng: 180,
+        href: "https://maps.northwind.example/dir?to=polar",
+      },
+    ])
+  })
+
+  test("map rejects missing destinations, invalid coords, non-https href, caps, and unknown fields", () => {
+    expect(() => validateBlocks([{ type: "map", address: "410 Harbor Ridge Rd" }])).toThrow(/missing required field "label"/i)
+    expect(() => validateBlocks([{ type: "map", label: "   ", query: "Cedar Port" }])).toThrow(/missing or empty label/i)
+    expect(() => validateBlocks([{ type: "map", label: "Northwind Hall" }])).toThrow(/at least one of query, address, or lat\+lng/i)
+    expect(() =>
+      validateBlocks([{ type: "map", label: "Only href", href: "https://maps.example/place" }]),
+    ).toThrow(/at least one of query, address, or lat\+lng/i)
+
+    expect(() => validateBlocks([{ type: "map", label: "Half coords", lat: 45.5 }])).toThrow(/lat and lng must both/i)
+    expect(() => validateBlocks([{ type: "map", label: "Half coords", lng: -122.6 }])).toThrow(/lat and lng must both/i)
+    expect(() => validateBlocks([{ type: "map", label: "Bad lat", lat: 90.01, lng: 0 }])).toThrow(/lat must be/i)
+    expect(() => validateBlocks([{ type: "map", label: "Bad lat", lat: -91, lng: 0 }])).toThrow(/lat must be/i)
+    expect(() => validateBlocks([{ type: "map", label: "Bad lng", lat: 0, lng: 180.5 }])).toThrow(/lng must be/i)
+    expect(() => validateBlocks([{ type: "map", label: "Bad lng", lat: 0, lng: -181 }])).toThrow(/lng must be/i)
+    expect(() => validateBlocks([{ type: "map", label: "NaN", lat: Number.NaN, lng: 0 }])).toThrow(/lat must be/i)
+    expect(() => validateBlocks([{ type: "map", label: "Inf", lat: 0, lng: Number.POSITIVE_INFINITY }])).toThrow(/lng must be/i)
+    expect(() => validateBlocks([{ type: "map", label: "Str", lat: "45.5", lng: "-122.6" }])).toThrow(/lat must be/i)
+
+    expect(() =>
+      validateBlocks([{ type: "map", label: "Hall", query: "Hall", href: "http://maps.example/dir" }]),
+    ).toThrow(/valid https URL/i)
+    expect(() =>
+      validateBlocks([{ type: "map", label: "Hall", query: "Hall", href: "javascript:alert(1)" }]),
+    ).toThrow(/valid https URL/i)
+    expect(() =>
+      validateBlocks([{ type: "map", label: "Hall", query: "Hall", href: "/local/path" }]),
+    ).toThrow(/valid https URL/i)
+
+    expect(() =>
+      validateBlocks([{ type: "map", label: "x".repeat(MAP_LABEL_MAX_CHARS + 1), query: "Hall" }]),
+    ).toThrow(/at most 80/i)
+    expect(() =>
+      validateBlocks([{ type: "map", label: "Hall", address: "x".repeat(MAP_ADDRESS_MAX_CHARS + 1) }]),
+    ).toThrow(/at most 200/i)
+    expect(() =>
+      validateBlocks([{ type: "map", label: "Hall", query: "x".repeat(MAP_QUERY_MAX_CHARS + 1) }]),
+    ).toThrow(/at most 200/i)
+    expect(() =>
+      validateBlocks([{ type: "map", label: "Hall", query: "Hall", zoom: 14 }]),
+    ).toThrow(/unknown field/i)
+  })
+
+  test("countdown accepts valid ISO dates/datetimes, start < target, and note", () => {
+    expect(
+      validateBlocks([
+        { type: "countdown", label: "  Renewal closes  ", target: "2027-01-15" },
+        {
+          type: "countdown",
+          label: "Release cutoff",
+          target: "2027-01-02T23:59:00Z",
+          start: "2026-12-20T00:00:00Z",
+          note: "  Freeze merges two hours prior.  ",
+        },
+        {
+          type: "countdown",
+          label: "Leap day target",
+          target: "2028-02-29",
+          start: "2028-02-01",
+        },
+      ]),
+    ).toEqual([
+      { type: "countdown", label: "Renewal closes", target: "2027-01-15" },
+      {
+        type: "countdown",
+        label: "Release cutoff",
+        target: "2027-01-02T23:59:00Z",
+        start: "2026-12-20T00:00:00Z",
+        note: "Freeze merges two hours prior.",
+      },
+      {
+        type: "countdown",
+        label: "Leap day target",
+        target: "2028-02-29",
+        start: "2028-02-01",
+      },
+    ])
+  })
+
+  test("countdown rejects invalid dates, start >= target, caps, and unknown fields", () => {
+    expect(() => validateBlocks([{ type: "countdown", label: "Missing target" }])).toThrow(/missing required field "target"/i)
+    expect(() => validateBlocks([{ type: "countdown", target: "2027-01-15" }])).toThrow(/missing required field "label"/i)
+    expect(() => validateBlocks([{ type: "countdown", label: "Bad", target: "not-a-date" }])).toThrow(/valid ISO date/i)
+    expect(() => validateBlocks([{ type: "countdown", label: "Human str", target: "January 15, 2027" }])).toThrow(/valid ISO date/i)
+    expect(() => validateBlocks([{ type: "countdown", label: "No leap", target: "2026-02-29" }])).toThrow(/valid ISO date/i)
+    expect(() => validateBlocks([{ type: "countdown", label: "Feb 30", target: "2026-02-30T12:00:00Z" }])).toThrow(/valid ISO date/i)
+    expect(() => validateBlocks([{ type: "countdown", label: "Bad hour", target: "2026-12-31T25:00:00Z" }])).toThrow(/valid ISO date/i)
+
+    expect(() =>
+      validateBlocks([{ type: "countdown", label: "Bad start", target: "2027-01-15", start: "2026-02-30" }]),
+    ).toThrow(/start must be a valid ISO date/i)
+    expect(() =>
+      validateBlocks([{ type: "countdown", label: "Empty start", target: "2027-01-15", start: "  " }]),
+    ).toThrow(/start must be a valid ISO date/i)
+    expect(() =>
+      validateBlocks([{ type: "countdown", label: "Equal", target: "2027-01-15", start: "2027-01-15" }]),
+    ).toThrow(/start must be before target/i)
+    expect(() =>
+      validateBlocks([
+        { type: "countdown", label: "Reversed", target: "2027-01-15T10:00:00Z", start: "2027-01-15T12:00:00Z" },
+      ]),
+    ).toThrow(/start must be before target/i)
+
+    expect(() =>
+      validateBlocks([{ type: "countdown", label: "x".repeat(COUNTDOWN_LABEL_MAX_CHARS + 1), target: "2027-01-15" }]),
+    ).toThrow(/at most 80/i)
+    expect(() =>
+      validateBlocks([
+        { type: "countdown", label: "Cutoff", target: "2027-01-15", note: "x".repeat(COUNTDOWN_NOTE_MAX_CHARS + 1) },
+      ]),
+    ).toThrow(/at most 240/i)
+    expect(() =>
+      validateBlocks([{ type: "countdown", label: "Cutoff", target: "2027-01-15", tone: "warn" }]),
+    ).toThrow(/unknown field/i)
+  })
+
+  test("quote accepts https and root-relative sources and enforces caps and unknown keys", () => {
+    const exactBody = "q".repeat(QUOTE_BODY_MAX_CHARS)
+    const exactAuthor = "a".repeat(QUOTE_AUTHOR_MAX_CHARS)
+    const exactLabel = "s".repeat(QUOTE_SOURCE_LABEL_MAX_CHARS)
+
+    expect(
+      validateBlocks([
+        {
+          type: "quote",
+          body: `  ${exactBody}  `,
+          author: ` ${exactAuthor} `,
+          source: { label: ` ${exactLabel} `, href: "https://relay.northwind.example/threads/412", kind: "board" },
+        },
+        {
+          type: "quote",
+          body: "Confirmed on the staging cluster.",
+          author: "Alex Rivers",
+          source: { label: "Card #412", href: "/cards/412?tab=details" },
+        },
+      ]),
+    ).toEqual([
+      {
+        type: "quote",
+        body: exactBody,
+        author: exactAuthor,
+        source: { label: exactLabel, href: "https://relay.northwind.example/threads/412", kind: "board" },
+      },
+      {
+        type: "quote",
+        body: "Confirmed on the staging cluster.",
+        author: "Alex Rivers",
+        source: { label: "Card #412", href: "/cards/412?tab=details" },
+      },
+    ])
+
+    const validSource = { label: "Relay #412", href: "https://relay.northwind.example/threads/412" }
+
+    expect(() => validateBlocks([{ type: "quote", body: "Hi", source: validSource }])).toThrow(/missing required field "author"/i)
+    expect(() => validateBlocks([{ type: "quote", body: "Hi", author: "Orin" }])).toThrow(/missing required field "source"/i)
+    expect(() => validateBlocks([{ type: "quote", body: "   ", author: "Orin", source: validSource }])).toThrow(/body/i)
+    expect(() => validateBlocks([{ type: "quote", body: "Hi", author: "   ", source: validSource }])).toThrow(/author/i)
+    expect(() =>
+      validateBlocks([{ type: "quote", body: "x".repeat(QUOTE_BODY_MAX_CHARS + 1), author: "Orin", source: validSource }]),
+    ).toThrow(/at most 1000/i)
+    expect(() =>
+      validateBlocks([{ type: "quote", body: "Hi", author: "x".repeat(QUOTE_AUTHOR_MAX_CHARS + 1), source: validSource }]),
+    ).toThrow(/at most 80/i)
+    expect(() =>
+      validateBlocks([
+        {
+          type: "quote",
+          body: "Hi",
+          author: "Orin",
+          source: { label: "x".repeat(QUOTE_SOURCE_LABEL_MAX_CHARS + 1), href: "/cards/1" },
+        },
+      ]),
+    ).toThrow(/at most 80/i)
+
+    for (const badHref of [
+      "javascript:alert(1)",
+      "JAVASCRIPT:alert(1)",
+      "data:text/html,<script>alert(1)</script>",
+      "http://relay.northwind.example/412",
+      "//evil.example/phish",
+      "/\\evil.example",
+      "#anchor",
+      "relative/path",
+      "mailto:orin@northwind.example",
+    ]) {
+      expect(() =>
+        validateBlocks([{ type: "quote", body: "Hi", author: "Orin", source: { label: "Ref", href: badHref } }]),
+      ).toThrow(/https URL or a root-relative path/i)
+    }
+
+    expect(() =>
+      validateBlocks([
+        { type: "quote", body: "Hi", author: "Orin", source: { label: "Ref", href: "/cards/1", kind: "wiki" } },
+      ]),
+    ).toThrow(/kind must be one of/i)
+    expect(() =>
+      validateBlocks([{ type: "quote", body: "Hi", author: "Orin", source: validSource, cite: "extra" }]),
+    ).toThrow(/unknown field/i)
+    expect(() =>
+      validateBlocks([
+        { type: "quote", body: "Hi", author: "Orin", source: { ...validSource, extra: true } },
+      ]),
+    ).toThrow(/unknown field/i)
   })
 })

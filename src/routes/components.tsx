@@ -126,7 +126,7 @@ const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
       type: "quote",
       body: "The refresh test is failing on the second rotation, which is exactly the code path this PR rewrites. I would not call this flaky.",
       author: "Orin on the relay board",
-      source: { label: "relay #412", href: "#", kind: "board" },
+      source: { label: "relay #412", href: "/cards/demo-relay-412", kind: "board" },
     },
   },
   {
@@ -403,6 +403,38 @@ const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
     },
   },
   {
+    name: "map",
+    purpose: "Static location pin with Directions link.",
+    block: {
+      type: "map",
+      label: "Northwind Civic Hall",
+      address: "410 Harbor Ridge Rd, Cedar Port, OR 97014",
+      lat: 45.5231,
+      lng: -122.6765,
+    },
+  },
+  {
+    name: "countdown",
+    purpose: "Near deadline with start window (<=24h urgent tone).",
+    block: {
+      type: "countdown",
+      label: "Northwind renewal window",
+      start: daysAgo(3),
+      target: fromNow(16 * 60),
+      note: "Confirm before auto-billing triggers.",
+    },
+  },
+  {
+    name: "countdown",
+    purpose: "Far deadline (>7d neutral tone, 14-day urgency window).",
+    block: {
+      type: "countdown",
+      label: "Relay quarterly review",
+      target: fromNow(11 * 24 * 60),
+      note: "Draft slides due with Sage two days prior.",
+    },
+  },
+  {
     name: "accordion",
     purpose: "Collapsible detail sections (brief bullets, link out to full logs).",
     block: {
@@ -654,8 +686,8 @@ function ComponentsPage() {
           </UiCard>
 
           <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2">
-            {BLOCK_SAMPLES.map((s) => (
-              <BlockShowcase key={s.name} {...s} />
+            {BLOCK_SAMPLES.map((s, i) => (
+              <BlockShowcase key={`${s.name}-${i}`} {...s} />
             ))}
           </div>
         </TabsContent>
