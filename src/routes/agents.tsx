@@ -50,7 +50,8 @@ function AgentCardSkeleton() {
 }
 
 function AgentsPage() {
-  const { data: me } = useMe()
+  const { data: me, isPending: mePending } = useMe()
+  const isOwner = me?.role === "owner"
   const { data: agents = [], isPending } = useAgents()
   const testPush = useTestPushAgent()
   const rotateKey = useRotateAgentKey()
@@ -108,14 +109,12 @@ function AgentsPage() {
     }
   }
 
-  const isOwner = !me || me.role === "owner"
-
   return (
     <Page crumbs={[{ label: "Agents" }]}>
       <PageTitle
         title="Agents"
         badge={
-          !isPending && isOwner ? (
+          !mePending && !isPending && isOwner ? (
             <Badge variant="outline" className="font-normal text-muted-foreground tabular">
               {agents.length}
             </Badge>
@@ -132,7 +131,12 @@ function AgentsPage() {
         )}
       </PageTitle>
 
-      {!isOwner ? (
+      {mePending ? (
+        <div className="max-w-4xl space-y-4">
+          <AgentCardSkeleton />
+          <AgentCardSkeleton />
+        </div>
+      ) : !isOwner ? (
         <Empty className="my-12 border">
           <EmptyHeader>
             <EmptyMedia variant="icon">

@@ -462,17 +462,17 @@ const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
       title: "Northwind checkout QA",
       images: [
         {
-          src: exampleShot("Northwind · mobile 390px", 48, "ui"),
+          src: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAEUlEQVR4nGP49u4BHDHg5AAAiHUhMerOiMsAAAAASUVORK5CYII=",
           alt: "Northwind mobile checkout at 390px width",
           caption: "Single-column checkout at 390px",
         },
         {
-          src: exampleShot("Relay · latency chart", 155, "chart"),
+          src: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAEUlEQVR4nGN49Ok1HDHg5AAAgm8g9R7U8lkAAAAASUVORK5CYII=",
           alt: "Relay P95 latency trend after cache warm-up",
           caption: "P95 latency after warm-up",
         },
         {
-          src: exampleShot("Atlas · release checks", 250, "list"),
+          src: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAEUlEQVR4nGN4/uYbHDHg5AAAi0shbSd2JF4AAAAASUVORK5CYII=",
           alt: "Atlas pre-release checklist state",
           caption: "Pre-release checks on staging",
         },

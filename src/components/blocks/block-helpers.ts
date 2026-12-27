@@ -73,6 +73,7 @@ export function isValidCoords(lat: unknown, lng: unknown): boolean {
  * Priority: valid https `href`, else Google Maps directions using `query`, then `"lat,lng"`, then `address`.
  * Returns `null` for malformed legacy payloads with no usable destination. */
 export function buildMapDirectionsUrl(block: MapLocationInput): string | null {
+  if (!block || typeof block !== "object") return null
   if (isValidHttpsUrl(block.href)) return block.href.trim()
 
   const query = typeof block.query === "string" ? block.query.trim() : ""

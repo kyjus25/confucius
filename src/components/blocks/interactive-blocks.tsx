@@ -40,15 +40,22 @@ export function isInteractiveReadOnly(context?: InteractiveBlockContext): boolea
 
 export function normalizePollOptions(raw: unknown): PollOption[] {
   if (!Array.isArray(raw)) return []
-  return raw.filter(
-    (o): o is PollOption =>
-      typeof o === "object" &&
-      o !== null &&
-      typeof (o as PollOption).id === "string" &&
-      (o as PollOption).id.length > 0 &&
-      typeof (o as PollOption).label === "string" &&
-      (o as PollOption).label.trim().length > 0,
-  )
+  return raw
+    .filter(
+      (o): o is PollOption =>
+        typeof o === "object" &&
+        o !== null &&
+        !Array.isArray(o) &&
+        typeof (o as PollOption).id === "string" &&
+        (o as PollOption).id.length > 0 &&
+        typeof (o as PollOption).label === "string" &&
+        (o as PollOption).label.trim().length > 0,
+    )
+    .map((o) => ({
+      id: o.id,
+      label: o.label,
+      detail: typeof o.detail === "string" && o.detail.trim() ? o.detail : undefined,
+    }))
 }
 
 export function normalizeFormFieldType(raw: unknown): FormFieldType {
@@ -63,6 +70,7 @@ export function normalizeFormFields(raw: unknown): FormField[] {
       (f): f is FormField =>
         typeof f === "object" &&
         f !== null &&
+        !Array.isArray(f) &&
         typeof (f as FormField).id === "string" &&
         (f as FormField).id.length > 0 &&
         typeof (f as FormField).label === "string" &&
@@ -75,8 +83,15 @@ export function normalizeFormFields(raw: unknown): FormField[] {
           ? f.options.filter((o): o is string => typeof o === "string" && o.trim().length > 0)
           : undefined
       return {
-        ...f,
+        id: f.id,
+        label: f.label,
         type,
+        required: f.required === true,
+        placeholder: typeof f.placeholder === "string" && f.placeholder.trim() ? f.placeholder : undefined,
+        maxLength:
+          typeof f.maxLength === "number" && Number.isFinite(f.maxLength) && f.maxLength >= 1
+            ? Math.floor(f.maxLength)
+            : undefined,
         options,
       }
     })
@@ -165,12 +180,13 @@ export function validateFormDraft(
 // ---------- poll ----------
 
 export function PollBlockView({ block, context }: { block: PollBlock; context?: InteractiveBlockContext }) {
+  const blockId = typeof block.id === "string" ? block.id : ""
   const options = React.useMemo(() => normalizePollOptions(block.options), [block.options])
   const question = typeof block.question === "string" ? block.question : ""
   const allowChange = block.allow_change !== false
   const readOnly = isInteractiveReadOnly(context)
   const hasCardContext = Boolean(context?.cardId)
-  const serverSubmission = findPollSubmission(context?.blockSubmissions, block.id)
+  const serverSubmission = findPollSubmission(context?.blockSubmissions, blockId)
 
   const [demoSubmission, setDemoSubmission] = React.useState<PollSubmissionPayload | null>(null)
   const [changing, setChanging] = React.useState(false)
@@ -187,10 +203,10 @@ export function PollBlockView({ block, context }: { block: PollBlock; context?: 
       setChanging(false)
       return
     }
-    if (!context?.onSubmitBlock) return
+    if (!context?.onSubmitBlock || !blockId) return
     setSubmittingId(opt.id)
     try {
-      await context.onSubmitBlock(block.id, { optionId: opt.id })
+      await context.onSubmitBlock(blockId, { optionId: opt.id })
       setChanging(false)
     } catch {
       // Mutation toast handles error feedback; keep voting UI open.
@@ -204,7 +220,7 @@ export function PollBlockView({ block, context }: { block: PollBlock; context?: 
   return (
     <div
       data-no-drawer
-      data-block-id={block.id}
+      data-block-id={blockId}
       className="min-w-0 space-y-3 rounded-lg border bg-card p-3.5 sm:p-4"
     >
       {question && (
@@ -380,11 +396,12 @@ function buildInitialDraft(fields: FormField[], stored: Record<string, string> |
 }
 
 export function FormBlockView({ block, context }: { block: FormBlock; context?: InteractiveBlockContext }) {
+  const blockId = typeof block.id === "string" ? block.id : ""
   const fields = React.useMemo(() => normalizeFormFields(block.fields), [block.fields])
   const title = typeof block.title === "string" && block.title.trim() ? block.title.trim() : undefined
   const readOnly = isInteractiveReadOnly(context)
   const hasCardContext = Boolean(context?.cardId)
-  const serverAnswers = findFormSubmission(context?.blockSubmissions, block.id)
+  const serverAnswers = findFormSubmission(context?.blockSubmissions, blockId)
 
   const [demoAnswers, setDemoAnswers] = React.useState<Record<string, string> | null>(null)
   const storedAnswers = hasCardContext ? serverAnswers : demoAnswers
@@ -439,10 +456,10 @@ export function FormBlockView({ block, context }: { block: FormBlock; context?: 
       setEditing(false)
       return
     }
-    if (!context?.onSubmitBlock) return
+    if (!context?.onSubmitBlock || !blockId) return
     setSubmitting(true)
     try {
-      await context.onSubmitBlock(block.id, { answers })
+      await context.onSubmitBlock(blockId, { answers })
       setEditing(false)
     } catch {
       // Mutation toast handles server error feedback; preserve user input.
@@ -453,7 +470,7 @@ export function FormBlockView({ block, context }: { block: FormBlock; context?: 
 
   if (fields.length === 0) {
     return (
-      <div data-no-drawer data-block-id={block.id} className="min-w-0 rounded-lg border bg-card p-3.5 sm:p-4">
+      <div data-no-drawer data-block-id={blockId} className="min-w-0 rounded-lg border bg-card p-3.5 sm:p-4">
         {title && <p className="mb-2 text-sm font-medium text-foreground [overflow-wrap:anywhere]">{title}</p>}
         <p className="text-xs text-muted-foreground">No fields available</p>
       </div>
@@ -465,7 +482,7 @@ export function FormBlockView({ block, context }: { block: FormBlock; context?: 
     return (
       <div
         data-no-drawer
-        data-block-id={block.id}
+        data-block-id={blockId}
         className="min-w-0 space-y-3 rounded-lg border bg-card p-3.5 sm:p-4"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -514,7 +531,7 @@ export function FormBlockView({ block, context }: { block: FormBlock; context?: 
     return (
       <div
         data-no-drawer
-        data-block-id={block.id}
+        data-block-id={blockId}
         className="min-w-0 space-y-3 rounded-lg border bg-card p-3.5 sm:p-4"
       >
         {title && <p className="text-sm leading-snug font-medium text-foreground [overflow-wrap:anywhere]">{title}</p>}
@@ -534,7 +551,7 @@ export function FormBlockView({ block, context }: { block: FormBlock; context?: 
   return (
     <form
       data-no-drawer
-      data-block-id={block.id}
+      data-block-id={blockId}
       onSubmit={(e) => void handleSubmit(e)}
       noValidate
       className="min-w-0 space-y-4 rounded-lg border bg-card p-3.5 sm:p-4"

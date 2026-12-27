@@ -43,6 +43,6 @@ export default defineHandler(async (event) =>
   handle(async () => {
     const p = requireAuth(event)
     if (p.role !== "owner") throw forbidden("Owner only")
-    return Response.json(rotateWebhookSecret(param(event, "id")))
+    return Response.json(rotateWebhookSecret(param(event, "id")), { headers: { "Cache-Control": "no-store" } })
   }),
 )

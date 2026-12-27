@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test"
 import { Database } from "bun:sqlite"
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { isAbsolute, join, relative, resolve } from "node:path"
 import {
@@ -185,6 +185,7 @@ beforeEach(() => {
 })
 
 afterAll(() => {
+  webhooks.clearWebhookRetryTimer()
   dbMod.resetDbForTest()
   if (prevDbPath === undefined) delete process.env.CONFUCIUS_DB_PATH
   else process.env.CONFUCIUS_DB_PATH = prevDbPath
@@ -908,5 +909,175 @@ describe("SQLite backup export and safe hot-swap restore", () => {
       value: string
     }
     expect(Number(sv.value)).toBe(dbMod.DB_SCHEMA_VERSION)
+  })
+})
+
+describe("backup restore rollback atomicity and startup reconciliation", () => {
+  test("failure after staged attachments renamed live unconditionally restores previous attachments and rolls back DB", () => {
+    const fx = seedFixtureInstance()
+    const exportedBytes = new TextEncoder().encode(JSON.stringify(backup.exportJsonBackup()))
+
+    // Mutate live state to a distinct v2 card + attachment so we can prove rollback restores v2 cleanly.
+    const ownerPrincipal = dbMod.meForKey(fx.ownerToken)!
+    const liveAtt = service.uploadAttachment(ownerPrincipal, fx.cardId, {
+      name: "live-only.txt",
+      mime: "text/plain",
+      data: new TextEncoder().encode("live-v2-attachment-bytes"),
+    })
+    const liveAttPath = store.getAttachment(liveAtt.id)!.storage_path!
+    expect(readFileSync(liveAttPath, "utf8")).toBe("live-v2-attachment-bytes")
+
+    const dryPlan = backup.runBackupImport({ bytes: exportedBytes, dryRun: true, mode: "replace" }) as BackupDryRunResult
+    expect(dryPlan.dry_run).toBe(true)
+
+    // Inject a failure AFTER the staged attachment directory has already been renamed to live!
+    expect(() =>
+      backup.runBackupImport(
+        {
+          bytes: exportedBytes,
+          dryRun: false,
+          mode: "replace",
+          confirmToken: dryPlan.confirm_token,
+        },
+        {
+          onAttachmentSwapStep(step) {
+            if (step === "after_move_stage") {
+              throw new Error("Simulated failure after staged attachments moved live")
+            }
+          },
+        },
+      ),
+    ).toThrow(/Restore failed while writing attachments/)
+
+    // DB and filesystem must BOTH match live-v2 (zero divergence).
+    const restoredLiveAtt = store.getAttachment(liveAtt.id)
+    expect(restoredLiveAtt).not.toBeNull()
+    expect(existsSync(liveAttPath)).toBe(true)
+    expect(readFileSync(liveAttPath, "utf8")).toBe("live-v2-attachment-bytes")
+
+    // Original v1 attachments from live-v2 state also intact.
+    const origCardAtt = store.getAttachment(fx.cardAttId)
+    expect(origCardAtt?.storage_path).toBeTruthy()
+    expect(readFileSync(origCardAtt!.storage_path!, "utf8")).toBe("dept,amount\neng,12000\n")
+
+    // No pending swap marker or leftover staging/prev directories remain.
+    const marker = dbMod
+      .ensureMigrated()
+      .prepare("SELECT value FROM meta WHERE key = 'pending_attachment_swap'")
+      .get()
+    expect(marker).toBeNull()
+    const leftovers = readdirSync(tempDir).filter(
+      (e) =>
+        e.startsWith(".attachments-restore-") ||
+        e.startsWith(".attachments-prev-") ||
+        e.startsWith(".attachments-discard-"),
+    )
+    expect(leftovers).toEqual([])
+  })
+
+  test("post-commit cleanup failure on old attachments backup does not roll back or diverge, and startup reconciles it", () => {
+    const fx = seedFixtureInstance()
+    const exportedBytes = new TextEncoder().encode(JSON.stringify(backup.exportJsonBackup()))
+
+    // Add an extra card + attachment before restoring back to the exported snapshot.
+    const ownerPrincipal = dbMod.meForKey(fx.ownerToken)!
+    const extraAtt = service.uploadAttachment(ownerPrincipal, fx.cardId, {
+      name: "extra.txt",
+      mime: "text/plain",
+      data: new TextEncoder().encode("temporary-before-restore"),
+    })
+    expect(store.getAttachment(extraAtt.id)).not.toBeNull()
+
+    const dryPlan = backup.runBackupImport({ bytes: exportedBytes, dryRun: true, mode: "replace" }) as BackupDryRunResult
+    const res = backup.runBackupImport(
+      {
+        bytes: exportedBytes,
+        dryRun: false,
+        mode: "replace",
+        confirmToken: dryPlan.confirm_token,
+      },
+      {
+        onAttachmentSwapStep(step) {
+          if (step === "before_remove_prev") {
+            throw new Error("Simulated EBUSY removing previous attachments dir")
+          }
+        },
+      },
+    ) as BackupImportResult
+
+    // Restore succeeded cleanly: both DB and live attachments reflect the restored snapshot.
+    expect(res.ok).toBe(true)
+    expect(store.getAttachment(extraAtt.id)).toBeNull()
+    const restoredCardAtt = store.getAttachment(fx.cardAttId)
+    expect(readFileSync(restoredCardAtt!.storage_path!, "utf8")).toBe("dept,amount\neng,12000\n")
+
+    // Leftover .attachments-prev-* exists until startup reconciliation cleans it up.
+    const beforeReconcile = readdirSync(tempDir).filter((e) => e.startsWith(".attachments-prev-"))
+    expect(beforeReconcile).toHaveLength(1)
+
+    const rec = backup.reconcileAttachmentRestoreDirs()
+    expect(rec.action).toBe("cleaned")
+    expect(rec.removed).toContain(beforeReconcile[0]!)
+    expect(readdirSync(tempDir).filter((e) => e.startsWith(".attachments-prev-"))).toEqual([])
+    expect(readFileSync(restoredCardAtt!.storage_path!, "utf8")).toBe("dept,amount\neng,12000\n")
+  })
+
+  test("reconcileAttachmentRestoreDirs handles uncommitted staging, committed forward swap, and interrupted rollback", () => {
+    const liveDir = service.attachmentsDir()
+    const db = dbMod.ensureMigrated()
+
+    // Case 1: Uncommitted crash before DB commit -> remove .attachments-restore-*, keep live untouched.
+    mkdirSync(liveDir, { recursive: true })
+    writeFileSync(join(liveDir, "live.txt"), "old-live")
+    const orphanStage = ".attachments-restore-aabbccddeeff"
+    mkdirSync(join(tempDir, orphanStage), { recursive: true })
+    writeFileSync(join(tempDir, orphanStage, "staged.txt"), "uncommitted")
+
+    const r1 = backup.reconcileAttachmentRestoreDirs()
+    expect(r1.action).toBe("cleaned")
+    expect(r1.removed).toContain(orphanStage)
+    expect(existsSync(join(tempDir, orphanStage))).toBe(false)
+    expect(readFileSync(join(liveDir, "live.txt"), "utf8")).toBe("old-live")
+
+    // Case 2: Crash AFTER DB tx committed (meta marker set), BEFORE staged dir renamed live -> completes swap forward.
+    const commitStage = ".attachments-restore-112233445566"
+    const commitPrev = ".attachments-prev-112233445566"
+    mkdirSync(join(tempDir, commitStage), { recursive: true })
+    writeFileSync(join(tempDir, commitStage, "new.txt"), "committed-new")
+    db.prepare(
+      "INSERT INTO meta (key, value) VALUES ('pending_attachment_swap', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    ).run(JSON.stringify({ stageDir: commitStage, prevDir: commitPrev, hasStage: true }))
+
+    const r2 = backup.reconcileAttachmentRestoreDirs()
+    expect(r2.action).toBe("completed_swap")
+    expect(existsSync(join(tempDir, commitStage))).toBe(false)
+    expect(existsSync(join(tempDir, commitPrev))).toBe(false)
+    expect(existsSync(join(liveDir, "live.txt"))).toBe(false)
+    expect(readFileSync(join(liveDir, "new.txt"), "utf8")).toBe("committed-new")
+    expect(db.prepare("SELECT value FROM meta WHERE key = 'pending_attachment_swap'").get()).toBeNull()
+
+    // Case 3: Interrupted rollback (no meta marker, live dir missing, .attachments-prev-* present) -> restores prev.
+    rmSync(liveDir, { recursive: true, force: true })
+    const prevRecovery = ".attachments-prev-998877665544"
+    mkdirSync(join(tempDir, prevRecovery), { recursive: true })
+    writeFileSync(join(tempDir, prevRecovery, "recovered.txt"), "recovered-old")
+
+    const r3 = backup.reconcileAttachmentRestoreDirs()
+    expect(r3.action).toBe("restored_prev")
+    expect(r3.restoredPrev).toBe(true)
+    expect(existsSync(join(tempDir, prevRecovery))).toBe(false)
+    expect(readFileSync(join(liveDir, "recovered.txt"), "utf8")).toBe("recovered-old")
+
+    // Case 4: Committed 0-attachment restore (hasStage: false) -> replaces old live with empty live dir.
+    const emptyPrev = ".attachments-prev-001122334455"
+    db.prepare(
+      "INSERT INTO meta (key, value) VALUES ('pending_attachment_swap', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    ).run(JSON.stringify({ stageDir: null, prevDir: emptyPrev, hasStage: false }))
+
+    const r4 = backup.reconcileAttachmentRestoreDirs()
+    expect(r4.action).toBe("completed_swap")
+    expect(existsSync(liveDir)).toBe(true)
+    expect(readdirSync(liveDir)).toEqual([])
+    expect(existsSync(join(tempDir, emptyPrev))).toBe(false)
   })
 })
