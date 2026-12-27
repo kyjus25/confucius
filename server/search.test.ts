@@ -472,7 +472,7 @@ describe("FTS5 sync on re-push, frozen cards, delete, and migration backfill", (
   })
 
   test("migration v9 backfills pre-existing cards into cards_fts and upgrades cleanly from v6, v7, and v8", () => {
-    expect(DB_SCHEMA_VERSION).toBe(9)
+    expect(DB_SCHEMA_VERSION).toBeGreaterThanOrEqual(9)
     const db = ensureMigrated()
     const at = new Date(NOW - 60_000).toISOString()
     db.prepare(
@@ -509,7 +509,7 @@ describe("FTS5 sync on re-push, frozen cards, delete, and migration backfill", (
       const versionRow = upgraded
         .prepare("SELECT value FROM meta WHERE key = 'schema_version'")
         .get() as { value: string }
-      expect(versionRow.value).toBe("9")
+      expect(versionRow.value).toBe(String(DB_SCHEMA_VERSION))
 
       const hits = service.searchCardsFor(owner, validateSearchParams({ q: "Solstice" }), NOW)
       expect(hits.results.map((r) => r.card.id)).toEqual(["c-legacy"])

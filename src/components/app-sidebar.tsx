@@ -2,6 +2,7 @@ import * as React from "react"
 import { Link, useRouterState } from "@tanstack/react-router"
 import {
   BlocksIcon,
+  BotIcon,
   CalendarIcon,
   ChevronsUpDownIcon,
   HistoryIcon,
@@ -171,7 +172,7 @@ export function AppSidebar() {
   )
   const { data: cards = [], isPending: cardsPending } = useCards()
   const { data: me } = useMe()
-  const { data: agents = [] } = useAgents()
+  const { data: agents = [], isPending: agentsPending } = useAgents()
   const path = useRouterState({ select: (s) => s.location.pathname })
   const hash = useRouterState({ select: (s) => s.location.hash.replace(/^#/, "") })
   const searchStr = useRouterState({ select: (s) => s.location.searchStr })
@@ -200,6 +201,7 @@ export function AppSidebar() {
     { to: "/calendar", label: "Calendar", icon: CalendarIcon },
     { to: "/attachments", label: "Attachments", icon: PaperclipIcon, mutedBadge: attachmentCount },
     { to: "/history", label: "History", icon: HistoryIcon },
+    { to: "/agents", label: "Agents", icon: BotIcon, mutedBadge: agents.length },
   ] as const
 
   const isActive = (to: string) => {
@@ -308,7 +310,7 @@ export function AppSidebar() {
                       )
                     ))}
                   {"mutedBadge" in n &&
-                    (cardsPending ? (
+                    ((n.to === "/agents" ? agentsPending : cardsPending) ? (
                       <SidebarMenuBadge aria-hidden="true">
                         <Skeleton className="h-3.5 w-4 rounded-full" />
                       </SidebarMenuBadge>

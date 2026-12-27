@@ -74,6 +74,14 @@ export const api = {
   deleteCalendarEvent: (id: string) =>
     req<void>(`/api/calendar-events/${encodeURIComponent(id)}`, { method: "DELETE" }),
   listAgents: () => req<Agent[]>("/api/agents"),
+  rotateAgentKey: (id: string) =>
+    post<{ agentId: string; token: string }>(`/api/agents/${encodeURIComponent(id)}/key`),
+  revokeAgentKey: (id: string) =>
+    post<{ agentId: string; revoked: boolean; revokedAt: string; keyPrefix: string }>(
+      `/api/agents/${encodeURIComponent(id)}/revoke-key`,
+    ),
+  testPushAgent: (id: string) =>
+    post<{ cardId: string; wake: "sent" | "failed" | "none" }>(`/api/agents/${encodeURIComponent(id)}/test-push`),
   respond: (id: string, answers: Answer[]) => post<Card>(`/api/cards/${id}/decide`, { answers }),
   submitBlock: (
     id: string,
