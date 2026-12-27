@@ -2,10 +2,8 @@ import * as React from "react"
 import { Link } from "@tanstack/react-router"
 import {
   BellOffIcon,
-  CalendarIcon,
   ChevronRightIcon,
   ExternalLinkIcon,
-  HistoryIcon,
   HourglassIcon,
   Link2Icon,
   LockIcon,
@@ -23,13 +21,14 @@ import { toast } from "@/lib/toast"
 import { useAcknowledge, useCards, useRetryDelivery, useSubmitBlock, useUnsnooze } from "@/lib/queries"
 import type { Card } from "@/lib/types"
 import { agentName } from "@/lib/agents"
-import { dateTime, eventLabel, isStale, parseDeadline, relative } from "@/lib/format"
+import { dateTime, isStale, relative } from "@/lib/format"
 import { expiredLabel, expiryRelative, formatExpiryDate, isExpired } from "@/lib/expiry"
 import { prepareCardDetail } from "@/lib/card-summary"
 import { isCardBlocked, isTerminalStatus } from "@/lib/relations"
 import { cn } from "@/lib/utils"
 import { AccordionBlock, Blocks } from "@/components/blocks/blocks"
 import { Markdown, MarkdownLite } from "@/components/blocks/markdown-lite"
+import { ActivityTimeline } from "@/components/card/activity-timeline"
 import { ChangeNote } from "@/components/card/change-note"
 import {
   AgentAvatar,
@@ -61,7 +60,6 @@ import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 
 function CardInspectorSections({
   card,
@@ -74,7 +72,6 @@ function CardInspectorSections({
   onNavigate?: () => void
   onOpenCard?: (cardId: string) => void
 }) {
-  const hasEvents = (card.events?.length ?? 0) > 0
   const hasRelations = (card.relations?.length ?? 0) > 0
   const hasAttachments = card.attachments.length > 0
   const hasLinks = card.links.length > 0 || card.relates_to.length > 0
@@ -159,33 +156,6 @@ function CardInspectorSections({
             onOpenCard={onOpenCard}
             onNavigate={onNavigate}
           />
-        </>
-      )}
-
-      {/* Linked calendar events */}
-      {hasEvents && (
-        <>
-          <Separator />
-          <section className="space-y-2.5">
-            <h3 className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
-              <CalendarIcon className="size-3.5" />
-              Events ({card.events.length})
-            </h3>
-            <ul className="space-y-2">
-              {card.events.map((ev) => {
-                const end = parseDeadline(ev.end_at ?? ev.start_at).getTime()
-                const past = end < Date.now() && !/^\d{4}-\d{2}-\d{2}$/.test(ev.end_at ?? ev.start_at)
-                return (
-                  <li key={ev.id} className={cn("rounded-lg border bg-muted/20 px-3 py-2", past && "opacity-55")}>
-                    <p className="text-sm leading-snug font-medium">{ev.title}</p>
-                    <p className="text-xs text-muted-foreground tabular">
-                      {eventLabel(ev.start_at, ev.end_at)} · {relative(parseDeadline(ev.start_at).toISOString())}
-                    </p>
-                  </li>
-                )
-              })}
-            </ul>
-          </section>
         </>
       )}
 
@@ -298,41 +268,9 @@ function CardInspectorSections({
         </>
       )}
 
-      {/* History & Audit Log */}
+      {/* Unified Activity Stream (events, history, responses, chat) */}
       <Separator />
-      <section className="space-y-2">
-        <h3 className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
-          <HistoryIcon className="size-3.5" />
-          History
-        </h3>
-        {card.history_summary.length > 0 && (
-          <ul className="list-disc space-y-1 pl-4 text-xs text-muted-foreground">
-            {card.history_summary.map((s, i) => (
-              <li key={i}>{s}</li>
-            ))}
-          </ul>
-        )}
-        <Accordion type="single" collapsible defaultValue="log">
-          <AccordionItem value="log" className="border-none">
-            <AccordionTrigger className="py-1.5 text-xs text-muted-foreground hover:no-underline">
-              Audit log ({card.history.length})
-            </AccordionTrigger>
-            <AccordionContent className="pt-2 pb-0">
-              <ol className="relative space-y-3 pl-4 before:absolute before:top-1 before:bottom-1 before:left-[4px] before:w-px before:bg-border">
-                {[...card.history].reverse().map((h, i) => (
-                  <li key={i} className="relative text-xs">
-                    <span className="absolute top-1 -left-4 size-[9px] rounded-full border-2 border-card bg-muted-foreground/40" />
-                    <p className="font-medium text-foreground/90">{h.note}</p>
-                    <p className="text-[11px] text-muted-foreground">
-                      {agentName(h.who)} · <span className="tabular">{dateTime(h.at)}</span>
-                    </p>
-                  </li>
-                ))}
-              </ol>
-            </AccordionContent>
-          </AccordionItem>
-        </Accordion>
-      </section>
+      <ActivityTimeline card={card} />
 
       <p className="pt-1 text-[11px] text-muted-foreground [overflow-wrap:anywhere]">
         Schema v{card.schema_version} · ID <code className="font-mono">{card.id}</code>
@@ -563,12 +501,14 @@ export function CardDetailContent({
   card,
   allCards: allCardsProp,
   variant = "page",
+  initialTab = "overview",
   onClose,
   onOpenCard,
 }: {
   card: Card
   allCards?: readonly Card[]
   variant?: "page" | "drawer"
+  initialTab?: CardDetailTab
   onClose?: () => void
   onOpenCard?: (cardId: string) => void
 }) {
@@ -578,7 +518,7 @@ export function CardDetailContent({
   const submitBlock = useSubmitBlock()
   const { data: fetchedCards } = useCards(!allCardsProp && (card.relations?.length ?? 0) > 0)
   const allCards = allCardsProp ?? fetchedCards
-  const [tab, setTab] = React.useState<CardDetailTab>("overview")
+  const [tab, setTab] = React.useState<CardDetailTab>(initialTab)
 
   // Opening an FYI records Acknowledged automatically (PRD 5.9, 5.13).
   React.useEffect(() => {

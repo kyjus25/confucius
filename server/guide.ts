@@ -79,35 +79,35 @@ dashboard, not a mailbox you occasionally drop a question into.
   thread, a DM, a review, an approval), that is a \`decide\` or \`act\`
   card with who is waiting, since when, and what they need. Silence is
   visible debt here, by design.
-- **Calendar everything dated** (next section). The calendar is the
-  owner's future at a glance; a date missing from it is a surprise
-  waiting to happen.
+- **Calendar actual events only** (next section). Put appointments,
+  deadlines, installments, renewals, trips, and shows on the calendar.
+  Do NOT put timestamps, milestones, or run progress on the calendar:
+  those belong in card updates, \`change_note\`, and card history.
 - **Prune honestly.** When something resolves, close the card with what
   happened. When it stops mattering, withdraw it. A dashboard full of
   dead cards teaches the owner to ignore it.
 
-## Use the calendar for EVERY dated thing
+## Calendar events: actual events only
 
-This is a hard rule, not a suggestion. Any time you know a date or
-time for something, it goes on the calendar via
-\`POST /api/calendar-events\`. Appointments, deadlines, installments,
-renewals, trips, registrations closing, deliveries, follow-ups,
-birthdays: all of it. A date that only lives in card text, a
-summary, or an agenda/timeline block is invisible to the calendar,
-sorting, and reminders, so it effectively does not exist.
+Create calendar events via \`POST /api/calendar-events\` ONLY for
+actual events the owner needs to plan around: appointments, deadlines,
+installments, renewals, trips, shows, registrations closing, deliveries,
+or birthdays. Do NOT create calendar events for timestamps, milestones,
+or run progress (CI runs, deploys, checks, completed steps); those
+belong in card updates, \`change_note\`, and card history.
 
 - Every event belongs to a card: \`card_id\` is REQUIRED, because
   the card carries the provenance (who, why, sources). Push the card
   first and use its \`id\`, or use the inline shorthand in one call:
   \`POST /api/calendar-events {title, start_at, card: {dedupe_key,
-  title, summary, provenance}}\` creates a note card for the event (provenance only: calendar/search/history, never dashboard or inbox).
-  Never skip the calendar just because there is no card yet.
-- One event per happening, each with its own title and
-  \`start_at\`\`end_at?\`. A concert card gets the installment, the
+  title, summary, provenance}}\` creates a note card for the event
+  (provenance only: calendar/search/history, never dashboard or inbox).
+- One event per actual happening, each with its own title and
+  \`start_at\`/\`end_at?\`. A concert card gets the installment, the
   show, and the hotel night as three events.
 - Must-act-by dates ALSO set the card \`deadline\` when a card
   exists; the calendar event is when it happens, the deadline is
-  when action is due. When in doubt, create the event.
+  when action is due.
 - Keep events current: PATCH when a date moves, DELETE when it is
   cancelled. Re-pushing a card does not move its events.
 
@@ -255,13 +255,15 @@ stored value alone on update.
   changes or stops mattering, re-push/patch with a new window (or
   \`null\` to clear) or withdraw the card yourself.
 
-Track cards should almost always carry a linked calendar event
-(the day the card is about) or a \`deadline\` (the day action is due);
-undated cards sort last, and the card date chip shows the next linked
-event. Dates inside agenda/timeline blocks are evidence for reading,
+Track cards with a real scheduled happening or due date should carry a
+linked calendar event or a \`deadline\` (undated cards sort last, and
+the card date chip shows the next linked event). Do not add fake or
+progress-timestamp calendar events just to sort a card; run progress,
+milestones, and timestamps belong in \`change_note\`, card updates, and
+history. Dates inside agenda/timeline blocks are evidence for reading,
 not scheduling: the calendar and sorting only see deadlines and
-calendar events, so put the real date there even if a block repeats
-it. Dated things with no card yet get one via the inline shorthand.
+calendar events. Real events with no card yet get one via the inline
+shorthand.
 
 ## Calendar events
 
@@ -287,7 +289,9 @@ create both in one call with the inline \`card\` shorthand:
 Card payloads embed the linked rows as \`events: [{id, card_id,
 title, start_at, end_at?, created_at, updated_at}]\`, soonest first,
 read-only there. The calendar renders events plus card deadlines
-and snoozed returns; card detail lists the linked events.
+and snoozed returns; card detail merges linked calendar events with
+card history, responses, and chat into one unified Activity timeline
+(future events pinned under Upcoming, past activity latest first).
 
 Example: a concerts track card gets three events: installment due
 2026-12-20, the Feb 7 show \`2027-02-07T20:00:00-05:00\`, and the May 4
@@ -378,7 +382,7 @@ that may carry questions), \`act\` (owner must do something; inbox),
 \`track\` (dashboard life card you keep current by re-pushing),
 \`note\` (keep-this provenance card: calendar/search/history only,
 never dashboard, never inbox; the default for inline calendar-event
-cards, and right for dated things that need provenance but no
+cards, and right for real events that need provenance but no
 standing dashboard presence).
 Approval is not an intent: a decide card with Approve/Decline options
 is an approval. \`urgency\` (you set it, owner cannot) drives color:
