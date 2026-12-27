@@ -52,6 +52,7 @@ export const schemaDocument = {
       "Card expiry (expires_at) NEVER auto-clears, auto-dismisses, or auto-resolves a decision. Past expires_at, open/snoozed cards are marked Expired and grouped separately (responded and frozen cards are never flagged), one system history entry ('Expired, awaiting owner') is logged on read with an SSE card.updated frame, status stays unchanged, and no wake ping is sent because the owner decides first.",
       "Typed card-to-card relations: relations: [{card_id, kind: blocked_by|blocks|related}] (max 20, duplicates deduped, self-relation rejected, unknown keys rejected, unknown target ids allowed and rendered as missing). Inverse edges (derived: true) and relation_targets summaries are computed at read time; cycles stop at the repeated card (depth cap 10). Use relations for card dependencies/links inside Confucius, and relates_to for external URLs or arbitrary Link[] references.",
       "Cross-agent input is a suggestion via chat; only the owning agent mutates a card.",
+      "Add calendar events ONLY for actual events (appointments, deadlines, installments, trips, shows). Do NOT use calendar events for timestamps, milestones, or run progress; record those via change_note and card updates (history).",
       "Delivery is durable poll: GET /api/decisions, ack via POST /api/decisions/:id/ack. Idempotency key is (card_id, decision_id).",
       "Retry-safe writes: send Idempotency-Key header (preferred, or idempotency_key body field) on POST /api/cards and POST /api/cards/{id}/chat (plus /api/tickets aliases). Use a fresh UUID per logical operation and reuse across retries; replays within 24h return the original stored response with Idempotent-Replay: true, payload mismatches return 409.",
     ],
@@ -72,7 +73,7 @@ export const schemaDocument = {
   },
   calendar_event: {
     description:
-      "Own resource at /api/calendar-events (GET /api/events is the SSE live stream, not this). One row per happening, REQUIRES card_id (provenance on the card) or inline card shorthand; many events per card. Agents only see/mutate events on their own cards; the owner sees all.",
+      "Own resource at /api/calendar-events (GET /api/events is the SSE live stream, not this). Use ONLY for actual events (appointments, deadlines, installments, trips, shows), NOT timestamps, milestones, or run progress (those belong in change_note/card updates/history). One row per happening, REQUIRES card_id (provenance on the card) or inline card shorthand; many events per card. Agents only see/mutate events on their own cards; the owner sees all.",
     endpoints: [
       "GET /api/calendar-events?card_id=&from=&to= (soonest first)",
       "POST /api/calendar-events {card_id, title, start_at, end_at?} or {title, start_at, card:{...}}",

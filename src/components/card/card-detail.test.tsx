@@ -69,13 +69,13 @@ function makeCard(overrides: Partial<Card> = {}): Card {
   }
 }
 
-async function renderCardDetail(card: Card, variant: "page" | "drawer") {
+async function renderCardDetail(card: Card, variant: "page" | "drawer", initialTab: "overview" | "thread" | "details" = "overview") {
   const qc = createQueryClient()
   const rootRoute = createRootRoute({
     component: () => (
       <QueryClientProvider client={qc}>
         <TooltipProvider>
-          <CardDetailContent card={card} variant={variant} onClose={() => {}} />
+          <CardDetailContent card={card} variant={variant} initialTab={initialTab} onClose={() => {}} />
         </TooltipProvider>
       </QueryClientProvider>
     ),
@@ -261,5 +261,18 @@ describe("CardDetailContent shared tabbed workspace", () => {
 
     expect(blockedHtml).toContain("Blocked")
     expect(unblockedHtml).not.toContain(">Blocked<")
+  })
+
+  test("renders unified Activity stream in Details tab without separate Events or Audit log sections", async () => {
+    const card = makeCard()
+    const detailsHtml = await renderCardDetail(card, "page", "details")
+
+    expect(detailsHtml).toContain("Activity (4)")
+    expect(detailsHtml).toContain("Dentist appointment")
+    expect(detailsHtml).toContain("Opened card")
+    expect(detailsHtml).toContain("Should I book this slot?")
+    expect(detailsHtml).not.toContain("Events (1)")
+    expect(detailsHtml).not.toContain("Audit log (")
+    expect(detailsHtml).not.toContain("\u2014")
   })
 })

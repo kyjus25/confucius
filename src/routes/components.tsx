@@ -30,6 +30,7 @@ import { useCards } from "@/lib/queries"
 import { ago, daysAgo, fromNow, hoursAgo } from "@/lib/format"
 import { Page, PageTitle, SectionHeading } from "@/components/page"
 import { BlockView, type BlockContext } from "@/components/blocks/blocks"
+import { ActivityTimeline } from "@/components/card/activity-timeline"
 import { DashboardCard } from "@/components/card/dashboard-card"
 import { BlockedChip, DeliveryBadge, ExpiredChip, IntentBadge, ResolutionBadge, deliveryMeta } from "@/components/card/meta"
 import { CardRelationsSection } from "@/components/card/card-relations"
@@ -632,6 +633,84 @@ const SAMPLE_OPTION_CARD: Card = {
 }
 
 
+const SAMPLE_ACTIVITY_CARD: Pick<
+  Card,
+  "source_agent" | "history" | "history_summary" | "responses" | "chat" | "events"
+> = {
+  source_agent: "sage",
+  history_summary: [
+    "Opened from Relay #412 after the Northwind token refresh regression",
+    "Alex Rivers approved keeping the merge hold until CI passes",
+  ],
+  events: [
+    {
+      id: "demo-act-ev-future",
+      card_id: "demo-activity",
+      source_agent: "sage",
+      title: "Northwind release cutover window",
+      start_at: fromNow(3 * 24 * 60),
+      end_at: fromNow(3 * 24 * 60 + 90),
+      created_at: hoursAgo(6),
+      updated_at: hoursAgo(6),
+    },
+    {
+      id: "demo-act-ev-past",
+      card_id: "demo-activity",
+      source_agent: "atlas",
+      title: "Staging freeze deadline",
+      start_at: daysAgo(1),
+      created_at: daysAgo(2),
+      updated_at: daysAgo(2),
+    },
+  ],
+  responses: [
+    {
+      id: "demo-dec-1",
+      round: 1,
+      at: hoursAgo(2),
+      optionId: "hold",
+      optionLabel: "Keep merge hold",
+      delivery: "acked",
+      attempts: 1,
+      lastAttemptAt: hoursAgo(2),
+      answers: [
+        {
+          questionId: "q1",
+          prompt: "Hold PR #75 until auth/refresh-token passes?",
+          optionId: "hold",
+          optionLabel: "Keep merge hold",
+          displayLabel: "Keep merge hold",
+        },
+      ],
+    },
+  ],
+  chat: [
+    {
+      id: "demo-chat-1",
+      at: hoursAgo(4),
+      from: "orin",
+      body: "Second token rotation failed twice on staging too.",
+      suggestion: {
+        by: "orin",
+        summary: "Attach the staging rotation trace from Relay #412.",
+      },
+    },
+    {
+      id: "demo-chat-2",
+      at: ago(45),
+      from: "owner",
+      body: "Ping me once the fix lands on main.",
+    },
+  ],
+  history: [
+    { at: daysAgo(2), who: "sage", kind: "created", note: "Card created from Relay #412" },
+    { at: hoursAgo(5), who: "sage", kind: "updated", note: "CI rerun finished: 45 of 46 passing" },
+    { at: hoursAgo(2), who: "owner", kind: "responded", note: "Round 1: Keep merge hold" },
+    { at: hoursAgo(2), who: "system", kind: "delivered", note: "Sage fetched the decision" },
+    { at: ago(20), who: "owner", kind: "status_check", note: "Asked agent to check status" },
+  ],
+}
+
 const SAMPLE_STEPPER_CARD: Card = {
   ...SAMPLE_OPTION_CARD,
   id: "demo-stepper",
@@ -1009,6 +1088,21 @@ function ComponentsPage() {
                 </UiCard>
               ))}
             </div>
+          </section>
+
+          <section>
+            <SectionHeading title="Activity timeline" />
+            <UiCard className="py-5 shadow-none">
+              <CardHeader className="px-4">
+                <CardTitle className="text-sm">Unified events, responses, chat, and history</CardTitle>
+                <CardDescription className="text-xs">
+                  Upcoming calendar events pin to the top; past activity runs latest first.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="px-4">
+                <ActivityTimeline card={SAMPLE_ACTIVITY_CARD} showHeading={false} />
+              </CardContent>
+            </UiCard>
           </section>
 
           <section>
