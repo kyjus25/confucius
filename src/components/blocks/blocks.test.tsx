@@ -7,9 +7,14 @@ import {
   COUNTDOWN_BAD_MS,
   COUNTDOWN_DEFAULT_WINDOW_MS,
   COUNTDOWN_WARN_MS,
+  DIFF_COLLAPSE_LINES,
   buildMapDirectionsUrl,
+  countDiffLines,
   countdownState,
   formatMapCoords,
+  isRenderableGallerySrc,
+  normalizeDiffKind,
+  stepGalleryIndex,
 } from "./blocks"
 import { DAY_MS, HOUR_MS, MINUTE_MS } from "./block-helpers"
 
@@ -241,5 +246,142 @@ describe("BlockView SSR rendering safety for map, countdown, and quote", () => {
     } as unknown as Block
     const missingHtml = renderToStaticMarkup(<BlockView block={missingSourceLegacy} />)
     expect(missingHtml).toContain("Legacy no source")
+  })
+})
+
+describe("diff helpers", () => {
+  test("normalizeDiffKind passes valid kinds and falls back to context", () => {
+    expect(normalizeDiffKind("add")).toBe("add")
+    expect(normalizeDiffKind("remove")).toBe("remove")
+    expect(normalizeDiffKind("context")).toBe("context")
+    expect(normalizeDiffKind("unknown")).toBe("context")
+    expect(normalizeDiffKind(null)).toBe("context")
+    expect(normalizeDiffKind(undefined)).toBe("context")
+  })
+
+  test("countDiffLines tallies add, remove, and context safely", () => {
+    expect(
+      countDiffLines([
+        { kind: "context", text: "a" },
+        { kind: "remove", text: "b" },
+        { kind: "add", text: "c" },
+        { kind: "add", text: "d" },
+        { kind: "legacy" as never, text: "e" },
+      ]),
+    ).toEqual({ added: 2, removed: 1, context: 2 })
+
+    expect(countDiffLines([])).toEqual({ added: 0, removed: 0, context: 0 })
+    expect(countDiffLines(null)).toEqual({ added: 0, removed: 0, context: 0 })
+  })
+})
+
+describe("gallery helpers", () => {
+  test("stepGalleryIndex wraps cleanly in both directions", () => {
+    expect(stepGalleryIndex(0, -1, 3)).toBe(2)
+    expect(stepGalleryIndex(2, 1, 3)).toBe(0)
+    expect(stepGalleryIndex(1, 1, 3)).toBe(2)
+    expect(stepGalleryIndex(0, 1, 1)).toBe(0)
+    expect(stepGalleryIndex(0, -1, 0)).toBe(0)
+  })
+
+  test("isRenderableGallerySrc allows safe image URLs and rejects script schemes", () => {
+    expect(isRenderableGallerySrc("https://example.com/a.png")).toBe(true)
+    expect(isRenderableGallerySrc("http://localhost:3000/a.png")).toBe(true)
+    expect(isRenderableGallerySrc("/api/attachments/att-1")).toBe(true)
+    expect(isRenderableGallerySrc("data:image/png;base64,iVBORw0KGgo=")).toBe(true)
+    expect(isRenderableGallerySrc("data:image/svg+xml;utf8,%3Csvg/%3E")).toBe(true)
+
+    expect(isRenderableGallerySrc("javascript:alert(1)")).toBe(false)
+    expect(isRenderableGallerySrc("data:text/html,<script>alert(1)</script>")).toBe(false)
+    expect(isRenderableGallerySrc("//evil.example/a.png")).toBe(false)
+    expect(isRenderableGallerySrc("/\\evil.example/a.png")).toBe(false)
+    expect(isRenderableGallerySrc("")).toBe(false)
+    expect(isRenderableGallerySrc(null)).toBe(false)
+  })
+})
+
+describe("DiffBlock rendering", () => {
+  test("renders header counts, language, gutters, and horizontal scroll container", () => {
+    const block: Block = {
+      type: "diff",
+      title: "src/auth/refresh.ts",
+      language: "ts",
+      lines: [
+        { kind: "context", text: "const ttlMs = 30_000" },
+        { kind: "remove", text: "return reuseToken(session)" },
+        { kind: "add", text: "return rotateToken(session, ttlMs)" },
+        { kind: "add", text: "" },
+      ],
+    }
+    const html = renderToStaticMarkup(<BlockView block={block} />)
+
+    expect(html).toContain("src/auth/refresh.ts")
+    expect(html).toContain(">ts<")
+    expect(html).toContain("+2")
+    expect(html).toContain("-1")
+    expect(html).toContain("overflow-x-auto")
+    expect(html).toContain("return rotateToken(session, ttlMs)")
+    expect(html).not.toContain("Show all")
+    expect(html).not.toContain("—")
+  })
+
+  test("collapses diffs longer than DIFF_COLLAPSE_LINES behind expand toggle", () => {
+    const lines = Array.from({ length: DIFF_COLLAPSE_LINES + 5 }, (_, i) => ({
+      kind: (i % 2 === 0 ? "add" : "context") as "add" | "context",
+      text: `line-${i + 1}`,
+    }))
+    const html = renderToStaticMarkup(<BlockView block={{ type: "diff", lines }} />)
+
+    expect(html).toContain(`Show all ${lines.length} lines`)
+    expect(html).toContain("line-40")
+    expect(html).not.toContain("line-41")
+  })
+
+  test("never crashes on malformed or legacy diff payloads", () => {
+    const legacy = {
+      type: "diff",
+      lines: [{ kind: "unknown_kind", text: "fallback line" }, null, { kind: "add" }],
+    } as unknown as Block
+    const html = renderToStaticMarkup(<BlockView block={legacy} />)
+    expect(html).toContain("fallback line")
+    expect(html).toContain("+1")
+  })
+})
+
+describe("GalleryBlock rendering", () => {
+  test("renders responsive grid, lazy images, captions, and accessible triggers", () => {
+    const block: Block = {
+      type: "gallery",
+      title: "Northwind checkout QA",
+      images: [
+        { src: "https://example.com/1.png", alt: "Mobile view", caption: "390px layout" },
+        { src: "https://example.com/2.png", alt: "Desktop view", caption: "Wide layout" },
+        { src: "javascript:alert(1)", alt: "Blocked image" },
+      ],
+    }
+    const html = renderToStaticMarkup(<BlockView block={block} />)
+
+    expect(html).toContain("Northwind checkout QA")
+    expect(html).toContain("grid-cols-2")
+    expect(html).toContain("@[28rem]:grid-cols-3")
+    expect(html).toContain('loading="lazy"')
+    expect(html).toContain('aria-label="View image 1 of 3: Mobile view"')
+    expect(html).toContain("390px layout")
+    expect(html).toContain("Image unavailable")
+    expect(html).not.toContain("javascript:alert(1)")
+    expect(html).not.toContain("—")
+  })
+
+  test("never crashes on empty or malformed gallery payloads", () => {
+    const empty = { type: "gallery", images: [] } as unknown as Block
+    expect(renderToStaticMarkup(<BlockView block={empty} />)).toBe("")
+
+    const malformed = {
+      type: "gallery",
+      images: [null, { src: "/ok.png" }],
+    } as unknown as Block
+    const html = renderToStaticMarkup(<BlockView block={malformed} />)
+    expect(html).toContain('src="/ok.png"')
+    expect(html).toContain('alt="Image"')
   })
 })

@@ -7,6 +7,8 @@ import {
   BanknoteIcon,
   CheckIcon,
   ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
   ClockIcon,
   CopyIcon,
   DownloadIcon,
@@ -15,6 +17,7 @@ import {
   FileSpreadsheetIcon,
   FileTextIcon,
   ImageIcon,
+  ImageOffIcon,
   InfoIcon,
   MapPinIcon,
   NavigationIcon,
@@ -35,6 +38,9 @@ import type {
   Block,
   CalendarBlock,
   CalendarTone,
+  DiffLine,
+  DiffLineKind,
+  GalleryImage,
   Link,
   Option,
   Tone,
@@ -62,6 +68,7 @@ import { agentName } from "@/lib/agents"
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { LinkIcon } from "@/components/card/link-icon"
 import { ConfirmPickDialog, preloadDialogs, type PendingPick } from "@/components/card/lazy-dialogs"
 import { isExternalHref, sanitizeHref } from "@/lib/markdown"
@@ -556,6 +563,293 @@ export function CalendarBlockView({
   )
 }
 
+// ---------- diff ----------
+export const DIFF_COLLAPSE_LINES = 40
+
+export function normalizeDiffKind(kind: unknown): DiffLineKind {
+  if (kind === "add" || kind === "remove" || kind === "context") return kind
+  return "context"
+}
+
+export function countDiffLines(lines: readonly Partial<DiffLine>[] | unknown): {
+  added: number
+  removed: number
+  context: number
+} {
+  const counts = { added: 0, removed: 0, context: 0 }
+  if (!Array.isArray(lines)) return counts
+  for (const line of lines) {
+    const kind = normalizeDiffKind(line && typeof line === "object" ? line.kind : undefined)
+    if (kind === "add") counts.added += 1
+    else if (kind === "remove") counts.removed += 1
+    else counts.context += 1
+  }
+  return counts
+}
+
+function DiffBlock({ title, language, lines }: Extract<Block, { type: "diff" }>) {
+  const [expanded, setExpanded] = React.useState(false)
+  const safeTitle = typeof title === "string" && title.trim() ? title.trim() : undefined
+  const safeLanguage = typeof language === "string" && language.trim() ? language.trim() : undefined
+  const safeLines: DiffLine[] = Array.isArray(lines)
+    ? lines.map((line) => ({
+        kind: normalizeDiffKind(line && typeof line === "object" ? line.kind : undefined),
+        text: line && typeof line === "object" && typeof line.text === "string" ? line.text : "",
+      }))
+    : []
+  const counts = countDiffLines(safeLines)
+  const collapsible = safeLines.length > DIFF_COLLAPSE_LINES
+  const visible = collapsible && !expanded ? safeLines.slice(0, DIFF_COLLAPSE_LINES) : safeLines
+
+  return (
+    <div className="min-w-0 max-w-full overflow-hidden rounded-lg border">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/50 px-3 py-2 text-xs sm:px-4">
+        <span className="flex min-w-0 items-center gap-1.5">
+          <FileDiffIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+          <span className="min-w-0 truncate font-mono font-medium">{safeTitle ?? safeLanguage ?? "Diff"}</span>
+          {safeTitle && safeLanguage && (
+            <span className="shrink-0 font-mono text-[11px] text-muted-foreground">{safeLanguage}</span>
+          )}
+        </span>
+        <span className="shrink-0 tabular font-mono">
+          <span className="text-success">+{counts.added}</span>{" "}
+          <span className="text-destructive">-{counts.removed}</span>
+        </span>
+      </div>
+      <div className="max-w-full overflow-x-auto bg-muted/20 font-mono text-xs leading-relaxed">
+        <div className="w-max min-w-full py-1">
+          {visible.map((line, i) => {
+            const isAdd = line.kind === "add"
+            const isRemove = line.kind === "remove"
+            const gutter = isAdd ? "+" : isRemove ? "-" : " "
+            return (
+              <div
+                key={i}
+                className={cn(
+                  "flex min-w-full items-stretch px-2",
+                  isAdd && "bg-success/12 text-foreground",
+                  isRemove && "bg-destructive/12 text-foreground",
+                  !isAdd && !isRemove && "text-muted-foreground",
+                )}
+              >
+                <span
+                  aria-hidden
+                  className={cn(
+                    "w-5 shrink-0 select-none text-center",
+                    isAdd && "font-semibold text-success",
+                    isRemove && "font-semibold text-destructive",
+                    !isAdd && !isRemove && "text-muted-foreground/50",
+                  )}
+                >
+                  {gutter}
+                </span>
+                <span className="whitespace-pre pr-3">{line.text.length > 0 ? line.text : " "}</span>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+      {collapsible && (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((e) => !e)}
+          className="flex w-full items-center justify-center gap-1 border-t bg-card py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
+        >
+          <ChevronDownIcon className={cn("size-3.5 transition-transform", expanded && "rotate-180")} aria-hidden />
+          {expanded ? "Show fewer lines" : `Show all ${safeLines.length} lines`}
+        </button>
+      )}
+    </div>
+  )
+}
+
+// ---------- gallery ----------
+export function stepGalleryIndex(current: number, delta: -1 | 1, total: number): number {
+  if (total <= 0) return 0
+  return (((current + delta) % total) + total) % total
+}
+
+export function isRenderableGallerySrc(src: unknown): boolean {
+  if (typeof src !== "string") return false
+  const trimmed = src.trim()
+  if (!trimmed || /[\u0000-\u001f\u007f]/.test(trimmed)) return false
+  if (trimmed.startsWith("/")) {
+    return !trimmed.startsWith("//") && !trimmed.startsWith("/\\")
+  }
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed)
+      return (parsed.protocol === "https:" || parsed.protocol === "http:") && Boolean(parsed.hostname)
+    } catch {
+      return false
+    }
+  }
+  return /^data:image\/[a-z0-9.+-]+(?:;(?:[a-z0-9.+-]+=[a-z0-9.+-]+|utf-?8))*(?:;base64)?,.+$/i.test(trimmed)
+}
+
+function GalleryBlock({ title, images }: Extract<Block, { type: "gallery" }>) {
+  const safeTitle = typeof title === "string" && title.trim() ? title.trim() : undefined
+  const safeImages: GalleryImage[] = React.useMemo(
+    () =>
+      Array.isArray(images)
+        ? images
+            .filter((img): img is GalleryImage => Boolean(img && typeof img === "object"))
+            .map((img) => ({
+              src: typeof img.src === "string" ? img.src : "",
+              alt: typeof img.alt === "string" && img.alt.trim() ? img.alt : "Image",
+              caption: typeof img.caption === "string" && img.caption.trim() ? img.caption : undefined,
+            }))
+        : [],
+    [images],
+  )
+  const [activeIndex, setActiveIndex] = React.useState<number | null>(null)
+  const [brokenKeys, setBrokenKeys] = React.useState<Set<string>>(() => new Set())
+
+  const markBroken = React.useCallback((index: number, src: string) => {
+    const key = `${index}:${src}`
+    setBrokenKeys((prev) => {
+      if (prev.has(key)) return prev
+      const next = new Set(prev)
+      next.add(key)
+      return next
+    })
+  }, [])
+
+  const resolvedIndex =
+    activeIndex !== null && activeIndex >= 0 && activeIndex < safeImages.length ? activeIndex : null
+  const activeImage = resolvedIndex !== null ? safeImages[resolvedIndex] : null
+
+  React.useEffect(() => {
+    if (resolvedIndex === null || safeImages.length <= 1) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "ArrowLeft") {
+        e.preventDefault()
+        setActiveIndex((cur) => (cur === null ? null : stepGalleryIndex(cur, -1, safeImages.length)))
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault()
+        setActiveIndex((cur) => (cur === null ? null : stepGalleryIndex(cur, 1, safeImages.length)))
+      }
+    }
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
+  }, [resolvedIndex, safeImages.length])
+
+  if (safeImages.length === 0) return null
+
+  return (
+    <div className="@container min-w-0 space-y-2">
+      {safeTitle && <p className="text-xs font-medium text-muted-foreground [overflow-wrap:anywhere]">{safeTitle}</p>}
+      <div className="grid min-w-0 grid-cols-2 gap-2.5 @[28rem]:grid-cols-3 sm:gap-3">
+        {safeImages.map((img, i) => {
+          const isBroken = !isRenderableGallerySrc(img.src) || brokenKeys.has(`${i}:${img.src}`)
+          return (
+            <button
+              key={`${i}-${img.src.slice(0, 32)}`}
+              type="button"
+              onClick={() => setActiveIndex(i)}
+              aria-label={`View image ${i + 1} of ${safeImages.length}: ${img.alt}`}
+              className="group flex min-w-0 flex-col overflow-hidden rounded-lg border bg-card text-left outline-none transition-colors hover:border-foreground/25 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            >
+              <span className="relative block aspect-[4/3] w-full overflow-hidden bg-muted">
+                {isBroken ? (
+                  <span className="flex size-full flex-col items-center justify-center gap-1 bg-muted px-2 text-center text-muted-foreground">
+                    <ImageOffIcon className="size-5 opacity-60" aria-hidden />
+                    <span className="max-w-full truncate text-[11px]">Image unavailable</span>
+                  </span>
+                ) : (
+                  <img
+                    src={img.src}
+                    alt={img.alt}
+                    loading="lazy"
+                    onError={() => markBroken(i, img.src)}
+                    className="size-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
+                  />
+                )}
+              </span>
+              {img.caption && (
+                <span
+                  className="block w-full truncate border-t px-2.5 py-1.5 text-xs text-muted-foreground"
+                  title={img.caption}
+                >
+                  {img.caption}
+                </span>
+              )}
+            </button>
+          )
+        })}
+      </div>
+
+      <Dialog
+        open={resolvedIndex !== null}
+        onOpenChange={(open) => {
+          if (!open) setActiveIndex(null)
+        }}
+      >
+        {activeImage && resolvedIndex !== null && (
+          <DialogContent className="max-h-[90vh] max-w-[calc(100%-1.5rem)] gap-3 overflow-y-auto p-4 sm:max-w-3xl sm:p-5">
+            <DialogHeader className="pr-8 text-left">
+              <DialogTitle className="text-sm font-medium leading-snug [overflow-wrap:anywhere]">
+                {safeTitle ?? activeImage.alt}
+              </DialogTitle>
+              <DialogDescription className="text-xs tabular">
+                Image {resolvedIndex + 1} of {safeImages.length}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="flex min-h-48 items-center justify-center overflow-hidden rounded-md border bg-muted/40">
+              {!isRenderableGallerySrc(activeImage.src) || brokenKeys.has(`${resolvedIndex}:${activeImage.src}`) ? (
+                <div className="flex flex-col items-center justify-center gap-1.5 px-4 py-12 text-center text-muted-foreground">
+                  <ImageOffIcon className="size-7 opacity-60" aria-hidden />
+                  <p className="text-xs font-medium">Image unavailable</p>
+                  <p className="max-w-sm text-xs opacity-80 [overflow-wrap:anywhere]">{activeImage.alt}</p>
+                </div>
+              ) : (
+                <img
+                  src={activeImage.src}
+                  alt={activeImage.alt}
+                  onError={() => markBroken(resolvedIndex, activeImage.src)}
+                  className="max-h-[65vh] w-full object-contain"
+                />
+              )}
+            </div>
+            {activeImage.caption && (
+              <p className="text-sm leading-relaxed text-foreground/90 [overflow-wrap:anywhere]">
+                {activeImage.caption}
+              </p>
+            )}
+            {safeImages.length > 1 && (
+              <div className="flex items-center justify-between gap-2 border-t pt-3">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  aria-label="Previous image"
+                  onClick={() => setActiveIndex(stepGalleryIndex(resolvedIndex, -1, safeImages.length))}
+                >
+                  <ChevronLeftIcon className="size-4" aria-hidden />
+                  Previous
+                </Button>
+                <span className="text-xs text-muted-foreground tabular">
+                  {resolvedIndex + 1} / {safeImages.length}
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  aria-label="Next image"
+                  onClick={() => setActiveIndex(stepGalleryIndex(resolvedIndex, 1, safeImages.length))}
+                >
+                  Next
+                  <ChevronRightIcon className="size-4" aria-hidden />
+                </Button>
+              </div>
+            )}
+          </DialogContent>
+        )}
+      </Dialog>
+    </div>
+  )
+}
 // ---------- accordion ----------
 export function AccordionBlock({
   items,
@@ -1552,6 +1846,10 @@ export function BlockView({ block, context }: { block: Block; context?: BlockCon
       return <MapBlock {...block} />
     case "countdown":
       return <CountdownBlock {...block} />
+    case "diff":
+      return <DiffBlock {...block} />
+    case "gallery":
+      return <GalleryBlock {...block} />
     case "accordion":
       return <AccordionBlock items={block.items} context={context} />
   }

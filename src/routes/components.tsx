@@ -435,6 +435,51 @@ const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
     },
   },
   {
+    name: "diff",
+    purpose: "Line-level diff with add/remove tints and counts.",
+    block: {
+      type: "diff",
+      title: "src/auth/refresh.ts",
+      language: "ts",
+      lines: [
+        { kind: "context", text: "export async function rotateSession(sessionId: string) {" },
+        { kind: "context", text: "  const record = await store.get(sessionId)" },
+        { kind: "remove", text: "  if (!record) return null" },
+        { kind: "remove", text: "  return issueToken(record.userId, record.token)" },
+        { kind: "add", text: "  if (!record || record.revokedAt) return null" },
+        { kind: "add", text: "  const nextToken = mintToken(record.userId)" },
+        { kind: "add", text: "  await store.rotate(sessionId, nextToken)" },
+        { kind: "add", text: "  return nextToken" },
+        { kind: "context", text: "}" },
+      ],
+    },
+  },
+  {
+    name: "gallery",
+    purpose: "Responsive image grid with enlarge lightbox.",
+    block: {
+      type: "gallery",
+      title: "Northwind checkout QA",
+      images: [
+        {
+          src: exampleShot("Northwind · mobile 390px", 48, "ui"),
+          alt: "Northwind mobile checkout at 390px width",
+          caption: "Single-column checkout at 390px",
+        },
+        {
+          src: exampleShot("Relay · latency chart", 155, "chart"),
+          alt: "Relay P95 latency trend after cache warm-up",
+          caption: "P95 latency after warm-up",
+        },
+        {
+          src: exampleShot("Atlas · release checks", 250, "list"),
+          alt: "Atlas pre-release checklist state",
+          caption: "Pre-release checks on staging",
+        },
+      ],
+    },
+  },
+  {
     name: "accordion",
     purpose: "Collapsible detail sections (brief bullets, link out to full logs).",
     block: {

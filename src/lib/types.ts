@@ -39,6 +39,14 @@ export const QUOTE_BODY_MAX_CHARS = 1000
 export const QUOTE_AUTHOR_MAX_CHARS = 80
 export const QUOTE_SOURCE_LABEL_MAX_CHARS = 80
 export const QUOTE_SOURCE_HREF_MAX_CHARS = 2048
+export const DIFF_MAX_LINES = 200
+export const DIFF_LINE_TEXT_MAX_CHARS = 300
+export const DIFF_TITLE_MAX_CHARS = 80
+export const DIFF_LANGUAGE_MAX_CHARS = 20
+export const GALLERY_MAX_IMAGES = 12
+export const GALLERY_TITLE_MAX_CHARS = 80
+export const GALLERY_ALT_MAX_CHARS = 200
+export const GALLERY_CAPTION_MAX_CHARS = 200
 
 export type AgentId = "sage" | "atlas" | "wren" | "pm-check" | "pr-watcher" | "e2e-watcher" | "orin" | (string & {})
 
@@ -69,6 +77,18 @@ export type Tone = "ok" | "warn" | "bad" | "neutral"
 export type BadgeTone = Tone | "info"
 export type CalendarTone = BadgeTone
 export type StepStatus = "done" | "current" | "todo"
+export type DiffLineKind = "add" | "remove" | "context"
+
+export interface DiffLine {
+  kind: DiffLineKind
+  text: string
+}
+
+export interface GalleryImage {
+  src: string
+  alt: string
+  caption?: string
+}
 
 export interface CalendarBlockDay {
   date: string
@@ -254,6 +274,8 @@ export type ContentBlock =
   | CalendarBlock
   | { type: "map"; label: string; address?: string; query?: string; lat?: number; lng?: number; href?: string }
   | { type: "countdown"; label: string; target: string; start?: string; note?: string }
+  | { type: "diff"; title?: string; language?: string; lines: DiffLine[] }
+  | { type: "gallery"; title?: string; images: GalleryImage[] }
 
 export interface AccordionBlockItem {
   title: string

@@ -14,7 +14,15 @@ import {
   CALENDAR_UNIT_MAX_CHARS,
   COUNTDOWN_LABEL_MAX_CHARS,
   COUNTDOWN_NOTE_MAX_CHARS,
+  DIFF_LANGUAGE_MAX_CHARS,
+  DIFF_LINE_TEXT_MAX_CHARS,
+  DIFF_MAX_LINES,
+  DIFF_TITLE_MAX_CHARS,
   DIVIDER_LABEL_MAX_CHARS,
+  GALLERY_ALT_MAX_CHARS,
+  GALLERY_CAPTION_MAX_CHARS,
+  GALLERY_MAX_IMAGES,
+  GALLERY_TITLE_MAX_CHARS,
   KEY_POINTS_ITEM_MAX_CHARS,
   KEY_POINTS_MAX_ITEMS,
   KEY_POINTS_TITLE_MAX_CHARS,
@@ -615,6 +623,210 @@ describe("validateBlocks expanded palette", () => {
     ).toThrow(/nested accordion blocks are not allowed/i)
   })
 
+  test("diff validates lines, kind enum, blank lines, caps, and unknown fields", () => {
+    const blocks = validateBlocks([
+      {
+        type: "diff",
+        title: "  src/auth/refresh.ts  ",
+        language: " ts ",
+        lines: [
+          { kind: "context", text: "  const ttlMs = 30_000" },
+          { kind: "context", text: "" },
+          { kind: "remove", text: "  return reuseToken(session)" },
+          { kind: "add", text: "  return rotateToken(session, ttlMs)" },
+        ],
+      },
+    ])
+    expect(blocks).toEqual([
+      {
+        type: "diff",
+        title: "src/auth/refresh.ts",
+        language: "ts",
+        lines: [
+          { kind: "context", text: "  const ttlMs = 30_000" },
+          { kind: "context", text: "" },
+          { kind: "remove", text: "  return reuseToken(session)" },
+          { kind: "add", text: "  return rotateToken(session, ttlMs)" },
+        ],
+      },
+    ])
+
+    // Exact boundary caps pass
+    expect(
+      validateBlocks([
+        {
+          type: "diff",
+          title: "t".repeat(DIFF_TITLE_MAX_CHARS),
+          language: "l".repeat(DIFF_LANGUAGE_MAX_CHARS),
+          lines: Array.from({ length: DIFF_MAX_LINES }, () => ({
+            kind: "add",
+            text: "x".repeat(DIFF_LINE_TEXT_MAX_CHARS),
+          })),
+        },
+      ]),
+    ).toHaveLength(1)
+
+    expect(() => validateBlocks([{ type: "diff" }])).toThrow(/missing required field "lines"/i)
+    expect(() => validateBlocks([{ type: "diff", lines: [] }])).toThrow(/non-empty array/i)
+    expect(() =>
+      validateBlocks([
+        {
+          type: "diff",
+          lines: Array.from({ length: DIFF_MAX_LINES + 1 }, () => ({ kind: "context", text: "ok" })),
+        },
+      ]),
+    ).toThrow(/at most 200/i)
+    expect(() =>
+      validateBlocks([{ type: "diff", lines: [{ kind: "modify", text: "bad kind" }] }]),
+    ).toThrow(/kind must be one of/i)
+    expect(() => validateBlocks([{ type: "diff", lines: [{ kind: "add", text: 42 }] }])).toThrow(
+      /text must be a string/i,
+    )
+    expect(() =>
+      validateBlocks([
+        { type: "diff", lines: [{ kind: "add", text: "x".repeat(DIFF_LINE_TEXT_MAX_CHARS + 1) }] },
+      ]),
+    ).toThrow(/at most 300/i)
+    expect(() =>
+      validateBlocks([
+        { type: "diff", title: "t".repeat(DIFF_TITLE_MAX_CHARS + 1), lines: [{ kind: "add", text: "a" }] },
+      ]),
+    ).toThrow(/at most 80/i)
+    expect(() =>
+      validateBlocks([
+        {
+          type: "diff",
+          language: "l".repeat(DIFF_LANGUAGE_MAX_CHARS + 1),
+          lines: [{ kind: "add", text: "a" }],
+        },
+      ]),
+    ).toThrow(/at most 20/i)
+    expect(() =>
+      validateBlocks([{ type: "diff", lines: [{ kind: "add", text: "a", lineNo: 1 }] }]),
+    ).toThrow(/unknown field/i)
+    expect(() =>
+      validateBlocks([{ type: "diff", lines: [{ kind: "add", text: "a" }], file: "a.ts" }]),
+    ).toThrow(/unknown field/i)
+  })
+
+  test("gallery validates images, src schemes, caps, and unknown fields", () => {
+    const blocks = validateBlocks([
+      {
+        type: "gallery",
+        title: "  Northwind QA  ",
+        images: [
+          { src: "https://example.com/mobile.png", alt: "  Mobile layout  ", caption: "  390px view  " },
+          { src: "http://localhost:3000/preview.jpg", alt: "Local preview" },
+          { src: "/api/attachments/att-1", alt: "Uploaded attachment" },
+          { src: "data:image/png;base64,iVBORw0KGgo=", alt: "PNG data URI" },
+          { src: "data:image/jpeg;base64,/9j/4AAQ", alt: "JPEG data URI" },
+          { src: "data:image/gif;base64,R0lGODlh", alt: "GIF data URI" },
+          { src: "data:image/webp;base64,UklGRh4=", alt: "WebP data URI" },
+        ],
+      },
+    ])
+    expect(blocks).toEqual([
+      {
+        type: "gallery",
+        title: "Northwind QA",
+        images: [
+          { src: "https://example.com/mobile.png", alt: "Mobile layout", caption: "390px view" },
+          { src: "http://localhost:3000/preview.jpg", alt: "Local preview" },
+          { src: "/api/attachments/att-1", alt: "Uploaded attachment" },
+          { src: "data:image/png;base64,iVBORw0KGgo=", alt: "PNG data URI" },
+          { src: "data:image/jpeg;base64,/9j/4AAQ", alt: "JPEG data URI" },
+          { src: "data:image/gif;base64,R0lGODlh", alt: "GIF data URI" },
+          { src: "data:image/webp;base64,UklGRh4=", alt: "WebP data URI" },
+        ],
+      },
+    ])
+
+    expect(() => validateBlocks([{ type: "gallery" }])).toThrow(/missing required field "images"/i)
+    expect(() => validateBlocks([{ type: "gallery", images: [] }])).toThrow(/non-empty array/i)
+    expect(() =>
+      validateBlocks([
+        {
+          type: "gallery",
+          images: Array.from({ length: GALLERY_MAX_IMAGES + 1 }, (_, i) => ({
+            src: `https://example.com/${i}.png`,
+            alt: `Shot ${i}`,
+          })),
+        },
+      ]),
+    ).toThrow(/at most 12/i)
+    expect(() =>
+      validateBlocks([{ type: "gallery", images: [{ src: "https://example.com/a.png" }] }]),
+    ).toThrow(/missing or empty alt/i)
+    expect(() =>
+      validateBlocks([
+        {
+          type: "gallery",
+          images: [{ src: "https://example.com/a.png", alt: "x".repeat(GALLERY_ALT_MAX_CHARS + 1) }],
+        },
+      ]),
+    ).toThrow(/at most 200/i)
+    expect(() =>
+      validateBlocks([
+        {
+          type: "gallery",
+          images: [
+            {
+              src: "https://example.com/a.png",
+              alt: "Valid alt",
+              caption: "x".repeat(GALLERY_CAPTION_MAX_CHARS + 1),
+            },
+          ],
+        },
+      ]),
+    ).toThrow(/at most 200/i)
+    expect(() =>
+      validateBlocks([
+        {
+          type: "gallery",
+          title: "x".repeat(GALLERY_TITLE_MAX_CHARS + 1),
+          images: [{ src: "https://example.com/a.png", alt: "Valid alt" }],
+        },
+      ]),
+    ).toThrow(/at most 80/i)
+
+    // Disallowed src schemes
+    const badSrcs = [
+      "javascript:alert(1)",
+      "JAVASCRIPT:alert(1)",
+      "data:text/html,<script>alert(1)</script>",
+      "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'/>",
+      "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%2F%3E",
+      "data:image/svg+xml;base64,PHN2Zz4=",
+      "//evil.example/a.png",
+      "/\\evil.example/a.png",
+      "ftp://example.com/a.png",
+      "https://",
+      "https://example.com/a\n.png",
+    ]
+    for (const src of badSrcs) {
+      expect(() =>
+        validateBlocks([{ type: "gallery", images: [{ src, alt: "Bad src" }] }]),
+      ).toThrow(/src/i)
+    }
+    expect(() =>
+      validateBlocks([
+        { type: "gallery", images: [{ src: "data:image/svg+xml,<svg/>", alt: "SVG" }] },
+      ]),
+    ).toThrow(/svg\+xml.*script risk/i)
+
+    // Unknown fields
+    expect(() =>
+      validateBlocks([
+        { type: "gallery", images: [{ src: "https://example.com/a.png", alt: "Ok", href: "https://x" }] },
+      ]),
+    ).toThrow(/unknown field/i)
+    expect(() =>
+      validateBlocks([
+        { type: "gallery", images: [{ src: "https://example.com/a.png", alt: "Ok" }], columns: 4 },
+      ]),
+    ).toThrow(/unknown field/i)
+  })
+
   test("all new blocks compose cleanly inside accordion items", () => {
     const blocks = validateBlocks([
       {
@@ -643,6 +855,20 @@ describe("validateBlocks expanded palette", () => {
                 author: "Orin",
                 source: { label: "Relay #412", href: "/cards/relay-412", kind: "board" },
               },
+              {
+                type: "diff",
+                title: "src/auth/refresh.ts",
+                language: "ts",
+                lines: [
+                  { kind: "remove", text: "return reuseToken(session)" },
+                  { kind: "add", text: "return rotateToken(session)" },
+                ],
+              },
+              {
+                type: "gallery",
+                title: "QA shots",
+                images: [{ src: "https://example.com/shot.png", alt: "Mobile QA shot" }],
+              },
             ],
           },
         ],
@@ -661,6 +887,8 @@ describe("validateBlocks expanded palette", () => {
         "map",
         "countdown",
         "quote",
+        "diff",
+        "gallery",
       ])
     }
   })
