@@ -260,6 +260,7 @@ export interface CardFilters {
   intent?: string
   sourceAgent?: string
   tag?: string
+  hasExpiresAt?: boolean
 }
 
 export function listCards(filters: CardFilters = {}): Card[] {
@@ -277,6 +278,9 @@ export function listCards(filters: CardFilters = {}): Card[] {
   if (filters.sourceAgent) {
     where.push("source_agent = ?")
     params.push(filters.sourceAgent)
+  }
+  if (filters.hasExpiresAt) {
+    where.push("expires_at IS NOT NULL")
   }
   const sql = `SELECT * FROM cards${where.length ? ` WHERE ${where.join(" AND ")}` : ""} ORDER BY updated_at DESC, created_at DESC`
   const rows = db.prepare(sql).all(...params) as Row[]

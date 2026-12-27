@@ -4,6 +4,7 @@ import { ArrowUpRightIcon, ChevronRightIcon, HourglassIcon, MessageCircleIcon, Z
 import type { Card } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { relative, isStale } from "@/lib/format"
+import { isExpired } from "@/lib/expiry"
 import { deriveDisplaySummary, toInlineSummaryText } from "@/lib/card-summary"
 import { agentName } from "@/lib/agents"
 import { useAcknowledge } from "@/lib/queries"
@@ -12,7 +13,7 @@ import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible"
 import { Badge } from "@/components/ui/badge"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { AgentAvatar, DeadlineChip, EventChip, intentMeta, StatusBadge } from "./meta"
+import { AgentAvatar, DeadlineChip, EventChip, ExpiredChip, intentMeta, StatusBadge } from "./meta"
 import { preloadCardDrawer } from "./card-drawer"
 
 export { ChangeNote } from "./change-note"
@@ -56,13 +57,15 @@ export function CardRow({
   const acknowledge = useAcknowledge()
   const isFyi = card.intent === "know"
   const isUrgent = card.urgency === "urgent" && card.status === "open"
-  const stale = isStale(card.created_at) && card.status === "open" && !isFyi
+  const expired = isExpired(card)
+  const stale = !expired && isStale(card.created_at) && card.status === "open" && !isFyi
   const closed = card.status !== "open" && card.status !== "snoozed" && card.status !== "responded"
   const K = intentMeta[card.intent]
   const ref = React.useRef<HTMLDivElement>(null)
   const shortSummary = React.useMemo(() => toInlineSummaryText(deriveDisplaySummary(card.summary).short), [card.summary])
   const hasBadges =
     isUrgent ||
+    expired ||
     stale ||
     (card.events?.length ?? 0) > 0 ||
     Boolean(card.deadline) ||
@@ -152,6 +155,7 @@ export function CardRow({
                       Urgent
                     </Badge>
                   )}
+                  <ExpiredChip card={card} className="h-5 px-1.5 text-[11px]" />
                   {stale && (
                     <Badge variant="outline" className="h-5 gap-1 border-warning/35 bg-warning/10 px-1.5 text-[11px] font-normal text-warning">
                       <HourglassIcon className="size-2.5" />

@@ -174,4 +174,42 @@ describe("CardDetailContent shared tabbed workspace", () => {
       expect(html).not.toContain("Dismiss")
     }
   })
+
+  test("renders Expired chip and banner on open expired card while keeping owner actions available", async () => {
+    const expiredCard = makeCard({
+      id: "card-exp-1",
+      source_agent: "sage",
+      title: "Approve Northwind renewal quote",
+      expires_at: "2020-05-10T18:00:00.000Z",
+      status: "open",
+    })
+    const html = await renderCardDetail(expiredCard, "page")
+    expect(html).toContain("Expired")
+    expect(html).toContain("Decision window lapsed")
+    expect(html).toContain("Dismiss")
+    expect(html).toContain("Snooze")
+    expect(html).not.toContain("\u2014")
+  })
+
+  test("never renders Expired banner on frozen cards or crashes on legacy corrupt expires_at", async () => {
+    const frozenExpired = makeCard({
+      status: "dismissed",
+      expires_at: "2020-05-10T18:00:00.000Z",
+      resolution: {
+        kind: "Dismissed",
+        at: "2026-12-26T11:00:00.000Z",
+        detail: "Skipped.",
+      },
+    })
+    const frozenHtml = await renderCardDetail(frozenExpired, "page")
+    expect(frozenHtml).not.toContain("Decision window lapsed")
+
+    const corruptExpired = makeCard({
+      status: "open",
+      expires_at: "not-a-real-date",
+    })
+    const corruptHtml = await renderCardDetail(corruptExpired, "page")
+    expect(corruptHtml).toContain(corruptExpired.title)
+    expect(corruptHtml).not.toContain("Decision window lapsed")
+  })
 })

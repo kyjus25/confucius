@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DismissDialog, preloadDialogs } from "./lazy-dialogs"
 import { preloadCardDrawer } from "./card-drawer"
-import { AgentAvatar, DeadlineChip, EventChip } from "./meta"
+import { AgentAvatar, DeadlineChip, EventChip, ExpiredChip } from "./meta"
 
 const loadCardMenu = () => import("./dashboard-card-menu")
 const DashboardCardMenu = React.lazy(() => loadCardMenu().then((m) => ({ default: m.DashboardCardMenu })))
@@ -126,6 +126,7 @@ export function DashboardCard({ card, className, onOpen }: { card: Card; classNa
               {relative(card.updated_at)}
             </Badge>
           )}
+          <ExpiredChip card={card} className="h-5 px-1.5 text-[11px]" />
           <EventChip card={card} className="h-5 px-1.5 text-[11px]" />
           <DeadlineChip card={card} className="h-5 px-1.5 text-[11px]" />
         </div>

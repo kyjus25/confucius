@@ -228,6 +228,7 @@ export function AppSidebar() {
     { key: "today", label: "Today", n: g.today.length },
     { key: "review", label: "Needs review", n: g.review.length },
     { key: "stale", label: "Stale", n: g.stale.length },
+    { key: "expired", label: "Expired", n: g.expired.length },
     { key: "know", label: "Know", n: g.fyi.length },
     ...(g.responded.length > 0 || activeView === "responded"
       ? [{ key: "responded" as const, label: "Responded", n: g.responded.length }]

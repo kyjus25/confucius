@@ -65,6 +65,7 @@ import {
   type PushPayload,
 } from "./validate"
 import { buildResponseRound, answerSummary } from "../src/lib/response"
+import { isExpired, parseExpiryMs } from "../src/lib/expiry"
 import {
   SCHEMA_VERSION,
   type Agent,
@@ -327,8 +328,44 @@ export function returnOverdueSnoozed(now = Date.now()): Card[] {
     )
 }
 
+export const EXPIRED_HISTORY_NOTE = "Expired, awaiting owner"
+
+/**
+ * Mark newly expired open cards on read (parity with returnOverdueSnoozed).
+ *
+ * Design invariants:
+ * - Expiry NEVER auto-clears, auto-dismisses, auto-resolves, or changes status.
+ * - Frozen/terminal statuses, responded cards, and still-snoozed cards are not
+ *   marked here (snoozed cards are marked once returnOverdueSnoozed opens them).
+ * - Deduplicated: writes ONE system history entry per expiry window (only when
+ *   no system "expired" entry exists at or after the parsed expires_at instant).
+ * - Persisting emits SSE card.updated (and dashboard.updated for track cards).
+ * - Does NOT wake the owning agent: the owner decides archive behavior first.
+ */
+export function markExpiredCards(now = Date.now()): Card[] {
+  const at = new Date(now).toISOString()
+  return listCards({ status: "open", hasExpiresAt: true })
+    .filter((t) => {
+      if (!isExpired(t, now)) return false
+      const expMs = parseExpiryMs(t.expires_at)
+      if (expMs === null) return false
+      return !t.history.some((h) => {
+        if (h.who !== "system" || h.kind !== "expired") return false
+        const hMs = new Date(h.at).getTime()
+        return !Number.isNaN(hMs) && hMs >= expMs
+      })
+    })
+    .map((t) =>
+      persistCard({
+        ...t,
+        history: [...t.history, { at, who: "system" as const, kind: "expired" as const, note: EXPIRED_HISTORY_NOTE }],
+      }),
+    )
+}
+
 export function listCardsFor(p: Principal, filters: CardFilters): Card[] {
   returnOverdueSnoozed()
+  markExpiredCards()
   return listCards(p.role === "agent" ? { ...filters, sourceAgent: p.agentId } : filters)
 }
 
@@ -342,6 +379,7 @@ export function searchCardsFor(p: Principal, params: ParsedSearchParams, now?: n
 
 export function getCardFor(p: Principal, id: string): Card {
   returnOverdueSnoozed()
+  markExpiredCards()
   const t = load(id)
   assertVisible(t, p)
   return t
@@ -397,6 +435,7 @@ export function pushCard(p: Principal, payload: PushPayload): Card {
     for (const f of PATCHABLE) {
       if (!provided.has(f) && !(f === "intent" && provided.has("kind"))) continue
       if (f === "attachments") next.attachments = payload.attachments
+      else if (f === "expires_at" || f === "deadline") next[f] = payload[f] ?? undefined
       else (next as unknown as Record<string, unknown>)[f] = (payload as unknown as Record<string, unknown>)[f]
     }
     next = wakeIfSnoozedAndEscalated(existing, next)
@@ -417,7 +456,7 @@ export function pushCard(p: Principal, payload: PushPayload): Card {
     schema_version: payload.schema_version,
     created_at: at,
     updated_at: at,
-    expires_at: payload.expires_at,
+    expires_at: payload.expires_at ?? undefined,
     deadline: payload.deadline ?? undefined,
     events: [],
     source_agent: source as Card["source_agent"],
@@ -459,7 +498,8 @@ export function patchCard(p: Principal, id: string, patch: Partial<PushPayload> 
   for (const f of PATCHABLE) {
     if (!(f in patch)) continue
     if (f === "attachments") continue // attachments change via push/upload only
-    ;(next as unknown as Record<string, unknown>)[f] = (patch as unknown as Record<string, unknown>)[f]
+    if (f === "expires_at" || f === "deadline") next[f] = patch[f] ?? undefined
+    else (next as unknown as Record<string, unknown>)[f] = (patch as unknown as Record<string, unknown>)[f]
   }
   next = wakeIfSnoozedAndEscalated(t, next)
   const provided = new Set(Object.keys(patch))

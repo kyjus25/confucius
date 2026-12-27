@@ -6,6 +6,7 @@ import {
   BellOffIcon,
   BotIcon,
   CheckCircle2Icon,
+  ChevronRightIcon,
   Columns3Icon,
   FilterIcon,
   HourglassIcon,
@@ -13,10 +14,11 @@ import {
   MessageCircleIcon,
   SparklesIcon,
   TagIcon,
+  TimerOffIcon,
   XIcon,
   ZapIcon,
 } from "lucide-react"
-import { groupInbox, inboxViewMeta, isInboxView, isOpen, isSnoozeOverdue, type InboxView } from "@/lib/selectors"
+import { groupInbox, inboxViewMeta, isExpired, isInboxView, isOpen, isSnoozeOverdue, type InboxView } from "@/lib/selectors"
 import { useAgents, useCards, useCheckStatus, useSnooze, useUnsnooze } from "@/lib/queries"
 import type { AgentId, Card, CardIntent, Urgency } from "@/lib/types"
 import { agentName } from "@/lib/agents"
@@ -26,9 +28,10 @@ import { Page, PageTitle, SectionHeading } from "@/components/page"
 import { CardList, CardRow } from "@/components/card/card-row"
 import { preloadCardDrawer, useCardDrawer } from "@/components/card/card-drawer"
 import { BoardCardSkeleton, CardRowsSkeleton } from "@/components/skeletons"
-import { AgentAvatar, DeadlineChip, EventChip, intentMeta, StatusBadge, Tag, UrgencyDot } from "@/components/card/meta"
+import { AgentAvatar, DeadlineChip, EventChip, ExpiredChip, intentMeta, StatusBadge, Tag, UrgencyDot } from "@/components/card/meta"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
@@ -69,6 +72,7 @@ function InboxPage() {
 
   const { openCard } = useCardDrawer()
   const [activeId, setActiveId] = React.useState<string | null>(null)
+  const [expiredOpen, setExpiredOpen] = React.useState(false)
   // Starts as "list" so the first client render matches SSR; the
   // stored choice applies after mount.
   const [layout, setLayout] = React.useState<"list" | "board">("list")
@@ -137,12 +141,13 @@ function InboxPage() {
   }, [cards, search.agent, search.tag, search.intent])
 
   const g = groupInbox(filtered)
-  const { today, review, stale, fyi, responded } = g
+  const { today, review, stale, expired, fyi, responded } = g
 
   const bucketCards: Record<InboxView, Card[]> = {
     today,
     review,
     stale,
+    expired,
     know: fyi,
     responded,
     snoozed: g.snoozed,
@@ -180,8 +185,16 @@ function InboxPage() {
     if (activeView) {
       return bucketCards[activeView].map((c) => c.id)
     }
-    return [...today, ...review, ...stale, ...fyi, ...responded, ...g.snoozed].map((c) => c.id)
-  }, [layout, boardColumns, activeView, today, review, stale, fyi, responded, g.snoozed, g.done])
+    return [
+      ...today,
+      ...review,
+      ...stale,
+      ...(expiredOpen ? expired : []),
+      ...fyi,
+      ...responded,
+      ...g.snoozed,
+    ].map((c) => c.id)
+  }, [layout, boardColumns, activeView, today, review, stale, expired, expiredOpen, fyi, responded, g.snoozed, g.done])
 
   React.useEffect(() => {
     if (activeId && !flatIds.includes(activeId)) {
@@ -251,6 +264,7 @@ function InboxPage() {
   const openBreakdown = [
     today.length ? `${today.length} today` : null,
     stale.length ? `${stale.length} stale` : null,
+    expired.length ? `${expired.length} expired` : null,
     g.snoozed.length ? `${g.snoozed.length} snoozed` : null,
   ]
     .filter(Boolean)
@@ -260,7 +274,9 @@ function InboxPage() {
     : activeView
       ? inboxViewMeta[activeView].description
       : openCount === 0
-        ? "All clear — nothing waiting for review."
+        ? expired.length > 0
+          ? openBreakdown
+          : "All clear, nothing waiting for review."
         : openBreakdown || `${openCount} open ${openCount === 1 ? "card" : "cards"} waiting for review`
 
   const renderGroup = (list: Card[]) => (
@@ -307,9 +323,12 @@ function InboxPage() {
             >
               {c.title}
             </button>
-            <p className="text-xs text-muted-foreground">
-              {agentName(c.source_agent)} · returns {c.snoozed_until ? relative(c.snoozed_until) : "later"}
-            </p>
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+              <span>
+                {agentName(c.source_agent)} · returns {c.snoozed_until ? relative(c.snoozed_until) : "later"}
+              </span>
+              <ExpiredChip card={c} className="h-5 px-1.5 text-[11px]" />
+            </div>
           </div>
           <Button size="xs" variant="outline" onClick={() => unsnooze.mutate({ id: c.id })}>
             <SparklesIcon />
@@ -350,7 +369,7 @@ function InboxPage() {
           </span>
           <span className="min-w-0 flex-1 text-[13.5px] leading-snug font-medium text-foreground">{boardTitle(c)}</span>
         </span>
-        {(c.tags.length > 0 || isUrgent || c.deadline || (c.events?.length ?? 0) > 0) && (
+        {(c.tags.length > 0 || isUrgent || isExpired(c) || c.deadline || (c.events?.length ?? 0) > 0) && (
           <span className="mt-2 flex flex-wrap items-center gap-1 pl-4">
             {isUrgent && (
               <Badge variant="outline" className="h-4.5 gap-0.5 border-destructive/30 bg-destructive/10 px-1.5 text-[10px] font-medium text-destructive">
@@ -358,6 +377,7 @@ function InboxPage() {
                 Urgent
               </Badge>
             )}
+            <ExpiredChip card={c} className="h-4.5 px-1.5 text-[10px]" />
             <EventChip card={c} className="h-4.5 px-1.5 text-[10px]" />
             <DeadlineChip card={c} className="h-4.5 px-1.5 text-[10px]" />
             {c.tags.slice(0, 2).map((t) => (
@@ -431,7 +451,7 @@ function InboxPage() {
       ? boardColumns.every((col) => col.cards.length === 0)
       : activeView
         ? bucketCards[activeView].length === 0
-        : openCount === 0 && g.snoozed.length === 0 && responded.length === 0
+        : openCount === 0 && expired.length === 0 && g.snoozed.length === 0 && responded.length === 0
 
   return (
     <Page crumbs={crumbs}>
@@ -635,6 +655,37 @@ function InboxPage() {
               />
               {renderGroup(stale)}
             </section>
+          )}
+
+          {expired.length > 0 && (
+            <Collapsible open={expiredOpen} onOpenChange={setExpiredOpen} asChild>
+              <section id="expired" className="scroll-mt-20">
+                <div className="mb-2.5 flex items-center justify-between gap-3">
+                  <CollapsibleTrigger asChild>
+                    <button
+                      type="button"
+                      className="flex min-w-0 items-center gap-2 text-left text-[13px] font-semibold text-foreground/90 outline-none hover:text-foreground focus-visible:underline"
+                    >
+                      <ChevronRightIcon
+                        className={cn(
+                          "size-3.5 shrink-0 text-muted-foreground transition-transform",
+                          expiredOpen && "rotate-90",
+                        )}
+                      />
+                      <span>Expired</span>
+                      <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-muted px-1.5 text-[11px] font-medium text-muted-foreground tabular">
+                        {expired.length}
+                      </span>
+                    </button>
+                  </CollapsibleTrigger>
+                  <Badge variant="outline" className="h-5 gap-1 border-warning/40 bg-warning/8 px-2 text-[11px] font-normal text-warning">
+                    <TimerOffIcon className="size-3" />
+                    Awaiting owner
+                  </Badge>
+                </div>
+                <CollapsibleContent>{renderGroup(expired)}</CollapsibleContent>
+              </section>
+            </Collapsible>
           )}
 
           {fyi.length > 0 && (

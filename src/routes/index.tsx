@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router"
 import * as React from "react"
 import { ArrowRightIcon, BellOffIcon, CheckCircle2Icon, HourglassIcon, InboxIcon, ZapIcon } from "lucide-react"
-import { groupInbox } from "@/lib/selectors"
+import { groupInbox, isExpired, isOpen } from "@/lib/selectors"
 import { useMe, useCards } from "@/lib/queries"
 import { relative, cardDateMs } from "@/lib/format"
 import { Page, SectionHeading } from "@/components/page"
@@ -34,12 +34,17 @@ function Home() {
   ).length
   const remaining = g.total
   const progress = (closedToday.length + g.responded.length) / Math.max(1, closedToday.length + g.responded.length + remaining)
-  const open = cards.filter((c) => c.status === "open" && c.intent !== "track" && c.intent !== "note")
-  const oldest = [...open].sort((a, b) => +new Date(a.created_at) - +new Date(b.created_at))[0]
-  const urgent = open.filter((c) => c.urgency === "urgent")
-  const openDecisions = open.filter((c) => c.intent !== "know").length
+  const open = cards.filter((c) => isOpen(c) && c.intent !== "track" && c.intent !== "note")
+  const activeOpen = open.filter((c) => !isExpired(c))
+  const oldest = [...activeOpen].sort((a, b) => +new Date(a.created_at) - +new Date(b.created_at))[0]
+  const urgent = activeOpen.filter((c) => c.urgency === "urgent")
+  const openDecisions = g.today.length + g.review.length + g.stale.length
   const openSub =
-    [g.today.length ? `${g.today.length} today` : null, g.stale.length ? `${g.stale.length} stale` : null]
+    [
+      g.today.length ? `${g.today.length} today` : null,
+      g.stale.length ? `${g.stale.length} stale` : null,
+      g.expired.length ? `${g.expired.length} expired` : null,
+    ]
       .filter(Boolean)
       .join(", ") || (openDecisions ? "Nothing due today" : "All clear")
   const needs = [...g.today, ...g.review].filter((c) => c.intent !== "know").slice(0, 5)

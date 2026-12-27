@@ -529,7 +529,7 @@ export interface ChatMessage {
 export interface HistoryEntry {
   at: string
   who: "owner" | AgentId | "system"
-  kind: "created" | "updated" | "responded" | "questions" | "done" | "dismissed" | "snoozed" | "resolved" | "acknowledged" | "status_check" | "delivered" | "withdrawn" | "stale"
+  kind: "created" | "updated" | "responded" | "questions" | "done" | "dismissed" | "snoozed" | "resolved" | "acknowledged" | "status_check" | "delivered" | "withdrawn" | "stale" | "expired"
   note: string
 }
 
@@ -587,6 +587,9 @@ export interface Card {
   schema_version: number
   created_at: string
   updated_at: string
+  // When the decision itself lapses (ISO date YYYY-MM-DD or datetime).
+  // Marks and groups as Expired only; never auto-clears, auto-dismisses,
+  // or auto-resolves. The owner decides archive behavior.
   expires_at?: string
   // Due date (ISO date or datetime), shown on the calendar. Distinct
   // from expires_at, which is when the decision itself lapses, and
