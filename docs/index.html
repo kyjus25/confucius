@@ -1,100 +1,127 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Confucius: the self-hosted decision inbox for AI agents</title>
 <meta name="description" content="A self-hosted decision inbox and life dashboard for people who run AI agents. Agents push structured cards instead of text walls. Nothing clears until you answer, snooze, or dismiss it.">
-<meta name="theme-color" content="#f8f9fc">
+<meta name="theme-color" content="#08090d">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23232842'/%3E%3Cpath d='M8 20a8 8 0 0 1 16 0' fill='%23ee7d2d'/%3E%3Cpath d='M5 22.5h22' stroke='%23f5efe6' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
 <script>
   (function () {
     try {
       var saved = localStorage.getItem('confucius-pages-theme');
-      var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-      var mode = (saved === 'dark' || saved === 'light') ? saved : (prefersDark ? 'dark' : 'light');
+      var mode = (saved === 'dark' || saved === 'light') ? saved : 'dark';
       document.documentElement.dataset.theme = mode;
     } catch (e) {}
   })();
 </script>
 <style>
-  :root {
-    --bg: #f8f9fc;
-    --surface: #ffffff;
-    --surface-soft: #f1f3f8;
-    --surface-tint: #eef1f7;
-    --ink: #1e233a;
-    --ink-strong: #15192b;
-    --muted: #5a6178;
-    --subtle: #788099;
-    --line: #e3e6f0;
-    --line-strong: #cfd4e3;
-    --accent: #ee7d2d;
-    --accent-fg: #ffffff;
-    --accent-ink: #b8530d;
-    --accent-soft: #fff2e8;
-    --accent-ring: rgba(238, 125, 45, 0.28);
-    --urgent: #cf382b;
-    --urgent-soft: #fef1f0;
-    --urgent-line: #f5c9c4;
-    --ok: #268251;
-    --ok-soft: #edf8f2;
-    --indigo-band: #1c2036;
-    --indigo-card: #242944;
-    --indigo-line: rgba(245, 239, 230, 0.12);
-    --indigo-ink: #f5f6fa;
-    --indigo-muted: #b0b6cc;
-    --shadow-sm: 0 1px 2px rgba(24, 30, 54, 0.05), 0 4px 14px -4px rgba(24, 30, 54, 0.06);
-    --shadow-md: 0 20px 56px -24px rgba(24, 30, 54, 0.22), 0 8px 24px -12px rgba(24, 30, 54, 0.1);
-    --shadow-lg: 0 36px 90px -32px rgba(24, 30, 54, 0.28), 0 14px 32px -16px rgba(24, 30, 54, 0.12);
-    --radius-sm: 8px;
-    --radius-md: 14px;
-    --radius-lg: 20px;
+  :root,
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #08090d;
+    --bg-elevated: #0e1017;
+    --surface: rgba(255, 255, 255, 0.036);
+    --surface-hover: rgba(255, 255, 255, 0.06);
+    --surface-solid: #11141e;
+    --surface-soft: rgba(255, 255, 255, 0.055);
+    --ink-strong: #f6f7fb;
+    --ink: #cfd4e2;
+    --muted: #939ab2;
+    --subtle: #828aa4;
+    --line: rgba(255, 255, 255, 0.08);
+    --line-strong: rgba(255, 255, 255, 0.15);
+    --accent: #f08438;
+    --accent-fg: #180f07;
+    --accent-ink: #f8ab6e;
+    --accent-soft: rgba(240, 132, 56, 0.14);
+    --accent-glow: rgba(240, 132, 56, 0.28);
+    --accent-ring: rgba(240, 132, 56, 0.42);
+    --urgent: #f2685b;
+    --urgent-soft: rgba(242, 104, 91, 0.13);
+    --urgent-line: rgba(242, 104, 91, 0.34);
+    --ok: #4cc984;
+    --ok-soft: rgba(76, 201, 132, 0.13);
+    --info: #6ea8fe;
+    --shadow-frame: 0 40px 120px -24px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.09);
+    --shadow-card: 0 18px 48px -24px rgba(0, 0, 0, 0.72);
+    --glass-top: rgba(255, 255, 255, 0.16);
+    --radius-sm: 10px;
+    --radius-md: 16px;
+    --radius-lg: 22px;
+    --radius-xl: 28px;
     --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
     --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   }
 
-  :root[data-theme="dark"] {
-    --bg: #131624;
-    --surface: #1a1e31;
-    --surface-soft: #22273e;
-    --surface-tint: #282e49;
-    --ink: #f2f4fa;
-    --ink-strong: #ffffff;
-    --muted: #a1a8c0;
-    --subtle: #7f87a3;
-    --line: rgba(255, 255, 255, 0.09);
-    --line-strong: rgba(255, 255, 255, 0.16);
-    --accent: #f3934a;
-    --accent-fg: #1c140c;
-    --accent-ink: #f7ab6f;
-    --accent-soft: rgba(243, 147, 74, 0.15);
-    --accent-ring: rgba(243, 147, 74, 0.32);
-    --urgent: #f06a5d;
-    --urgent-soft: rgba(240, 106, 93, 0.14);
-    --urgent-line: rgba(240, 106, 93, 0.34);
-    --ok: #55be84;
-    --ok-soft: rgba(85, 190, 132, 0.14);
-    --indigo-band: #0e101c;
-    --indigo-card: #171b2d;
-    --shadow-sm: 0 2px 12px rgba(0, 0, 0, 0.28);
-    --shadow-md: 0 24px 60px -24px rgba(0, 0, 0, 0.6);
-    --shadow-lg: 0 40px 96px -28px rgba(0, 0, 0, 0.72);
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #f6f7fb;
+    --bg-elevated: #ffffff;
+    --surface: rgba(255, 255, 255, 0.82);
+    --surface-hover: rgba(255, 255, 255, 0.98);
+    --surface-solid: #ffffff;
+    --surface-soft: #eef0f6;
+    --ink-strong: #131624;
+    --ink: #2c3247;
+    --muted: #555c74;
+    --subtle: #626a85;
+    --line: rgba(19, 22, 36, 0.085);
+    --line-strong: rgba(19, 22, 36, 0.16);
+    --accent: #e57022;
+    --accent-fg: #ffffff;
+    --accent-ink: #b54d09;
+    --accent-soft: rgba(229, 112, 34, 0.11);
+    --accent-glow: rgba(229, 112, 34, 0.18);
+    --accent-ring: rgba(229, 112, 34, 0.34);
+    --urgent: #cc3528;
+    --urgent-soft: #fef1f0;
+    --urgent-line: rgba(204, 53, 40, 0.28);
+    --ok: #1f7f4c;
+    --ok-soft: #ebf8f1;
+    --info: #2563eb;
+    --shadow-frame: 0 36px 96px -28px rgba(19, 22, 36, 0.22), 0 10px 30px -14px rgba(19, 22, 36, 0.1), 0 0 0 1px rgba(19, 22, 36, 0.08);
+    --shadow-card: 0 16px 40px -24px rgba(19, 22, 36, 0.14), 0 2px 8px -2px rgba(19, 22, 36, 0.05);
+    --glass-top: rgba(255, 255, 255, 0.9);
   }
 
-  /* Live accent overrides matching src/lib/theme.ts */
-  :root[data-accent="indigo"] { --accent: #3d63dd; --accent-ink: #2b4cb8; --accent-soft: #eef2ff; --accent-ring: rgba(61, 99, 221, 0.25); }
-  :root[data-theme="dark"][data-accent="indigo"] { --accent: #7fa2ff; --accent-ink: #9eb8ff; --accent-soft: rgba(127, 162, 255, 0.15); }
-  :root[data-accent="teal"] { --accent: #0d8278; --accent-ink: #0a635b; --accent-soft: #ebfaf8; --accent-ring: rgba(13, 130, 120, 0.24); }
-  :root[data-theme="dark"][data-accent="teal"] { --accent: #4ecdc2; --accent-ink: #72ddd3; --accent-soft: rgba(78, 205, 194, 0.15); }
-  :root[data-accent="green"] { --accent: #1b8347; --accent-ink: #136435; --accent-soft: #edf9f1; --accent-ring: rgba(27, 131, 71, 0.24); }
-  :root[data-theme="dark"][data-accent="green"] { --accent: #58c982; --accent-ink: #7edba0; --accent-soft: rgba(88, 201, 130, 0.15); }
-  :root[data-accent="rose"] { --accent: #c4367d; --accent-ink: #9c2561; --accent-soft: #fdf0f6; --accent-ring: rgba(196, 54, 125, 0.24); }
-  :root[data-theme="dark"][data-accent="rose"] { --accent: #ef7cb5; --accent-ink: #f59ec9; --accent-soft: rgba(239, 124, 181, 0.15); }
-  :root[data-accent="violet"] { --accent: #7b4cce; --accent-ink: #5d34a8; --accent-soft: #f4f0fd; --accent-ring: rgba(123, 76, 206, 0.24); }
-  :root[data-theme="dark"][data-accent="violet"] { --accent: #b38eff; --accent-ink: #cbb0ff; --accent-soft: rgba(179, 142, 255, 0.15); }
-  :root[data-accent="slate"] { --accent: #4c566a; --accent-ink: #343c4c; --accent-soft: #f0f2f5; --accent-ring: rgba(76, 86, 106, 0.24); }
-  :root[data-theme="dark"][data-accent="slate"] { --accent: #a7b1c4; --accent-ink: #c5cddb; --accent-soft: rgba(167, 177, 196, 0.15); }
+  /* Live accent overrides matching all 13 presets in src/lib/theme.ts */
+  :root[data-accent="red"] { --accent: #ec6864; --accent-ink: #f79b98; --accent-soft: rgba(236, 104, 100, 0.14); --accent-glow: rgba(236, 104, 100, 0.28); --accent-ring: rgba(236, 104, 100, 0.42); }
+  :root[data-theme="light"][data-accent="red"] { --accent: #b51839; --accent-ink: #8f102b; --accent-soft: rgba(181, 24, 57, 0.1); --accent-glow: rgba(181, 24, 57, 0.16); --accent-ring: rgba(181, 24, 57, 0.3); }
+
+  :root[data-accent="yellow"] { --accent: #e0b83d; --accent-ink: #f1d36d; --accent-soft: rgba(224, 184, 61, 0.14); --accent-glow: rgba(224, 184, 61, 0.26); --accent-ring: rgba(224, 184, 61, 0.4); }
+  :root[data-theme="light"][data-accent="yellow"] { --accent: #8c7208; --accent-fg: #ffffff; --accent-ink: #6e5904; --accent-soft: rgba(140, 114, 8, 0.11); --accent-glow: rgba(140, 114, 8, 0.16); --accent-ring: rgba(140, 114, 8, 0.3); }
+
+  :root[data-accent="green"] { --accent: #4cc984; --accent-ink: #7ae0a7; --accent-soft: rgba(76, 201, 132, 0.14); --accent-glow: rgba(76, 201, 132, 0.26); --accent-ring: rgba(76, 201, 132, 0.4); }
+  :root[data-theme="light"][data-accent="green"] { --accent: #137d44; --accent-ink: #0c5d31; --accent-soft: rgba(19, 125, 68, 0.1); --accent-glow: rgba(19, 125, 68, 0.16); --accent-ring: rgba(19, 125, 68, 0.3); }
+
+  :root[data-accent="teal"] { --accent: #45c7bc; --accent-ink: #77ded5; --accent-soft: rgba(69, 199, 188, 0.14); --accent-glow: rgba(69, 199, 188, 0.26); --accent-ring: rgba(69, 199, 188, 0.4); }
+  :root[data-theme="light"][data-accent="teal"] { --accent: #097c72; --accent-ink: #065d55; --accent-soft: rgba(9, 124, 114, 0.1); --accent-glow: rgba(9, 124, 114, 0.16); --accent-ring: rgba(9, 124, 114, 0.3); }
+
+  :root[data-accent="blue"] { --accent: #5ba8f6; --accent-ink: #8ec5ff; --accent-soft: rgba(91, 168, 246, 0.15); --accent-glow: rgba(91, 168, 246, 0.28); --accent-ring: rgba(91, 168, 246, 0.42); }
+  :root[data-theme="light"][data-accent="blue"] { --accent: #0a72c6; --accent-ink: #075596; --accent-soft: rgba(10, 114, 198, 0.1); --accent-glow: rgba(10, 114, 198, 0.16); --accent-ring: rgba(10, 114, 198, 0.3); }
+
+  :root[data-accent="indigo"] { --accent: #7f9dff; --accent-ink: #a6bcff; --accent-soft: rgba(127, 157, 255, 0.15); --accent-glow: rgba(127, 157, 255, 0.28); --accent-ring: rgba(127, 157, 255, 0.42); }
+  :root[data-theme="light"][data-accent="indigo"] { --accent: #3664d5; --accent-ink: #2449a8; --accent-soft: rgba(54, 100, 213, 0.1); --accent-glow: rgba(54, 100, 213, 0.16); --accent-ring: rgba(54, 100, 213, 0.3); }
+
+  :root[data-accent="violet"] { --accent: #b089ff; --accent-ink: #cbb0ff; --accent-soft: rgba(176, 137, 255, 0.15); --accent-glow: rgba(176, 137, 255, 0.28); --accent-ring: rgba(176, 137, 255, 0.42); }
+  :root[data-theme="light"][data-accent="violet"] { --accent: #794bce; --accent-ink: #5a32a3; --accent-soft: rgba(121, 75, 206, 0.1); --accent-glow: rgba(121, 75, 206, 0.16); --accent-ring: rgba(121, 75, 206, 0.3); }
+
+  :root[data-accent="pink"] { --accent: #ef7ec8; --accent-ink: #f7a6dc; --accent-soft: rgba(239, 126, 200, 0.15); --accent-glow: rgba(239, 126, 200, 0.28); --accent-ring: rgba(239, 126, 200, 0.42); }
+  :root[data-theme="light"][data-accent="pink"] { --accent: #ba3292; --accent-ink: #8e216e; --accent-soft: rgba(186, 50, 146, 0.1); --accent-glow: rgba(186, 50, 146, 0.16); --accent-ring: rgba(186, 50, 146, 0.3); }
+
+  :root[data-accent="rose"] { --accent: #f079a6; --accent-ink: #f7a3c2; --accent-soft: rgba(240, 121, 166, 0.15); --accent-glow: rgba(240, 121, 166, 0.28); --accent-ring: rgba(240, 121, 166, 0.42); }
+  :root[data-theme="light"][data-accent="rose"] { --accent: #bd377e; --accent-ink: #91255e; --accent-soft: rgba(189, 55, 126, 0.1); --accent-glow: rgba(189, 55, 126, 0.16); --accent-ring: rgba(189, 55, 126, 0.3); }
+
+  :root[data-accent="brown"] { --accent: #cf9c6d; --accent-ink: #e2be99; --accent-soft: rgba(207, 156, 109, 0.15); --accent-glow: rgba(207, 156, 109, 0.26); --accent-ring: rgba(207, 156, 109, 0.4); }
+  :root[data-theme="light"][data-accent="brown"] { --accent: #7a4923; --accent-ink: #5d3618; --accent-soft: rgba(122, 73, 35, 0.1); --accent-glow: rgba(122, 73, 35, 0.16); --accent-ring: rgba(122, 73, 35, 0.3); }
+
+  :root[data-accent="slate"] { --accent: #a8b2c6; --accent-ink: #cbd2e0; --accent-soft: rgba(168, 178, 198, 0.15); --accent-glow: rgba(168, 178, 198, 0.24); --accent-ring: rgba(168, 178, 198, 0.38); }
+  :root[data-theme="light"][data-accent="slate"] { --accent: #4c5666; --accent-ink: #343b47; --accent-soft: rgba(76, 86, 102, 0.1); --accent-glow: rgba(76, 86, 102, 0.15); --accent-ring: rgba(76, 86, 102, 0.3); }
+
+  :root[data-accent="black"] { --accent: #e4e2da; --accent-fg: #141518; --accent-ink: #f2f1ec; --accent-soft: rgba(228, 226, 218, 0.14); --accent-glow: rgba(228, 226, 218, 0.2); --accent-ring: rgba(228, 226, 218, 0.36); }
+  :root[data-theme="light"][data-accent="black"] { --accent: #181a1f; --accent-fg: #ffffff; --accent-ink: #181a1f; --accent-soft: rgba(24, 26, 31, 0.08); --accent-glow: rgba(24, 26, 31, 0.14); --accent-ring: rgba(24, 26, 31, 0.28); }
 
   *, *::before, *::after { box-sizing: border-box; }
   html {
@@ -106,7 +133,7 @@
     margin: 0;
     background: var(--bg);
     color: var(--ink);
-    font: 400 16px/1.65 var(--font-sans);
+    font: 400 16px/1.62 var(--font-sans);
     -webkit-font-smoothing: antialiased;
     overflow-x: clip;
   }
@@ -120,29 +147,45 @@
   }
   code {
     font-family: var(--font-mono);
-    font-size: 0.87em;
+    font-size: 0.86em;
     background: var(--surface-soft);
     border: 1px solid var(--line);
-    padding: 1px 6px;
-    border-radius: 6px;
+    padding: 2px 7px;
+    border-radius: 7px;
     color: var(--ink-strong);
+  }
+  kbd, .kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 500;
+    line-height: 1;
+    padding: 4px 7px;
+    border-radius: 7px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface-soft);
+    color: var(--ink);
+    box-shadow: inset 0 -1px 0 var(--line);
   }
   .tabular { font-variant-numeric: tabular-nums; }
   .wrap {
     width: 100%;
-    max-width: 1120px;
+    max-width: 1140px;
     margin: 0 auto;
     padding: 0 24px;
   }
 
-  /* Header */
+  /* Clean sticky header */
   .site-header {
     position: sticky;
     top: 0;
-    z-index: 40;
-    background: color-mix(in srgb, var(--bg) 86%, transparent);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
+    z-index: 50;
+    background: color-mix(in srgb, var(--bg) 78%, transparent);
+    backdrop-filter: blur(18px) saturate(1.3);
+    -webkit-backdrop-filter: blur(18px) saturate(1.3);
     border-bottom: 1px solid var(--line);
   }
   .site-header .wrap {
@@ -178,7 +221,7 @@
   }
   .site-nav a {
     text-decoration: none;
-    transition: color 0.15s ease;
+    transition: color 0.16s ease;
   }
   .site-nav a:hover { color: var(--ink-strong); }
   .header-actions {
@@ -197,70 +240,132 @@
     align-items: center;
     justify-content: center;
     color: var(--muted);
-    transition: border-color 0.15s ease, color 0.15s ease;
+    transition: border-color 0.16s ease, color 0.16s ease, background-color 0.16s ease;
   }
-  .icon-btn:hover { border-color: var(--line-strong); color: var(--ink-strong); }
+  .icon-btn:hover {
+    border-color: var(--line-strong);
+    color: var(--ink-strong);
+    background: var(--surface-hover);
+  }
   .icon-btn svg { width: 16px; height: 16px; }
   .nav-pill {
     display: inline-flex;
     align-items: center;
     gap: 6px;
     height: 36px;
-    padding: 0 14px;
+    padding: 0 15px;
     border-radius: 999px;
     font-size: 14px;
-    font-weight: 550;
+    font-weight: 560;
     text-decoration: none;
     background: var(--ink-strong);
     color: var(--bg);
-    transition: opacity 0.15s ease;
+    transition: opacity 0.16s ease, transform 0.16s ease;
   }
-  .nav-pill:hover { opacity: 0.88; }
+  .nav-pill:hover { opacity: 0.9; transform: translateY(-0.5px); }
   @media (max-width: 780px) {
     .site-nav { display: none; }
   }
 
-  /* Hero */
+  /* Raycast-inspired dark-first Hero */
   .hero {
     position: relative;
-    padding: 72px 0 88px;
+    padding: 84px 0 96px;
     overflow: clip;
   }
-  .hero::before {
-    content: "";
+  .hero-ambient {
     position: absolute;
-    inset: -120px -10% auto -10%;
-    height: 540px;
-    background:
-      radial-gradient(46% 62% at 72% 28%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 72%),
-      radial-gradient(50% 60% at 24% 18%, rgba(65, 92, 152, 0.08), transparent 70%);
+    inset: 0;
     pointer-events: none;
     z-index: 0;
+    overflow: hidden;
+  }
+  .hero-ambient::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: -180px;
+    width: 1100px;
+    height: 620px;
+    transform: translateX(-50%);
+    background:
+      radial-gradient(50% 54% at 50% 34%, var(--accent-glow), transparent 72%),
+      radial-gradient(38% 48% at 28% 44%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 74%),
+      radial-gradient(36% 48% at 72% 40%, rgba(110, 152, 255, 0.11), transparent 74%);
+    filter: blur(26px);
+  }
+  .hero-ambient::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(to right, var(--line) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--line) 1px, transparent 1px);
+    background-size: 56px 56px;
+    mask-image: radial-gradient(ellipse 72% 52% at 50% 18%, rgba(0, 0, 0, 0.55), transparent 76%);
+    -webkit-mask-image: radial-gradient(ellipse 72% 52% at 50% 18%, rgba(0, 0, 0, 0.55), transparent 76%);
+    opacity: 0.55;
   }
   .hero .wrap { position: relative; z-index: 1; }
-  .hero-intro {
-    max-width: 740px;
+
+  .hero-center {
+    text-align: center;
+    max-width: 760px;
+    margin: 0 auto;
+    animation: heroIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  @keyframes heroIn {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .hero-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 14px 6px 10px;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--line-strong);
+    box-shadow: inset 0 1px 0 var(--glass-top);
+    font-size: 13.5px;
+    font-weight: 520;
+    color: var(--ink);
+    margin-bottom: 24px;
+  }
+  .hero-badge-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 12px var(--accent);
   }
   .hero h1 {
-    margin: 0;
-    font-size: clamp(38px, 6.2vw, 68px);
-    line-height: 1.04;
-    font-weight: 680;
-    letter-spacing: -0.036em;
+    margin: 0 auto;
+    font-size: clamp(40px, 6.4vw, 72px);
+    line-height: 1.03;
+    font-weight: 690;
+    letter-spacing: -0.04em;
+    max-width: 14.5ch;
     color: var(--ink-strong);
-    max-width: 15ch;
+  }
+  :root[data-theme="dark"] .hero h1 {
+    background: linear-gradient(180deg, #ffffff 34%, rgba(255, 255, 255, 0.68) 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
   }
   .hero-lede {
-    margin: 22px 0 0;
-    font-size: clamp(17px, 2vw, 20px);
-    line-height: 1.55;
+    margin: 22px auto 0;
+    font-size: clamp(17px, 2vw, 19.5px);
+    line-height: 1.56;
     color: var(--muted);
     max-width: 56ch;
   }
   .hero-actions {
-    margin-top: 28px;
+    margin-top: 30px;
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: 12px;
     flex-wrap: wrap;
   }
@@ -269,120 +374,176 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
-    height: 44px;
+    height: 46px;
     padding: 0 22px;
     border-radius: 999px;
     font-size: 15px;
-    font-weight: 560;
+    font-weight: 580;
     text-decoration: none;
     border: 1px solid transparent;
-    transition: transform 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
+    transition: transform 0.16s ease, background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
   }
   .btn:hover { transform: translateY(-1px); }
+  .btn svg { width: 16px; height: 16px; flex-shrink: 0; }
   .btn-primary {
     background: var(--accent);
     color: var(--accent-fg);
-    box-shadow: 0 10px 24px -10px var(--accent-ring);
+    box-shadow: 0 12px 32px -8px var(--accent-ring), inset 0 1px 0 rgba(255, 255, 255, 0.28);
   }
-  .btn-primary:hover { filter: brightness(0.95); }
+  .btn-primary:hover {
+    filter: brightness(1.04);
+    box-shadow: 0 16px 38px -8px var(--accent-ring), inset 0 1px 0 rgba(255, 255, 255, 0.34);
+  }
   .btn-secondary {
     background: var(--surface);
     color: var(--ink-strong);
     border-color: var(--line-strong);
+    box-shadow: inset 0 1px 0 var(--glass-top);
   }
-  .btn-secondary:hover { background: var(--surface-soft); }
-  .hero-note {
-    margin-top: 16px;
+  .btn-secondary:hover { background: var(--surface-hover); }
+  .hero-meta {
+    margin: 20px auto 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    flex-wrap: wrap;
     font-size: 13.5px;
     color: var(--subtle);
   }
+  .hero-meta span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
 
-  /* Product stage inside hero */
+  /* Glassy Hero Product Stage */
   .stage {
-    margin-top: 52px;
+    margin-top: 56px;
+    position: relative;
   }
   .stage-bar {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
+    gap: 14px;
     flex-wrap: wrap;
-    margin-bottom: 16px;
+    margin-bottom: 18px;
   }
-  .segmented {
+  .pill-tabs {
     display: inline-flex;
     flex-wrap: wrap;
     gap: 4px;
     padding: 4px;
-    border-radius: 12px;
-    background: var(--surface-soft);
+    border-radius: 999px;
+    background: var(--surface);
     border: 1px solid var(--line);
+    box-shadow: inset 0 1px 0 var(--glass-top);
   }
-  .seg-btn {
+  .pill-tab {
     border: 0;
     background: transparent;
     color: var(--muted);
-    font-size: 14px;
-    font-weight: 520;
+    font-size: 13.5px;
+    font-weight: 540;
     padding: 7px 14px;
-    border-radius: 8px;
-    transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+    border-radius: 999px;
+    transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
   }
-  .seg-btn:hover { color: var(--ink-strong); }
-  .seg-btn[aria-selected="true"] {
-    background: var(--surface);
+  .pill-tab:hover { color: var(--ink-strong); }
+  .pill-tab[aria-selected="true"] {
+    background: var(--surface-solid);
     color: var(--ink-strong);
-    box-shadow: 0 1px 3px rgba(24, 30, 54, 0.1);
+    box-shadow: 0 2px 10px -3px rgba(0, 0, 0, 0.35), 0 0 0 1px var(--line-strong);
+  }
+  :root[data-theme="light"] .pill-tab[aria-selected="true"] {
+    box-shadow: 0 2px 8px -2px rgba(19, 22, 36, 0.14), 0 0 0 1px var(--line);
   }
   .stage-caption {
-    font-size: 14px;
+    font-size: 13.5px;
     color: var(--muted);
   }
-  .browser-frame {
-    border-radius: var(--radius-lg);
-    border: 1px solid var(--line);
-    background: var(--surface);
-    box-shadow: var(--shadow-lg);
-    overflow: hidden;
+
+  .glass-bezel {
+    position: relative;
+    padding: 10px;
+    border-radius: var(--radius-xl);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.025));
+    box-shadow: var(--shadow-frame);
+  }
+  :root[data-theme="light"] .glass-bezel {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.56));
+  }
+  .glass-bezel::before {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    padding: 1px;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 42%, var(--line-strong)), var(--line) 42%, transparent 100%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+  }
+  .glass-glow {
+    position: relative;
+  }
+  .glass-glow::after {
+    content: "";
+    position: absolute;
+    left: 10%;
+    right: 10%;
+    top: -18px;
+    height: 120px;
+    background: radial-gradient(60% 100% at 50% 0%, var(--accent-glow), transparent 76%);
+    filter: blur(34px);
+    pointer-events: none;
+    z-index: -1;
   }
   .browser-viewport {
     position: relative;
-    background: var(--surface-soft);
-    aspect-ratio: 16 / 10;
+    border-radius: calc(var(--radius-xl) - 9px);
     overflow: hidden;
+    background: var(--surface-solid);
+    aspect-ratio: 16 / 10;
+    border: 1px solid var(--line);
   }
   .browser-viewport img {
     width: 100%;
     height: 100%;
     object-fit: cover;
     object-position: top left;
-    transition: opacity 0.22s ease;
   }
   .stage-panel[hidden] { display: none; }
 
-  /* Section cadence */
-  section[id], .stage[id] {
-    scroll-margin-top: 76px;
-  }
+  /* Section cadence (airy, layered, less boxy) */
+  section[id], .stage[id] { scroll-margin-top: 80px; }
   .section {
-    padding: 96px 0;
+    padding: 108px 0;
+    position: relative;
   }
-  .section-tight {
-    padding: 72px 0;
-  }
-  .section + .section {
-    border-top: 1px solid var(--line);
+  .section-divider {
+    height: 1px;
+    max-width: 1140px;
+    margin: 0 auto;
+    background: linear-gradient(90deg, transparent, var(--line-strong) 22%, var(--line-strong) 78%, transparent);
   }
   .section-head {
     max-width: 660px;
-    margin-bottom: 44px;
+    margin-bottom: 48px;
+  }
+  .section-head.is-center {
+    text-align: center;
+    margin-left: auto;
+    margin-right: auto;
   }
   .section-head h2 {
     margin: 0;
-    font-size: clamp(28px, 4vw, 42px);
-    line-height: 1.12;
-    font-weight: 660;
-    letter-spacing: -0.028em;
+    font-size: clamp(28px, 4.2vw, 44px);
+    line-height: 1.1;
+    font-weight: 670;
+    letter-spacing: -0.032em;
     color: var(--ink-strong);
   }
   .section-head p {
@@ -392,25 +553,79 @@
     color: var(--muted);
   }
 
-  /* Interactive Decision Sandbox (the signature centerpiece) */
-  .sandbox-stats {
+  /* Composable dashboard showcase strip */
+  .dash-showcase {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+  }
+  @media (max-width: 840px) {
+    .dash-showcase { grid-template-columns: minmax(0, 1fr); }
+  }
+  .dash-pane {
+    display: flex;
+    flex-direction: column;
     gap: 14px;
-    margin-bottom: 24px;
+    min-width: 0;
   }
-  @media (max-width: 760px) {
-    .sandbox-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  }
-  .stat-card {
+  .dash-frame {
+    padding: 8px;
+    border-radius: var(--radius-lg);
     background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    padding: 18px 20px;
-    box-shadow: var(--shadow-sm);
+    box-shadow: var(--shadow-card), inset 0 1px 0 var(--glass-top);
+    transition: border-color 0.2s ease, transform 0.2s ease;
+  }
+  .dash-frame:hover {
+    border-color: var(--line-strong);
+    transform: translateY(-2px);
+  }
+  .dash-frame img {
+    width: 100%;
+    border-radius: calc(var(--radius-lg) - 8px);
+    border: 1px solid var(--line);
+  }
+  .dash-copy h3 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 630;
+    color: var(--ink-strong);
+  }
+  .dash-copy p {
+    margin: 4px 0 0;
+    font-size: 14.5px;
+    color: var(--muted);
+    max-width: 54ch;
+  }
+
+  /* Interactive Decision Sandbox */
+  .metrics-rail {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    box-shadow: var(--shadow-card), inset 0 1px 0 var(--glass-top);
+    overflow: hidden;
+    margin-bottom: 24px;
+  }
+  @media (max-width: 780px) {
+    .metrics-rail { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  .metric-cell {
+    padding: 20px 22px;
+    position: relative;
+  }
+  .metric-cell + .metric-cell {
+    border-left: 1px solid var(--line);
+  }
+  @media (max-width: 780px) {
+    .metric-cell:nth-child(3) { border-left: 0; }
+    .metric-cell:nth-child(3),
+    .metric-cell:nth-child(4) { border-top: 1px solid var(--line); }
   }
   .stat-label {
-    font-size: 13.5px;
+    font-size: 13px;
     color: var(--muted);
     display: flex;
     align-items: center;
@@ -419,7 +634,7 @@
   }
   .stat-value {
     margin-top: 10px;
-    font-size: clamp(30px, 4vw, 38px);
+    font-size: clamp(28px, 3.8vw, 36px);
     line-height: 1;
     font-weight: 680;
     letter-spacing: -0.03em;
@@ -427,14 +642,14 @@
   }
   .stat-sub {
     margin-top: 8px;
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--subtle);
   }
   .pill-urgent {
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 600;
     color: var(--urgent);
     background: var(--urgent-soft);
@@ -446,7 +661,7 @@
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 600;
     color: var(--ok);
     background: var(--ok-soft);
@@ -459,11 +674,12 @@
     border-radius: 50%;
     background: var(--ok);
     display: inline-block;
+    flex-shrink: 0;
   }
 
   .sandbox-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.85fr);
+    grid-template-columns: minmax(0, 1.38fr) minmax(0, 0.82fr);
     gap: 24px;
     align-items: start;
   }
@@ -475,14 +691,14 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    margin-bottom: 12px;
+    margin-bottom: 14px;
   }
   .decision-group-title {
     display: flex;
     align-items: center;
     gap: 10px;
-    font-size: 16px;
-    font-weight: 640;
+    font-size: 15.5px;
+    font-weight: 630;
     color: var(--ink-strong);
   }
   .count-chip {
@@ -491,12 +707,12 @@
     justify-content: center;
     min-width: 24px;
     height: 22px;
-    padding: 0 7px;
+    padding: 0 8px;
     border-radius: 999px;
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 600;
     background: var(--surface-soft);
-    color: var(--muted);
+    color: var(--ink);
     border: 1px solid var(--line);
   }
   .reset-link {
@@ -504,9 +720,10 @@
     background: transparent;
     font-size: 13.5px;
     color: var(--accent-ink);
-    font-weight: 540;
-    padding: 4px 8px;
-    border-radius: 6px;
+    font-weight: 550;
+    padding: 5px 10px;
+    border-radius: 999px;
+    transition: background-color 0.15s ease;
   }
   .reset-link:hover { background: var(--accent-soft); }
 
@@ -515,27 +732,36 @@
     gap: 12px;
   }
   .d-card {
+    position: relative;
     background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    padding: 18px 20px;
-    box-shadow: var(--shadow-sm);
-    transition: border-color 0.16s ease, opacity 0.2s ease;
+    border-radius: var(--radius-lg);
+    padding: 20px 22px;
+    box-shadow: inset 0 1px 0 var(--glass-top);
+    transition: border-color 0.18s ease, background-color 0.18s ease, opacity 0.2s ease;
+  }
+  .d-card:hover {
+    border-color: var(--line-strong);
+    background: var(--surface-hover);
   }
   .d-card.is-urgent {
     border-color: var(--urgent-line);
-    background: linear-gradient(180deg, color-mix(in srgb, var(--urgent-soft) 45%, var(--surface)), var(--surface));
+    background: linear-gradient(180deg, color-mix(in srgb, var(--urgent-soft) 55%, transparent), var(--surface));
+  }
+  .d-card.is-urgent::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 18px;
+    bottom: 18px;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: var(--urgent);
   }
   .d-card.is-done {
-    opacity: 0.72;
-    background: var(--surface-soft);
+    opacity: 0.68;
+    background: transparent;
     border-color: var(--line);
-  }
-  .d-top {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 12px;
   }
   .d-title {
     margin: 0;
@@ -547,11 +773,11 @@
   .d-summary {
     margin: 6px 0 0;
     font-size: 14.5px;
-    line-height: 1.5;
+    line-height: 1.52;
     color: var(--muted);
   }
   .d-meta {
-    margin-top: 10px;
+    margin-top: 12px;
     display: flex;
     align-items: center;
     gap: 10px;
@@ -567,8 +793,8 @@
     font-weight: 540;
   }
   .agent-avatar {
-    width: 18px;
-    height: 18px;
+    width: 19px;
+    height: 19px;
     border-radius: 50%;
     font-size: 10.5px;
     font-weight: 700;
@@ -580,7 +806,7 @@
   }
   .relation-tag {
     font-size: 12px;
-    padding: 1px 8px;
+    padding: 2px 9px;
     border-radius: 999px;
     background: var(--surface-soft);
     border: 1px solid var(--line);
@@ -593,12 +819,13 @@
   }
   .d-details summary {
     font-size: 13.5px;
-    font-weight: 550;
+    font-weight: 540;
     color: var(--muted);
     list-style: none;
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 7px;
+    cursor: pointer;
   }
   .d-details summary::-webkit-details-marker { display: none; }
   .d-details summary::before {
@@ -608,7 +835,7 @@
     justify-content: center;
     width: 18px;
     height: 18px;
-    border-radius: 5px;
+    border-radius: 6px;
     background: var(--surface-soft);
     border: 1px solid var(--line);
     font-size: 13px;
@@ -618,8 +845,8 @@
   .d-details[open] summary::before { content: "-"; }
   .d-evidence {
     margin-top: 10px;
-    padding: 12px 14px;
-    border-radius: 10px;
+    padding: 13px 15px;
+    border-radius: 12px;
     background: var(--surface-soft);
     font-size: 13.5px;
     color: var(--muted);
@@ -628,7 +855,7 @@
   }
   .mini-metrics {
     display: flex;
-    gap: 18px;
+    gap: 20px;
     flex-wrap: wrap;
   }
   .mini-metrics strong {
@@ -653,11 +880,11 @@
     color: var(--ink-strong);
     font-size: 13.5px;
     font-weight: 550;
-    padding: 7px 13px;
-    border-radius: 9px;
-    transition: background-color 0.14s ease, border-color 0.14s ease;
+    padding: 7px 14px;
+    border-radius: 999px;
+    transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.14s ease;
   }
-  .act-btn:hover { background: var(--surface-soft); }
+  .act-btn:hover { background: var(--surface-hover); transform: translateY(-0.5px); }
   .act-btn.rec {
     background: var(--ink-strong);
     border-color: var(--ink-strong);
@@ -675,18 +902,18 @@
     flex: 1 1 180px;
     min-width: 0;
     height: 36px;
-    padding: 0 12px;
-    border-radius: 9px;
+    padding: 0 13px;
+    border-radius: 999px;
     border: 1px solid var(--line-strong);
-    background: var(--bg);
+    background: var(--bg-elevated);
     color: var(--ink-strong);
     font: inherit;
     font-size: 13.5px;
   }
   .d-result {
     margin-top: 12px;
-    padding: 10px 12px;
-    border-radius: 9px;
+    padding: 10px 14px;
+    border-radius: 12px;
     background: var(--ok-soft);
     color: var(--ok);
     font-size: 13.5px;
@@ -699,13 +926,12 @@
   }
   .d-result[hidden] { display: none; }
 
-  /* Contrast side card: Why not chat */
   .side-panel {
     background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    padding: 22px;
-    box-shadow: var(--shadow-sm);
+    border-radius: var(--radius-lg);
+    padding: 24px;
+    box-shadow: inset 0 1px 0 var(--glass-top);
   }
   .side-panel h3 {
     margin: 0;
@@ -721,8 +947,8 @@
   .chat-scroll {
     margin-top: 18px;
     padding: 16px;
-    border-radius: 12px;
-    background: var(--surface-soft);
+    border-radius: 14px;
+    background: var(--bg-elevated);
     border: 1px dashed var(--line-strong);
     display: grid;
     gap: 9px;
@@ -730,20 +956,19 @@
   .chat-msg {
     max-width: 88%;
     padding: 8px 12px;
-    border-radius: 12px 12px 12px 4px;
-    background: var(--surface);
+    border-radius: 14px 14px 14px 4px;
+    background: var(--surface-soft);
     border: 1px solid var(--line);
-    font-size: 13.5px;
+    font-size: 13px;
     color: var(--ink);
   }
   .chat-msg.me {
     justify-self: end;
-    border-radius: 12px 12px 4px 12px;
-    background: var(--surface-tint);
+    border-radius: 14px 14px 4px 14px;
   }
   .chat-msg.fade-1 { opacity: 0.72; }
-  .chat-msg.fade-2 { opacity: 0.48; }
-  .chat-msg.fade-3 { opacity: 0.28; }
+  .chat-msg.fade-2 { opacity: 0.45; }
+  .chat-msg.fade-3 { opacity: 0.25; }
   .chat-verdict {
     margin-top: 4px;
     font-size: 12.5px;
@@ -751,12 +976,12 @@
     text-align: center;
   }
   .delivery-feed {
-    margin-top: 18px;
-    padding-top: 16px;
+    margin-top: 20px;
+    padding-top: 18px;
     border-top: 1px solid var(--line);
   }
   .delivery-feed h4 {
-    margin: 0 0 10px;
+    margin: 0 0 12px;
     font-size: 13.5px;
     font-weight: 600;
     color: var(--ink-strong);
@@ -766,47 +991,66 @@
     margin: 0;
     padding: 0;
     display: grid;
-    gap: 8px;
+    gap: 10px;
     font-size: 13.5px;
     color: var(--muted);
   }
   .feed-list li {
     display: flex;
     align-items: baseline;
-    gap: 8px;
+    gap: 9px;
   }
 
-  /* Five intents ledger */
-  .intent-grid {
+  /* Five intents: sleek hairline ledger, not five chunky boxes */
+  .intent-ledger {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 14px;
-  }
-  @media (max-width: 960px) {
-    .intent-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  }
-  @media (max-width: 560px) {
-    .intent-grid { grid-template-columns: minmax(0, 1fr); }
-  }
-  .intent-card {
+    border-radius: var(--radius-lg);
     background: var(--surface);
     border: 1px solid var(--line);
-    border-top: 3px solid var(--line-strong);
-    border-radius: var(--radius-md);
-    padding: 20px;
+    box-shadow: var(--shadow-card), inset 0 1px 0 var(--glass-top);
+    overflow: hidden;
+  }
+  @media (max-width: 960px) {
+    .intent-ledger { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 560px) {
+    .intent-ledger { grid-template-columns: minmax(0, 1fr); }
+  }
+  .intent-col {
+    padding: 24px 22px;
     display: flex;
     flex-direction: column;
     gap: 8px;
+    position: relative;
+    transition: background-color 0.18s ease;
   }
-  .intent-card.is-decide { border-top-color: var(--accent); }
-  .intent-card.is-act { border-top-color: var(--ink-strong); }
-  .intent-card.is-know { border-top-color: var(--ok); }
-  .intent-card.is-track { border-top-color: #3b78b8; }
-  .intent-card.is-note { border-top-color: var(--subtle); }
+  .intent-col:hover { background: var(--surface-hover); }
+  .intent-col + .intent-col { border-left: 1px solid var(--line); }
+  @media (max-width: 960px) {
+    .intent-col + .intent-col { border-left: 0; }
+    .intent-col { border-bottom: 1px solid var(--line); }
+    .intent-col:nth-child(odd) { border-right: 1px solid var(--line); }
+    .intent-col:last-child { border-bottom: 0; }
+  }
+  @media (max-width: 560px) {
+    .intent-col:nth-child(odd) { border-right: 0; }
+  }
+  .intent-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    margin-bottom: 6px;
+  }
+  .intent-col.is-decide .intent-dot { background: var(--accent); box-shadow: 0 0 12px var(--accent-glow); }
+  .intent-col.is-act .intent-dot { background: var(--ink-strong); }
+  .intent-col.is-know .intent-dot { background: var(--ok); }
+  .intent-col.is-track .intent-dot { background: var(--info); }
+  .intent-col.is-note .intent-dot { background: var(--subtle); }
   .intent-name {
     font-size: 20px;
     font-weight: 680;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.024em;
     color: var(--ink-strong);
   }
   .intent-home {
@@ -814,66 +1058,67 @@
     font-weight: 560;
     color: var(--accent-ink);
   }
-  .intent-card p {
-    margin: 2px 0 0;
-    font-size: 14.5px;
-    line-height: 1.55;
-    color: var(--muted);
-  }
-  .lifecycle-strip {
-    margin-top: 24px;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 18px;
-    padding: 22px 24px;
-    border-radius: var(--radius-md);
-    background: var(--surface-soft);
-    border: 1px solid var(--line);
-  }
-  @media (max-width: 780px) {
-    .lifecycle-strip { grid-template-columns: minmax(0, 1fr); }
-  }
-  .lifecycle-item h3 {
-    margin: 0;
-    font-size: 15px;
-    font-weight: 630;
-    color: var(--ink-strong);
-  }
-  .lifecycle-item p {
-    margin: 6px 0 0;
+  .intent-col p {
+    margin: 4px 0 0;
     font-size: 14px;
     line-height: 1.55;
     color: var(--muted);
   }
 
-  /* Blocks & Components section (explanation first, then visuals + categorized palette) */
-  .blocks-explain {
+  .lifecycle-row {
+    margin-top: 36px;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 28px;
+  }
+  @media (max-width: 780px) {
+    .lifecycle-row { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+  }
+  .lifecycle-item {
+    padding-top: 18px;
+    border-top: 1px solid var(--line);
+  }
+  .lifecycle-item h3 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 630;
+    color: var(--ink-strong);
+  }
+  .lifecycle-item p {
+    margin: 6px 0 0;
+    font-size: 14.5px;
+    line-height: 1.58;
+    color: var(--muted);
+  }
+
+  /* Blocks & Component Palette */
+  .blocks-split {
+    display: grid;
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.28fr);
     gap: 44px;
     align-items: center;
   }
-  @media (max-width: 880px) {
-    .blocks-explain { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  @media (max-width: 900px) {
+    .blocks-split { grid-template-columns: minmax(0, 1fr); gap: 32px; }
   }
   .principle-list {
     list-style: none;
-    margin: 24px 0 0;
+    margin: 26px 0 0;
     padding: 0;
     display: grid;
-    gap: 14px;
+    gap: 16px;
   }
   .principle-list li {
     padding-left: 18px;
     position: relative;
-    font-size: 15.5px;
+    font-size: 15px;
     color: var(--muted);
   }
   .principle-list li::before {
     content: "";
     position: absolute;
     left: 0;
-    top: 10px;
+    top: 9px;
     width: 6px;
     height: 6px;
     border-radius: 50%;
@@ -881,54 +1126,51 @@
   }
   .principle-list strong { color: var(--ink-strong); font-weight: 620; }
 
-  .shot-card {
-    border-radius: var(--radius-md);
-    border: 1px solid var(--line);
+  .shot-shell {
+    padding: 10px;
+    border-radius: var(--radius-lg);
     background: var(--surface);
-    box-shadow: var(--shadow-md);
-    overflow: hidden;
+    border: 1px solid var(--line);
+    box-shadow: var(--shadow-card), inset 0 1px 0 var(--glass-top);
   }
   .shot-tabs {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 12px 16px;
-    border-bottom: 1px solid var(--line);
-    background: var(--surface-soft);
+    margin-bottom: 10px;
+    padding: 2px 4px;
     flex-wrap: wrap;
   }
-  .shot-pane[hidden] { display: none; }
-  .shot-pane img { width: 100%; height: auto; }
-  .shot-pane.is-tall {
-    background: var(--surface-soft);
-    display: flex;
-    justify-content: center;
-    padding: 16px;
-  }
-  .shot-pane.is-tall[hidden] { display: none; }
-  .shot-pane.is-tall img {
-    max-width: 440px;
-    width: 100%;
-    border-radius: 12px;
+  .shot-pane {
+    border-radius: calc(var(--radius-lg) - 10px);
+    overflow: hidden;
     border: 1px solid var(--line);
+    aspect-ratio: 16 / 10;
+    background: var(--surface-solid);
+  }
+  .shot-pane[hidden] { display: none; }
+  .shot-pane img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top left;
   }
 
-  .palette-wrap {
-    margin-top: 52px;
-  }
+  .palette-wrap { margin-top: 60px; }
   .palette-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 16px;
     flex-wrap: wrap;
-    margin-bottom: 18px;
+    margin-bottom: 20px;
   }
   .palette-head h3 {
     margin: 0;
-    font-size: 18px;
+    font-size: 19px;
     font-weight: 640;
+    letter-spacing: -0.02em;
     color: var(--ink-strong);
   }
   .palette-grid {
@@ -945,8 +1187,13 @@
   .block-tile {
     background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: 12px;
-    padding: 14px 16px;
+    border-radius: var(--radius-md);
+    padding: 15px 17px;
+    transition: border-color 0.16s ease, background-color 0.16s ease;
+  }
+  .block-tile:hover {
+    border-color: var(--line-strong);
+    background: var(--surface-hover);
   }
   .block-tile[hidden] { display: none; }
   .block-tile code {
@@ -957,38 +1204,48 @@
     font-size: 13px;
   }
   .block-tile p {
-    margin: 8px 0 0;
+    margin: 9px 0 0;
     font-size: 13.5px;
-    line-height: 1.45;
+    line-height: 1.48;
     color: var(--muted);
   }
 
-  /* Capabilities spotlight with optional screenshots + graceful fallback */
+  /* Capabilities Spotlight */
   .spotlight-grid {
     display: grid;
-    grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.15fr);
-    gap: 40px;
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.25fr);
+    gap: 36px;
     align-items: start;
   }
-  @media (max-width: 880px) {
+  @media (max-width: 900px) {
     .spotlight-grid { grid-template-columns: minmax(0, 1fr); gap: 28px; }
   }
   .feature-tabs {
     display: grid;
-    gap: 10px;
+    gap: 6px;
   }
   .feature-tab {
     text-align: left;
-    background: var(--surface);
-    border: 1px solid var(--line);
+    background: transparent;
+    border: 1px solid transparent;
     border-radius: var(--radius-md);
     padding: 18px 20px;
-    transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+    transition: border-color 0.16s ease, background-color 0.16s ease;
   }
-  .feature-tab:hover { border-color: var(--line-strong); }
+  .feature-tab:hover {
+    background: var(--surface);
+    border-color: var(--line);
+  }
   .feature-tab[aria-selected="true"] {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 1px var(--accent-ring), var(--shadow-sm);
+    background: var(--surface);
+    border-color: color-mix(in srgb, var(--accent) 55%, var(--line-strong));
+    box-shadow: inset 0 1px 0 var(--glass-top);
+  }
+  .feature-tab-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
   }
   .feature-tab h3 {
     margin: 0;
@@ -998,23 +1255,36 @@
   }
   .feature-tab p {
     margin: 6px 0 0;
-    font-size: 14.5px;
-    line-height: 1.5;
+    font-size: 14px;
+    line-height: 1.52;
     color: var(--muted);
   }
 
   .spotlight-stage {
     background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: var(--radius-lg);
-    padding: 24px;
-    box-shadow: var(--shadow-md);
+    border-radius: var(--radius-xl);
+    padding: 18px;
+    box-shadow: var(--shadow-card), inset 0 1px 0 var(--glass-top);
     min-width: 0;
   }
   .spotlight-panel[hidden] { display: none; }
+  .spotlight-shot {
+    border-radius: calc(var(--radius-xl) - 10px);
+    overflow: hidden;
+    border: 1px solid var(--line);
+    background: var(--surface-solid);
+    aspect-ratio: 16 / 10;
+  }
+  .spotlight-shot img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top left;
+  }
   .spotlight-list {
     list-style: none;
-    margin: 18px 0 0;
+    margin: 18px 4px 4px;
     padding: 0;
     display: grid;
     gap: 10px;
@@ -1023,206 +1293,292 @@
   }
   .spotlight-list strong { color: var(--ink-strong); font-weight: 610; }
 
-  /* Optional image frame with seamless fallback */
-  .opt-media {
-    position: relative;
-    border-radius: 12px;
+  /* Crafted glass visual for PWA / Push / Offline panel */
+  .pwa-stage {
+    border-radius: calc(var(--radius-xl) - 10px);
     border: 1px solid var(--line);
-    background: var(--surface-soft);
-    overflow: hidden;
+    background:
+      radial-gradient(60% 80% at 85% 15%, var(--accent-soft), transparent 65%),
+      var(--bg-elevated);
+    padding: 22px;
+    display: grid;
+    gap: 14px;
   }
-  .opt-media .opt-img {
-    display: none;
-    width: 100%;
-    height: auto;
+  .pwa-notif {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 14px 16px;
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    border: 1px solid var(--line-strong);
+    box-shadow: inset 0 1px 0 var(--glass-top);
   }
-  .opt-media.has-img .opt-img { display: block; }
-  .opt-media.has-img .opt-fallback { display: none; }
-  .opt-fallback {
-    padding: 20px;
-  }
-
-  /* Crafted fallbacks when optional screenshots are not yet present */
-  .mock-row {
+  .pwa-notif svg { width: 34px; height: 34px; border-radius: 9px; flex-shrink: 0; }
+  .pwa-notif-title {
+    font-size: 14px;
+    font-weight: 630;
+    color: var(--ink-strong);
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 11px 14px;
-    border-radius: 10px;
+  }
+  .pwa-notif-body {
+    font-size: 13.5px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+  .pwa-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  @media (max-width: 560px) {
+    .pwa-grid { grid-template-columns: minmax(0, 1fr); }
+  }
+  .pwa-card {
+    padding: 16px;
+    border-radius: var(--radius-md);
     background: var(--surface);
     border: 1px solid var(--line);
-    font-size: 13.5px;
+    display: grid;
+    gap: 10px;
   }
-  .mock-stack { display: grid; gap: 8px; }
-  .mock-head {
+  .pwa-card-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 12px;
+    gap: 8px;
     font-size: 13.5px;
-    font-weight: 600;
+    font-weight: 620;
     color: var(--ink-strong);
   }
-  .kbd {
-    font-family: var(--font-mono);
-    font-size: 12px;
-    padding: 2px 7px;
-    border-radius: 6px;
-    border: 1px solid var(--line-strong);
-    background: var(--surface);
-    color: var(--muted);
+  .pwa-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 11px;
+    border-radius: 10px;
+    background: var(--surface-soft);
+    font-size: 13px;
+    color: var(--ink);
+  }
+  .pwa-badge-queued {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--accent-ink);
+    background: var(--accent-soft);
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+
+  /* Live 13-accent + Custom interactive palette bar */
+  .accent-bar {
+    margin-top: 16px;
+    padding: 14px 16px;
+    border-radius: var(--radius-md);
+    background: var(--bg-elevated);
+    border: 1px solid var(--line);
+  }
+  .accent-bar-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink-strong);
+    flex-wrap: wrap;
+  }
+  .accent-bar-head span:last-child {
+    font-weight: 450;
+    color: var(--subtle);
   }
   .swatch-row {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 7px;
     flex-wrap: wrap;
-    margin-top: 14px;
   }
   .swatch {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 6px 11px;
+    padding: 5px 10px;
     border-radius: 999px;
     border: 1px solid var(--line);
     background: var(--surface);
-    font-size: 13px;
-    font-weight: 540;
+    font-size: 12.5px;
+    font-weight: 530;
     color: var(--ink);
+    transition: border-color 0.15s ease, background-color 0.15s ease;
   }
+  .swatch:hover { border-color: var(--line-strong); background: var(--surface-hover); }
   .swatch[aria-pressed="true"] {
     border-color: var(--accent);
     box-shadow: 0 0 0 1px var(--accent-ring);
+    color: var(--ink-strong);
   }
   .swatch-dot {
-    width: 11px;
-    height: 11px;
+    width: 10px;
+    height: 10px;
     border-radius: 50%;
     flex-shrink: 0;
   }
-
-  /* Mobile screenshots row inside Mobile & offline panel */
-  .mobile-pair {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 14px;
-  }
-  @media (max-width: 520px) {
-    .mobile-pair { grid-template-columns: minmax(0, 1fr); }
-  }
-  .phone-shell {
-    border-radius: 18px;
-    border: 1px solid var(--line);
-    background: var(--surface);
-    padding: 10px;
-    box-shadow: var(--shadow-sm);
-  }
-  .phone-shell img {
-    width: 100%;
-    border-radius: 12px;
-  }
-
-  /* Deep Indigo architectural band */
-  .indigo-band {
-    background: var(--indigo-band);
-    color: var(--indigo-ink);
-    padding: 96px 0;
+  .swatch-custom {
     position: relative;
-    overflow: clip;
+    cursor: pointer;
   }
-  .indigo-band::before {
-    content: "";
+  .swatch-custom input[type="color"] {
     position: absolute;
     inset: 0;
-    background: radial-gradient(45% 80% at 88% 12%, rgba(238, 125, 45, 0.16), transparent 62%);
+    opacity: 0;
+    width: 100%;
+    height: 100%;
+    cursor: pointer;
+  }
+  .swatch-dot-rainbow {
+    background: conic-gradient(#ee7d2d, #e0b83d, #4cc984, #45c7bc, #5ba8f6, #b089ff, #ef7ec8, #ee7d2d);
+  }
+
+  /* Architecture Principles Band */
+  .arch-band {
+    position: relative;
+    padding: 104px 0;
+    background: #0c0e16;
+    color: #f3f5fb;
+    overflow: clip;
+  }
+  .arch-band::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: -120px;
+    width: 920px;
+    height: 320px;
+    transform: translateX(-50%);
+    background: radial-gradient(50% 60% at 50% 40%, var(--accent-glow), transparent 74%);
+    filter: blur(36px);
     pointer-events: none;
   }
-  .indigo-band .wrap { position: relative; z-index: 1; }
-  .indigo-band .section-head h2 { color: var(--indigo-ink); }
-  .indigo-band .section-head p { color: var(--indigo-muted); }
+  .arch-band .wrap { position: relative; z-index: 1; }
+  .arch-band .section-head h2 { color: #f7f8fc; }
+  .arch-band .section-head p { color: #9ca4bc; }
   .truth-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 18px;
+    gap: 1px;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: var(--radius-xl);
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.09);
   }
   @media (max-width: 720px) {
     .truth-grid { grid-template-columns: minmax(0, 1fr); }
   }
   .truth-card {
-    background: var(--indigo-card);
-    border: 1px solid var(--indigo-line);
-    border-radius: var(--radius-md);
-    padding: 24px;
+    background: #10131e;
+    padding: 30px 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
   }
+  .truth-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: var(--accent-ink);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 4px;
+  }
+  .truth-icon svg { width: 18px; height: 18px; }
   .truth-card h3 {
     margin: 0;
     font-size: 18px;
     font-weight: 630;
-    color: var(--indigo-ink);
+    color: #f7f8fc;
   }
   .truth-card p {
-    margin: 8px 0 0;
+    margin: 0;
     font-size: 15px;
     line-height: 1.6;
-    color: var(--indigo-muted);
+    color: #9ca4bc;
   }
 
-  /* Bottom section: Plain explanation + Onboarding steps + Docker */
+  /* Onboarding + Snippets */
   .onboard-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-    gap: 44px;
+    grid-template-columns: minmax(0, 0.96fr) minmax(0, 1.04fr);
+    gap: 48px;
     align-items: start;
   }
-  @media (max-width: 880px) {
-    .onboard-grid { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  @media (max-width: 900px) {
+    .onboard-grid { grid-template-columns: minmax(0, 1fr); gap: 36px; }
   }
   .steps-list {
     list-style: none;
     margin: 0;
     padding: 0;
     display: grid;
-    gap: 20px;
+    gap: 24px;
+    position: relative;
+  }
+  .steps-list::before {
+    content: "";
+    position: absolute;
+    left: 17px;
+    top: 22px;
+    bottom: 22px;
+    width: 1px;
+    background: linear-gradient(180deg, var(--accent-ring), var(--line));
   }
   .step-item {
     display: grid;
     grid-template-columns: 36px minmax(0, 1fr);
-    gap: 16px;
+    gap: 18px;
     align-items: start;
+    position: relative;
   }
   .step-num {
     width: 36px;
     height: 36px;
-    border-radius: 10px;
-    background: var(--accent-soft);
+    border-radius: 999px;
+    background: var(--bg);
+    border: 1px solid var(--accent-ring);
     color: var(--accent-ink);
-    font-weight: 700;
-    font-size: 15px;
+    font-weight: 680;
+    font-size: 14px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    box-shadow: 0 0 18px -4px var(--accent-glow);
   }
   .step-item h3 {
-    margin: 2px 0 0;
+    margin: 4px 0 0;
     font-size: 16.5px;
     font-weight: 640;
     color: var(--ink-strong);
   }
   .step-item p {
-    margin: 5px 0 0;
+    margin: 6px 0 0;
     font-size: 14.5px;
-    line-height: 1.55;
+    line-height: 1.58;
     color: var(--muted);
   }
 
   .code-card {
-    background: #171b2d;
+    background: #0d1019;
     color: #edf0f7;
-    border-radius: var(--radius-md);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    box-shadow: var(--shadow-md);
+    border-radius: var(--radius-lg);
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    box-shadow: var(--shadow-card), inset 0 1px 0 rgba(255, 255, 255, 0.08);
     overflow: hidden;
     min-width: 0;
   }
@@ -1231,9 +1587,9 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    padding: 10px 14px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-    background: rgba(255, 255, 255, 0.03);
+    padding: 12px 16px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.025);
     flex-wrap: wrap;
   }
   .code-tabs {
@@ -1243,52 +1599,80 @@
   .code-tab {
     border: 0;
     background: transparent;
-    color: #9da5bf;
+    color: #939bb5;
     font-size: 13px;
     font-weight: 540;
-    padding: 5px 10px;
-    border-radius: 7px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    transition: background-color 0.15s ease, color 0.15s ease;
   }
+  .code-tab:hover { color: #ffffff; }
   .code-tab[aria-selected="true"] {
     background: rgba(255, 255, 255, 0.11);
     color: #ffffff;
   }
   .copy-btn {
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    background: transparent;
-    color: #dce1f0;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.04);
+    color: #e4e8f4;
     font-size: 12.5px;
     font-weight: 550;
-    padding: 4px 11px;
-    border-radius: 7px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
   }
-  .copy-btn:hover { background: rgba(255, 255, 255, 0.08); }
+  .copy-btn:hover { background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.28); }
+  .snippet-hint {
+    padding: 10px 20px;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: #aeb6cf;
+    background: rgba(240, 132, 56, 0.08);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  }
+  .snippet-hint[hidden] { display: none; }
+  .snippet-hint code {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.12);
+    color: #f8ab6e;
+    font-size: 12px;
+  }
   .code-card pre {
     margin: 0;
     padding: 20px;
     overflow-x: auto;
-    font: 400 13.5px/1.68 var(--font-mono);
+    font: 400 13px/1.68 var(--font-mono);
     max-width: 100%;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .code-card pre#snippet-compose {
+    white-space: pre;
+    word-break: normal;
   }
   .code-card pre[hidden] { display: none; }
-  .tok-c { color: #8c96b8; }
-  .tok-k { color: #9fc2ff; }
-  .tok-s { color: #f6ad6d; }
+  .tok-c { color: #7e88a8; }
+  .tok-k { color: #9ec0ff; }
+  .tok-s { color: #f7ab6d; }
 
+  /* Closing Banner */
   .banner-closing {
-    margin-top: 64px;
-    border-radius: var(--radius-lg);
+    margin-top: 84px;
+    border-radius: var(--radius-xl);
     border: 1px solid var(--line);
     background: var(--surface);
     overflow: hidden;
-    box-shadow: var(--shadow-sm);
+    box-shadow: var(--shadow-card), inset 0 1px 0 var(--glass-top);
   }
   .banner-closing img {
     width: 100%;
     height: auto;
   }
   .banner-foot {
-    padding: 26px 28px;
+    padding: 28px 32px;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -1297,13 +1681,13 @@
   }
   .banner-foot h3 {
     margin: 0;
-    font-size: 22px;
-    font-weight: 660;
-    letter-spacing: -0.02em;
+    font-size: 24px;
+    font-weight: 670;
+    letter-spacing: -0.025em;
     color: var(--ink-strong);
   }
   .banner-foot p {
-    margin: 4px 0 0;
+    margin: 5px 0 0;
     font-size: 15px;
     color: var(--muted);
   }
@@ -1311,7 +1695,7 @@
   /* Footer */
   .site-footer {
     border-top: 1px solid var(--line);
-    padding: 32px 0 44px;
+    padding: 34px 0 48px;
     font-size: 14px;
     color: var(--muted);
   }
@@ -1325,21 +1709,25 @@
   .footer-links {
     display: flex;
     align-items: center;
-    gap: 20px;
+    gap: 22px;
     flex-wrap: wrap;
   }
-  .footer-links a { text-decoration: none; }
+  .footer-links a { text-decoration: none; transition: color 0.15s ease; }
   .footer-links a:hover { color: var(--ink-strong); }
 
-  /* Mobile polish at 390px */
-  @media (max-width: 520px) {
+  /* Mobile polish down to 390px */
+  @media (max-width: 560px) {
     .wrap { padding: 0 18px; }
-    .hero { padding: 48px 0 60px; }
-    .section { padding: 64px 0; }
-    .indigo-band { padding: 64px 0; }
-    .spotlight-stage { padding: 18px; }
-    .banner-foot { padding: 20px; }
+    .hero { padding: 54px 0 68px; }
+    .section { padding: 72px 0; }
+    .arch-band { padding: 72px 0; }
+    .glass-bezel { padding: 6px; border-radius: 20px; }
+    .browser-viewport { border-radius: 14px; }
+    .spotlight-stage { padding: 14px; border-radius: 20px; }
+    .banner-foot { padding: 22px; }
     .nav-pill { padding: 0 12px; font-size: 13.5px; }
+    .pill-tabs { border-radius: 16px; }
+    .pill-tab { padding: 6px 10px; font-size: 12.5px; }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -1373,8 +1761,7 @@
     <div class="header-actions">
       <button class="icon-btn" id="themeToggle" type="button" aria-label="Switch color theme" title="Switch light or dark theme">
         <svg id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="4"/>
-          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z"/>
         </svg>
       </button>
       <a class="nav-pill" href="https://github.com/kyjus25/confucius">GitHub</a>
@@ -1384,47 +1771,94 @@
 
 <main>
   <section class="hero">
+    <div class="hero-ambient" aria-hidden="true"></div>
     <div class="wrap">
-      <div class="hero-intro">
+      <div class="hero-center">
+        <div class="hero-badge">
+          <span class="hero-badge-dot" aria-hidden="true"></span>
+          <span>Self-hosted decision inbox and life dashboard</span>
+        </div>
         <h1>Your agents push cards. You decide.</h1>
-        <p class="hero-lede">A self-hosted decision inbox and life dashboard for people who run AI agents. Agents send typed components instead of chat walls, nothing clears until you answer, snooze, or dismiss it, and your answer wakes the agent back with tracked delivery.</p>
+        <p class="hero-lede">A calm command center for people who run AI agents. Agents send structured blocks instead of chat walls, nothing clears until you answer, snooze, or dismiss it, and your decision wakes the agent back with tracked delivery.</p>
         <div class="hero-actions">
           <a class="btn btn-primary" href="#start">Self-host with Docker</a>
           <a class="btn btn-secondary" href="https://github.com/kyjus25/confucius">View source on GitHub</a>
         </div>
-        <p class="hero-note">Single Docker container, SQLite in a volume, Bun and TanStack Start, 410 passing tests.</p>
+        <div class="hero-meta">
+          <span>One Docker container</span>
+          <span>SQLite in a volume</span>
+          <span>Bun + TanStack Start</span>
+          <span class="tabular">450 tests</span>
+        </div>
       </div>
 
-      <div class="stage" id="views">
+      <div class="stage glass-glow" id="views">
         <div class="stage-bar">
-          <div class="segmented" role="tablist" aria-label="Confucius views">
-            <button class="seg-btn" role="tab" aria-selected="true" aria-controls="view-dashboard" id="tab-dashboard" type="button">Dashboard</button>
-            <button class="seg-btn" role="tab" aria-selected="false" aria-controls="view-inbox" id="tab-inbox" type="button">Inbox</button>
-            <button class="seg-btn" role="tab" aria-selected="false" aria-controls="view-board" id="tab-board" type="button">Board</button>
-            <button class="seg-btn" role="tab" aria-selected="false" aria-controls="view-calendar" id="tab-calendar" type="button">Calendar</button>
+          <div class="pill-tabs" role="tablist" aria-label="Confucius views">
+            <button class="pill-tab" role="tab" aria-selected="true" aria-controls="view-dashboard" id="tab-dashboard" type="button">Dashboard</button>
+            <button class="pill-tab" role="tab" aria-selected="false" aria-controls="view-widgets" id="tab-widgets" type="button">Charts &amp; stats</button>
+            <button class="pill-tab" role="tab" aria-selected="false" aria-controls="view-inbox" id="tab-inbox" type="button">Inbox</button>
+            <button class="pill-tab" role="tab" aria-selected="false" aria-controls="view-board" id="tab-board" type="button">Board</button>
+            <button class="pill-tab" role="tab" aria-selected="false" aria-controls="view-calendar" id="tab-calendar" type="button">Calendar</button>
           </div>
-          <span class="stage-caption" id="stageCaption">Morning digest, urgent banner, stat cards, and grouped decisions.</span>
+          <span class="stage-caption" id="stageCaption">Morning digest, urgent banner, stat cards, open decisions, and Your day.</span>
         </div>
 
-        <div class="browser-frame">
+        <div class="glass-bezel">
           <div class="browser-viewport">
             <div class="stage-panel" id="view-dashboard" role="tabpanel" aria-labelledby="tab-dashboard">
-              <img src="assets/screenshots/dashboard.webp" alt="Confucius dashboard showing greeting, urgent banner, big-number stat cards, grouped Needs your decision list, and your day" width="2200" height="1375">
+              <img src="assets/screenshots/dashboard.webp" alt="Confucius dashboard showing greeting, urgent banner, big-number stat cards, grouped Needs your decision list, and Your day" width="2160" height="1350">
+            </div>
+            <div class="stage-panel" id="view-widgets" role="tabpanel" aria-labelledby="tab-widgets" hidden>
+              <img src="assets/screenshots/dashboard-widgets.webp" alt="Confucius composable dashboard with full-width daily calories chart, two-thirds weight trend, and one-third daily steps stat card" width="2160" height="1350" loading="lazy">
             </div>
             <div class="stage-panel" id="view-inbox" role="tabpanel" aria-labelledby="tab-inbox" hidden>
-              <img src="assets/screenshots/inbox.webp" alt="Confucius inbox list grouped chronologically by Today and Needs review with filters by intent, agent, and tag" width="2200" height="1375" loading="lazy">
+              <img src="assets/screenshots/inbox.webp" alt="Confucius inbox list grouped chronologically by Today and Needs review with filters by intent, agent, and tag" width="2160" height="1350" loading="lazy">
             </div>
             <div class="stage-panel" id="view-board" role="tabpanel" aria-labelledby="tab-board" hidden>
-              <img src="assets/screenshots/board.webp" alt="Confucius board view with Needs review, Responded, Snoozed, and Done columns" width="2200" height="1375" loading="lazy">
+              <img src="assets/screenshots/board.webp" alt="Confucius board view with Needs review, Responded, Snoozed, and Done columns" width="2160" height="1350" loading="lazy">
             </div>
             <div class="stage-panel" id="view-calendar" role="tabpanel" aria-labelledby="tab-calendar" hidden>
-              <img src="assets/screenshots/calendar.webp" alt="Confucius calendar showing real events and deadlines, each linked back to its source card" width="2200" height="1375" loading="lazy">
+              <img src="assets/screenshots/calendar.webp" alt="Confucius calendar showing real events and deadlines, each linked back to its source card" width="2160" height="1350" loading="lazy">
             </div>
           </div>
         </div>
       </div>
     </div>
   </section>
+
+  <div class="section-divider" aria-hidden="true"></div>
+
+  <section class="section" id="dashboard-widgets">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>A life dashboard composed by your agents.</h2>
+        <p>Beyond the decision queue, agents mirror health trends, project runs, upcoming trips, and weekly logs into track cards. Built-in layout steering pairs full-width charts, two-thirds trends, dated agendas, and rows of three stat cards without walls of uniform boxes.</p>
+      </div>
+      <div class="dash-showcase">
+        <div class="dash-pane">
+          <div class="dash-frame">
+            <img src="assets/screenshots/dashboard-widgets.webp" alt="Composable dashboard widgets with full-width daily calories line chart, two-thirds weight trend, and one-third daily steps stat" width="2160" height="1350" loading="lazy">
+          </div>
+          <div class="dash-copy">
+            <h3>Full-width charts and paired stats</h3>
+            <p>Lead with a <code>full</code> trend chart, then pair a <code>two-thirds</code> curve alongside a compact <code>third</code> metric card.</p>
+          </div>
+        </div>
+        <div class="dash-pane">
+          <div class="dash-frame">
+            <img src="assets/screenshots/dashboard-widgets-2.webp" alt="Composable dashboard widgets showing home server timeline, upcoming shows and trips agenda, and a row of three stat and progress cards" width="2160" height="1350" loading="lazy">
+          </div>
+          <div class="dash-copy">
+            <h3>Timelines, dated agendas, and progress rows</h3>
+            <p>Combine event timelines and upcoming dates with a three-across row of reading goals, batch progress, and logged hours.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="section-divider" aria-hidden="true"></div>
 
   <section class="section" id="try">
     <div class="wrap">
@@ -1433,26 +1867,26 @@
         <p>Every open card stays counted until you answer it, snooze it, or dismiss it with a reason. Expand a card for evidence, then pick an action to watch the queue and wake delivery update.</p>
       </div>
 
-      <div class="sandbox-stats" aria-label="Live decision summary">
-        <div class="stat-card">
+      <div class="metrics-rail" aria-label="Live decision summary">
+        <div class="metric-cell">
           <div class="stat-label">
             <span>Open decisions</span>
             <span class="pill-urgent" id="urgentBadge">1 urgent</span>
           </div>
           <div class="stat-value tabular" id="statOpen">3</div>
-          <div class="stat-sub" id="statOpenSub">2 waiting today</div>
+          <div class="stat-sub" id="statOpenSub">3 waiting for review</div>
         </div>
-        <div class="stat-card">
+        <div class="metric-cell">
           <div class="stat-label"><span>Answered today</span></div>
           <div class="stat-value tabular" id="statAnswered">1</div>
           <div class="stat-sub" id="statAnsweredSub">All wake pings delivered</div>
         </div>
-        <div class="stat-card">
+        <div class="metric-cell">
           <div class="stat-label"><span>Snoozed</span></div>
           <div class="stat-value tabular" id="statSnoozed">1</div>
           <div class="stat-sub">Returns on its date</div>
         </div>
-        <div class="stat-card">
+        <div class="metric-cell">
           <div class="stat-label">
             <span>Delivery</span>
             <span class="pill-ok"><span class="live-dot"></span>Live</span>
@@ -1474,12 +1908,8 @@
 
           <div class="decision-list" id="decisionList">
             <article class="d-card is-urgent" data-card-id="renewal" data-urgent="true" data-agent="Sage">
-              <div class="d-top">
-                <div>
-                  <h3 class="d-title">Approve $240 backup server renewal before midnight</h3>
-                  <p class="d-summary">The card on file expired in November, so auto-renew will fail tonight. Sage recommends renewing rather than migrating.</p>
-                </div>
-              </div>
+              <h3 class="d-title">Approve $240 backup server renewal before midnight</h3>
+              <p class="d-summary">The card on file expired in November, so auto-renew will fail tonight. Sage recommends renewing rather than migrating.</p>
               <div class="d-meta">
                 <span class="agent-tag"><span class="agent-avatar">S</span>Sage</span>
                 <span>2h ago</span>
@@ -1509,12 +1939,8 @@
             </article>
 
             <article class="d-card" data-card-id="pr75" data-urgent="false" data-agent="Atlas">
-              <div class="d-top">
-                <div>
-                  <h3 class="d-title">Hold merge on Relay PR #75 while auth test fails</h3>
-                  <p class="d-summary">45 of 46 checks pass. The token rotation test failed twice in a row, so Atlas flagged it as a real regression.</p>
-                </div>
-              </div>
+              <h3 class="d-title">Hold merge on Relay PR #75 while auth test fails</h3>
+              <p class="d-summary">45 of 46 checks pass. The token rotation test failed twice in a row, so Atlas flagged it as a real regression.</p>
               <div class="d-meta">
                 <span class="agent-tag"><span class="agent-avatar">A</span>Atlas</span>
                 <span>4h ago</span>
@@ -1539,12 +1965,8 @@
             </article>
 
             <article class="d-card" data-card-id="northwind" data-urgent="false" data-agent="Wren">
-              <div class="d-top">
-                <div>
-                  <h3 class="d-title">Log 4.75 hours to Northwind ticket NW-1896</h3>
-                  <p class="d-summary">Commits ran from 9:40 AM to 3:15 PM with a 45-minute lunch on your calendar. Confirm the hours before Wren files the entry.</p>
-                </div>
-              </div>
+              <h3 class="d-title">Log 4.75 hours to Northwind ticket NW-1896</h3>
+              <p class="d-summary">Commits ran from 9:40 AM to 3:15 PM with a 45-minute lunch on your calendar. Confirm the hours before Wren files the entry.</p>
               <div class="d-meta">
                 <span class="agent-tag"><span class="agent-avatar">W</span>Wren</span>
                 <span>5h ago</span>
@@ -1593,6 +2015,8 @@
     </div>
   </section>
 
+  <div class="section-divider" aria-hidden="true"></div>
+
   <section class="section" id="intents">
     <div class="wrap">
       <div class="section-head">
@@ -1600,35 +2024,40 @@
         <p>Every item in Confucius is a card. Its intent decides where it lives, while urgency decides how loud it appears. The two never fight.</p>
       </div>
 
-      <div class="intent-grid">
-        <div class="intent-card is-decide">
+      <div class="intent-ledger">
+        <div class="intent-col is-decide">
+          <span class="intent-dot" aria-hidden="true"></span>
           <div class="intent-name">decide</div>
           <div class="intent-home">Inbox decisions</div>
           <p>A choice is waiting on you, with options, a recommendation, and a custom answer on every question.</p>
         </div>
-        <div class="intent-card is-act">
+        <div class="intent-col is-act">
+          <span class="intent-dot" aria-hidden="true"></span>
           <div class="intent-name">act</div>
           <div class="intent-home">Inbox attention</div>
           <p>Something needs your hands rather than an opinion. It stays visible until you finish it.</p>
         </div>
-        <div class="intent-card is-know">
+        <div class="intent-col is-know">
+          <span class="intent-dot" aria-hidden="true"></span>
           <div class="intent-name">know</div>
           <div class="intent-home">Quiet FYI</div>
           <p>Worth seeing, nothing owed. Opening it acknowledges it so it clears cleanly out of your way.</p>
         </div>
-        <div class="intent-card is-track">
+        <div class="intent-col is-track">
+          <span class="intent-dot" aria-hidden="true"></span>
           <div class="intent-name">track</div>
           <div class="intent-home">Life dashboard</div>
           <p>Your standing picture for today, projects, trips, and habits. Agents refresh it in place.</p>
         </div>
-        <div class="intent-card is-note">
+        <div class="intent-col is-note">
+          <span class="intent-dot" aria-hidden="true"></span>
           <div class="intent-name">note</div>
           <div class="intent-home">Calendar provenance</div>
           <p>Gives dates and events a source record in search, calendar, and history without cluttering the inbox.</p>
         </div>
       </div>
 
-      <div class="lifecycle-strip">
+      <div class="lifecycle-row">
         <div class="lifecycle-item">
           <h3>Expiry is marked, never auto-cleared</h3>
           <p>When a deadline passes, Confucius marks and groups the card as expired instead of silently sweeping it away.</p>
@@ -1645,9 +2074,11 @@
     </div>
   </section>
 
+  <div class="section-divider" aria-hidden="true"></div>
+
   <section class="section" id="blocks">
     <div class="wrap">
-      <div class="blocks-explain">
+      <div class="blocks-split">
         <div>
           <div class="section-head" style="margin-bottom:0">
             <h2>Typed blocks instead of text walls.</h2>
@@ -1655,24 +2086,24 @@
           </div>
           <ul class="principle-list">
             <li><strong>Progressive disclosure by default.</strong> Summary and stats appear up front; logs, diffs, and background live inside clean accordions.</li>
-            <li><strong>Brevity baked into <code>/api/guide</code>.</strong> Agents get concrete field targets and advisory warnings when a card turns into a prose essay.</li>
+            <li><strong>Brevity baked into <code>/api/guide</code>.</strong> Agents get concrete field targets, dashboard span steering, and advisory warnings when a card turns into prose.</li>
             <li><strong>Multi-step answers, one confirm.</strong> Cards with several questions become a calm stepper with back, edit, and a final plain-English confirmation.</li>
           </ul>
         </div>
 
-        <div class="shot-card">
+        <div class="shot-shell">
           <div class="shot-tabs">
-            <div class="segmented" role="tablist" aria-label="Block views">
-              <button class="seg-btn" role="tab" aria-selected="true" aria-controls="shot-components" id="tab-components" type="button">Component library</button>
-              <button class="seg-btn" role="tab" aria-selected="false" aria-controls="shot-stepper" id="tab-stepper" type="button">Card detail</button>
+            <div class="pill-tabs" role="tablist" aria-label="Block views">
+              <button class="pill-tab" role="tab" aria-selected="true" aria-controls="shot-components" id="tab-components" type="button">Component library</button>
+              <button class="pill-tab" role="tab" aria-selected="false" aria-controls="shot-stepper" id="tab-stepper" type="button">Card detail</button>
             </div>
-            <span class="stage-caption" style="font-size:13px">Versioned JSON schema</span>
+            <span class="stage-caption">Versioned JSON schema</span>
           </div>
           <div class="shot-pane" id="shot-components" role="tabpanel" aria-labelledby="tab-components">
-            <img src="assets/screenshots/components.webp" alt="Confucius component library displaying stat_row, table, timeline, checklist, and diff blocks" width="2200" height="1270" loading="lazy">
+            <img src="assets/screenshots/components.webp" alt="Confucius component library displaying stat_row, table, timeline, checklist, and diff blocks" width="2160" height="1350" loading="lazy">
           </div>
-          <div class="shot-pane is-tall" id="shot-stepper" role="tabpanel" aria-labelledby="tab-stepper" hidden>
-            <img src="assets/screenshots/stepper.webp" alt="Confucius card detail drawer showing summary, attachment preview, agent recommendation, and decision options" width="1420" height="1800" loading="lazy">
+          <div class="shot-pane" id="shot-stepper" role="tabpanel" aria-labelledby="tab-stepper" hidden>
+            <img src="assets/screenshots/stepper.webp" alt="Confucius card detail drawer showing summary, agent recommendation, structured details, and decision actions" width="2160" height="1350" loading="lazy">
           </div>
         </div>
       </div>
@@ -1680,12 +2111,12 @@
       <div class="palette-wrap">
         <div class="palette-head">
           <h3>Component palette</h3>
-          <div class="segmented" role="tablist" aria-label="Filter components by category">
-            <button class="seg-btn" role="tab" aria-selected="true" data-cat="all" type="button">All (20)</button>
-            <button class="seg-btn" role="tab" aria-selected="false" data-cat="numbers" type="button">Numbers</button>
-            <button class="seg-btn" role="tab" aria-selected="false" data-cat="evidence" type="button">Evidence</button>
-            <button class="seg-btn" role="tab" aria-selected="false" data-cat="interactive" type="button">Interactive</button>
-            <button class="seg-btn" role="tab" aria-selected="false" data-cat="time" type="button">Time and place</button>
+          <div class="pill-tabs" role="tablist" aria-label="Filter components by category">
+            <button class="pill-tab" role="tab" aria-selected="true" data-cat="all" type="button">All (20)</button>
+            <button class="pill-tab" role="tab" aria-selected="false" data-cat="numbers" type="button">Numbers</button>
+            <button class="pill-tab" role="tab" aria-selected="false" data-cat="evidence" type="button">Evidence</button>
+            <button class="pill-tab" role="tab" aria-selected="false" data-cat="interactive" type="button">Interactive</button>
+            <button class="pill-tab" role="tab" aria-selected="false" data-cat="time" type="button">Time and place</button>
           </div>
         </div>
 
@@ -1718,6 +2149,8 @@
     </div>
   </section>
 
+  <div class="section-divider" aria-hidden="true"></div>
+
   <section class="section" id="capabilities">
     <div class="wrap">
       <div class="section-head">
@@ -1728,109 +2161,144 @@
       <div class="spotlight-grid">
         <div class="feature-tabs" role="tablist" aria-label="Platform capabilities">
           <button class="feature-tab" role="tab" aria-selected="true" aria-controls="cap-agents" id="ftab-agents" type="button">
-            <h3>Agent directory, webhooks, and search</h3>
-            <p>Scoped API keys with revocation, signed wake delivery logs, idempotency keys, and Cmd-K full-text search.</p>
+            <div class="feature-tab-head">
+              <h3>Agents, keys, and signed webhooks</h3>
+            </div>
+            <p>Full-width agent directory with scoped keys, instant revocation, test push, idempotency, and HMAC-signed delivery logs.</p>
           </button>
+
+          <button class="feature-tab" role="tab" aria-selected="false" aria-controls="cap-search" id="ftab-search" type="button">
+            <div class="feature-tab-head">
+              <h3>Instant command search</h3>
+              <kbd>Cmd K</kbd>
+            </div>
+            <p>Full-text search across every card, decision, and agent with live filters for intent, status, and source.</p>
+          </button>
+
           <button class="feature-tab" role="tab" aria-selected="false" aria-controls="cap-mobile" id="ftab-mobile" type="button">
-            <h3>PWA, Web Push, and offline queue</h3>
-            <p>Install to your phone, opt in to urgent push alerts, preview attachments, and decide offline with queued sync.</p>
+            <div class="feature-tab-head">
+              <h3>PWA, Web Push, and offline queue</h3>
+            </div>
+            <p>Install to your phone or dock, opt in to privacy-preserving push alerts, and queue decisions cleanly while offline.</p>
           </button>
+
           <button class="feature-tab" role="tab" aria-selected="false" aria-controls="cap-settings" id="ftab-settings" type="button">
-            <h3>Themes, accents, and safe backups</h3>
-            <p>Light, dark, or auto mode with seven accent palettes, plus export and restore with dry-run and rollback.</p>
+            <div class="feature-tab-head">
+              <h3>Settings, 13 accents, and safe backups</h3>
+            </div>
+            <p>Sub-navigated Settings with light, dark, and auto modes, 13 accent presets plus Custom, and two-step backup restore.</p>
           </button>
         </div>
 
         <div class="spotlight-stage">
           <div class="spotlight-panel" id="cap-agents" role="tabpanel" aria-labelledby="ftab-agents">
-            <div class="opt-media" id="media-agents">
-              <img class="opt-img" src="assets/screenshots/agents.webp" alt="Confucius agent directory showing Sage, Atlas, Wren, and Orin with scopes, card counts, and key revoke controls" loading="lazy" onload="this.parentElement.classList.add('has-img')" onerror="this.remove()">
-              <div class="opt-fallback">
-                <div class="mock-head">
-                  <span>Agent directory and search</span>
-                  <span class="kbd">Cmd K</span>
-                </div>
-                <div class="mock-stack">
-                  <div class="mock-row">
-                    <span><strong>Sage</strong> (cards:write, wake:signed)</span>
-                    <span class="pill-ok">Active</span>
-                  </div>
-                  <div class="mock-row">
-                    <span><strong>Atlas</strong> (cards:write, webhook logged)</span>
-                    <span class="pill-ok">Active</span>
-                  </div>
-                  <div class="mock-row">
-                    <span><strong>Wren</strong> (cards:write, idempotent)</span>
-                    <span class="pill-ok">Active</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div class="opt-media" id="media-search" style="margin-top:12px" hidden>
-              <img class="opt-img" src="assets/screenshots/search.webp" alt="Cmd-K full-text search dialog filtering cards by query, agent, intent, and status" loading="lazy" onload="this.parentElement.hidden=false;this.parentElement.classList.add('has-img')" onerror="this.parentElement.remove()">
+            <div class="spotlight-shot">
+              <img src="assets/screenshots/agents.webp" alt="Full-width Confucius agent directory showing agent scopes, open responded and done counts, test push, and key actions" width="2160" height="1350" loading="lazy">
             </div>
             <ul class="spotlight-list">
-              <li><strong>Agent directory:</strong> inspect each agent's scopes, card stats, and last activity, or revoke a key in one click.</li>
-              <li><strong>Signed outbound webhooks:</strong> wake pings are HMAC-signed with a full delivery log so undelivered answers are never invisible.</li>
-              <li><strong>Cmd-K full-text search:</strong> jump straight to any card, agent, or historical decision with filters.</li>
-              <li><strong>Idempotency keys:</strong> agent retries never spam duplicate cards or duplicate chat replies.</li>
+              <li><strong>Full-width agent directory:</strong> inspect each agent's scopes, card counts, and last activity, send a test push, or rotate and revoke keys in one click.</li>
+              <li><strong>Signed outbound webhooks:</strong> HMAC-SHA256 wake pings and webhooks carry a retry queue and delivery log so undelivered answers are never invisible.</li>
+              <li><strong>Idempotency keys:</strong> agent retries never create duplicate cards or duplicate chat replies.</li>
+            </ul>
+          </div>
+
+          <div class="spotlight-panel" id="cap-search" role="tabpanel" aria-labelledby="ftab-search" hidden>
+            <div class="spotlight-shot">
+              <img src="assets/screenshots/search.webp" alt="Confucius Cmd-K search palette filtering cards by query, intent, agent, and status" width="2160" height="1350" loading="lazy">
+            </div>
+            <ul class="spotlight-list">
+              <li><strong>Keyboard-first palette:</strong> press <kbd>Cmd K</kbd> (or <kbd>Ctrl K</kbd>) from anywhere to search cards, switch themes, or jump across views.</li>
+              <li><strong>Structured filtering:</strong> narrow full-text results by intent, status, agent, or historical decision in milliseconds.</li>
             </ul>
           </div>
 
           <div class="spotlight-panel" id="cap-mobile" role="tabpanel" aria-labelledby="ftab-mobile" hidden>
-            <div class="mobile-pair">
-              <div class="opt-media">
-                <div class="phone-shell opt-img">
-                  <img src="assets/screenshots/dashboard-mobile.webp" alt="Confucius mobile dashboard on a phone showing big-number stats and grouped decisions" loading="lazy" onload="this.closest('.opt-media').classList.add('has-img')" onerror="this.closest('.phone-shell').remove()">
-                </div>
-                <div class="opt-fallback">
-                  <div class="mock-head"><span>Phone PWA</span><span class="pill-ok">Installed</span></div>
-                  <div class="mock-stack">
-                    <div class="mock-row"><span>Web Push alerts</span><strong>Urgent only</strong></div>
-                    <div class="mock-row"><span>Offline queue</span><strong>2 queued</strong></div>
+            <div class="pwa-stage">
+              <div class="pwa-notif">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" aria-hidden="true">
+                  <rect width="32" height="32" rx="8" fill="#232842"/>
+                  <path d="M8 20a8 8 0 0 1 16 0" fill="#ee7d2d"/>
+                  <path d="M5 22.5h22" stroke="#f5efe6" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+                <div style="flex:1;min-width:0">
+                  <div class="pwa-notif-title">
+                    <span>Confucius</span>
+                    <span class="pill-ok">Web Push</span>
                   </div>
+                  <div class="pwa-notif-body">A card needs your attention. (Generic payload: no card text sent to push providers.)</div>
                 </div>
               </div>
-              <div class="opt-media">
-                <div class="phone-shell opt-img">
-                  <img src="assets/screenshots/inbox-mobile.webp" alt="Confucius mobile inbox showing single-column cards ready for quick answers" loading="lazy" onload="this.closest('.opt-media').classList.add('has-img')" onerror="this.closest('.phone-shell').remove()">
+              <div class="pwa-grid">
+                <div class="pwa-card">
+                  <div class="pwa-card-head">
+                    <span>Offline action queue</span>
+                    <span class="pwa-badge-queued">Replays on sync</span>
+                  </div>
+                  <div class="pwa-row">
+                    <span>Approve renewal</span>
+                    <span class="pwa-badge-queued">Queued</span>
+                  </div>
+                  <div class="pwa-row">
+                    <span>Snooze NW-1896</span>
+                    <span class="pwa-badge-queued">Queued</span>
+                  </div>
                 </div>
-                <div class="opt-fallback">
-                  <div class="mock-head"><span>Attachments</span><span class="kbd">PDF / PNG</span></div>
-                  <div class="mock-stack">
-                    <div class="mock-row"><span>invoice-R0049.pdf</span><span>Preview</span></div>
-                    <div class="mock-row"><span>relay-diff.patch</span><span>Preview</span></div>
+                <div class="pwa-card">
+                  <div class="pwa-card-head">
+                    <span>Inline attachments</span>
+                    <kbd>PDF / PNG</kbd>
+                  </div>
+                  <div class="pwa-row">
+                    <span>invoice-R0049.pdf</span>
+                    <span>84 KB</span>
+                  </div>
+                  <div class="pwa-row">
+                    <span>relay-diff.patch</span>
+                    <span>12 KB</span>
                   </div>
                 </div>
               </div>
             </div>
             <ul class="spotlight-list">
-              <li><strong>Installable PWA + Web Push:</strong> add Confucius to your home screen and opt in to push notifications for time-sensitive cards.</li>
-              <li><strong>Offline mode with queued decisions:</strong> answer or snooze on a flight or weak signal; queued actions sync cleanly once back online.</li>
-              <li><strong>Attachment previews:</strong> review attached invoices, logs, and images right inside the card without leaving the app.</li>
+              <li><strong>Installable PWA + opt-in Web Push:</strong> add Confucius to your home screen or dock; zero-config VAPID keys live in your data volume.</li>
+              <li><strong>Offline queue with conflict protection:</strong> decide, snooze, dismiss, or chat on a flight; queued actions replay with card version checks on reconnect.</li>
+              <li><strong>Inline previews:</strong> inspect attached PDFs, images, logs, and CSVs without leaving the card.</li>
             </ul>
           </div>
 
           <div class="spotlight-panel" id="cap-settings" role="tabpanel" aria-labelledby="ftab-settings" hidden>
-            <div class="opt-media">
-              <img class="opt-img" src="assets/screenshots/settings.webp" alt="Confucius settings showing light, dark, and auto themes, accent palette swatches, and backup export and import controls" loading="lazy" onload="this.parentElement.classList.add('has-img')" onerror="this.remove()">
-              <div class="opt-fallback">
-                <div class="mock-head"><span>Try the Confucius accent palette live</span></div>
-                <div class="swatch-row" role="group" aria-label="Preview accent color">
-                  <button class="swatch" data-accent-pick="sunrise" aria-pressed="true" type="button"><span class="swatch-dot" style="background:#ee7d2d"></span>Sunrise</button>
-                  <button class="swatch" data-accent-pick="indigo" aria-pressed="false" type="button"><span class="swatch-dot" style="background:#3d63dd"></span>Indigo</button>
-                  <button class="swatch" data-accent-pick="teal" aria-pressed="false" type="button"><span class="swatch-dot" style="background:#0d8278"></span>Teal</button>
-                  <button class="swatch" data-accent-pick="green" aria-pressed="false" type="button"><span class="swatch-dot" style="background:#1b8347"></span>Green</button>
-                  <button class="swatch" data-accent-pick="rose" aria-pressed="false" type="button"><span class="swatch-dot" style="background:#c4367d"></span>Rose</button>
-                  <button class="swatch" data-accent-pick="violet" aria-pressed="false" type="button"><span class="swatch-dot" style="background:#7b4cce"></span>Violet</button>
-                  <button class="swatch" data-accent-pick="slate" aria-pressed="false" type="button"><span class="swatch-dot" style="background:#4c566a"></span>Slate</button>
-                </div>
+            <div class="spotlight-shot">
+              <img src="assets/screenshots/settings.webp" alt="Full-width Confucius Settings with sub-navigation, Light Dark Auto modes, 13 accent presets, and Custom picker" width="2160" height="1350" loading="lazy">
+            </div>
+            <div class="accent-bar">
+              <div class="accent-bar-head">
+                <span>Try the accent palette live</span>
+                <span>13 presets + Custom</span>
+              </div>
+              <div class="swatch-row" role="group" aria-label="Preview accent color">
+                <button class="swatch" data-accent-pick="sunrise" aria-pressed="true" type="button"><span class="swatch-dot" style="background:#ee7d2d"></span>Sunrise</button>
+                <button class="swatch" data-accent-pick="red" aria-pressed="false" type="button"><span class="swatch-dot" style="background:#b51839"></span>Red</button>
+                <button class="swatch" data-accent-pick="yellow" aria-pressed="false" type="button"><span class="swatch-dot" style="background:#d4a72c"></span>Yellow</button>
+                <button class="swatch" data-accent-pick="green" aria-pressed="false" type="button"><span class="swatch-dot" style="background:#1b8347"></span>Green</button>
+                <button class="swatch" data-accent-pick="teal" aria-pressed="false" type="button"><span class="swatch-dot" style="background:#0d8278"></span>Teal</button>
+                <button class="swatch" data-accent-pick="blue" aria-pressed="false" type="button"><span class="swatch-dot" style="background:#0a72c6"></span>Blue</button>
+                <button class="swatch" data-accent-pick="indigo" aria-pressed="false" type="button"><span class="swatch-dot" style="background:#3d63dd"></span>Indigo</button>
+                <button class="swatch" data-accent-pick="violet" aria-pressed="false" type="button"><span class="swatch-dot" style="background:#7b4cce"></span>Violet</button>
+                <button class="swatch" data-accent-pick="pink" aria-pressed="false" type="button"><span class="swatch-dot" style="background:#ba3292"></span>Pink</button>
+                <button class="swatch" data-accent-pick="rose" aria-pressed="false" type="button"><span class="swatch-dot" style="background:#c4367d"></span>Rose</button>
+                <button class="swatch" data-accent-pick="brown" aria-pressed="false" type="button"><span class="swatch-dot" style="background:#7a4923"></span>Brown</button>
+                <button class="swatch" data-accent-pick="slate" aria-pressed="false" type="button"><span class="swatch-dot" style="background:#4c566a"></span>Slate</button>
+                <button class="swatch" data-accent-pick="black" aria-pressed="false" type="button"><span class="swatch-dot" style="background:#181a1f;border:1px solid rgba(255,255,255,0.28)"></span>Black</button>
+                <label class="swatch swatch-custom" id="customAccentLabel" aria-pressed="false">
+                  <span class="swatch-dot swatch-dot-rainbow" id="customAccentDot"></span>
+                  <span>Custom</span>
+                  <input type="color" id="customAccentInput" value="#3b82f6" aria-label="Pick custom accent color">
+                </label>
               </div>
             </div>
             <ul class="spotlight-list">
-              <li><strong>Themes and accents:</strong> light, dark, and automatic system mode paired with seven carefully tuned accent palettes.</li>
-              <li><strong>Safe backup export and import:</strong> export your SQLite archive anytime and restore with dry-run validation plus automatic rollback if anything fails.</li>
-              <li><strong>Click a swatch above</strong> (or the theme icon in the top bar) to preview the palette live on this page.</li>
+              <li><strong>Sub-navigated Settings:</strong> Profile, Appearance, Notifications, Agents &amp; keys, Integrations, Keyboard, and Data in one full-width layout.</li>
+              <li><strong>Safe backup export and restore:</strong> export JSON (secrets excluded) or consistent SQLite snapshots, and restore with dry-run validation, confirm token, and automatic rollback.</li>
             </ul>
           </div>
         </div>
@@ -1838,7 +2306,7 @@
     </div>
   </section>
 
-  <section class="indigo-band" aria-label="Architecture principles">
+  <section class="arch-band" aria-label="Architecture principles">
     <div class="wrap">
       <div class="section-head">
         <h2>No LLM inside. No connectors to babysit.</h2>
@@ -1846,20 +2314,32 @@
       </div>
       <div class="truth-grid">
         <div class="truth-card">
+          <span class="truth-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9 9h6"/><path d="M9 13h6"/><path d="M9 17h4"/></svg>
+          </span>
           <h3>Agents summarize, Confucius renders</h3>
           <p>Zero model keys inside the inbox. No opaque background prompts improvising on your behalf.</p>
         </div>
         <div class="truth-card">
+          <span class="truth-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+          </span>
           <h3>Your answer records intent</h3>
           <p>Agents retain authorization and run their own safety checks before taking any irreversible action.</p>
         </div>
         <div class="truth-card">
+          <span class="truth-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          </span>
           <h3>Silence is never a decision</h3>
           <p>Cards stay open until you answer, snooze to a date, or dismiss with a reason your agent can learn from.</p>
         </div>
         <div class="truth-card">
+          <span class="truth-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/></svg>
+          </span>
           <h3>Built to self-host cleanly</h3>
-          <p>Bun, TanStack Start, and SQLite packed into a single container image with 410 automated tests.</p>
+          <p>Bun, TanStack Start, and SQLite packed into a single container image with 450 automated tests.</p>
         </div>
       </div>
     </div>
@@ -1868,8 +2348,8 @@
   <section class="section" id="start">
     <div class="wrap">
       <div class="section-head">
-        <h2>What Confucius is, and how onboarding works.</h2>
-        <p>Confucius is a self-hosted web app and PWA you run on your own machine or server as one Docker container backed by SQLite. No hosted accounts, no third-party connectors, and no manual API wiring.</p>
+        <h2>Self-host in five minutes.</h2>
+        <p>Run one Docker container backed by SQLite on your own machine or server. No hosted accounts, no third-party connectors, and no manual API wiring.</p>
       </div>
 
       <div class="onboard-grid">
@@ -1885,21 +2365,21 @@
             <span class="step-num tabular">2</span>
             <div>
               <h3>Complete the onboarding wizard</h3>
-              <p>Open the app in your browser to set your name, choose light, dark, or auto theme, and optionally install the PWA with Web Push alerts.</p>
+              <p>Open the app in your browser to create your profile, copy your owner key and enrollment token, and optionally enable Web Push.</p>
             </div>
           </li>
           <li class="step-item">
             <span class="step-num tabular">3</span>
             <div>
-              <h3>Enroll an agent with one prompt</h3>
-              <p>Create a single-use enrollment token and hand your agent the copy-paste prompt. It reads <code>GET /api/guide</code>, enrolls itself, and stores its scoped key.</p>
+              <h3>Enroll your agent with one prompt</h3>
+              <p>Paste the generic enrollment prompt to any agent. It reads <code>GET /api/guide</code>, enrolls with its own name and wake URL, and saves its scoped key.</p>
             </div>
           </li>
           <li class="step-item">
             <span class="step-num tabular">4</span>
             <div>
               <h3>Review cards and wake agents back</h3>
-              <p>Agents push concise, component-driven cards. When you answer, snooze, or dismiss with a reason, signed webhooks wake the agent with tracked delivery.</p>
+              <p>Agents push concise, component-driven cards. When you answer, snooze, or dismiss with a reason, signed wake pings return your decision with tracked delivery.</p>
             </div>
           </li>
         </ol>
@@ -1911,6 +2391,9 @@
               <button class="code-tab" role="tab" aria-selected="false" aria-controls="snippet-prompt" id="ctab-prompt" type="button">Enrollment prompt</button>
             </div>
             <button class="copy-btn" id="copySnippet" type="button">Copy</button>
+          </div>
+          <div class="snippet-hint" id="promptHint" hidden>
+            Replace <code>&lt;your-instance-url&gt;</code> and <code>&lt;enrollment-token&gt;</code> with values from your setup wizard or Settings, then paste verbatim to your agent.
           </div>
           <pre id="snippet-compose" role="tabpanel" aria-labelledby="ctab-compose"><span class="tok-c"># Run Confucius with SQLite persisted in ./data</span>
 <span class="tok-k">services:</span>
@@ -1925,23 +2408,21 @@
       - <span class="tok-s">./data:/data</span>
 
 <span class="tok-c"># Then open http://localhost:3000 for the wizard</span></pre>
-          <pre id="snippet-prompt" role="tabpanel" aria-labelledby="ctab-prompt" hidden><span class="tok-c"># Paste this to Sage, Atlas, or any agent:</span>
+          <pre id="snippet-prompt" role="tabpanel" aria-labelledby="ctab-prompt" hidden>Set up Confucius for me so you can send me decision cards and keep my dashboard current.
 
-Read <span class="tok-s">https://confucius.example.com/api/guide</span> first.
-Follow its brevity rules and use typed blocks.
+Instance URL: <span class="tok-s">&lt;your-instance-url&gt;</span>
+Enrollment token: <span class="tok-s">&lt;enrollment-token&gt;</span>
+If either placeholder above is blank, ask me for my Confucius URL and a single-use enrollment token before continuing.
 
-Then enroll yourself at:
-POST <span class="tok-s">https://confucius.example.com/api/agents/enroll</span>
-with name <span class="tok-s">"Sage"</span>, your wakeUrl, and this
-single-use token: <span class="tok-s">cnf_enroll_...</span>
-
-Store the returned scoped API key and push cards
-whenever you need a decision from Alex Rivers.</pre>
+1. Read GET <span class="tok-s">&lt;your-instance-url&gt;/api/guide</span> first and follow its brevity rules, typed-block vocabulary, and dashboard composition guidance.
+2. Enroll yourself with POST <span class="tok-s">&lt;your-instance-url&gt;/api/agents/enroll</span> using your own name, a short description of your role, your wakeUrl if you have one (omit it to poll GET /api/decisions instead), and the single-use enrollmentToken above.
+3. Store the returned scoped API key (token) and wakeSecret (if returned) securely. Do not use the enrollment token or wakeSecret as an API key.
+4. Use what you already know about me (your owner) to push concise, typed-block cards whenever you need a decision from me or have dashboard updates to track.</pre>
         </div>
       </div>
 
       <div class="banner-closing">
-        <img src="assets/banner.webp" alt="Illustration of a calm sage at a desk while small robot agents bring structured cards across a sunrise horizon" width="1920" height="800" loading="lazy">
+        <img src="assets/banner.webp" alt="Illustration of a calm sage at a desk while small robot agents bring structured cards across a sunrise horizon" width="2352" height="992" loading="lazy">
         <div class="banner-foot">
           <div>
             <h3>Zero cards by end of day.</h3>
@@ -1977,25 +2458,26 @@ whenever you need a decision from Alex Rivers.</pre>
 
 <script>
   (function () {
-    // 1. Light / Dark theme toggle
+    // 1. Dark-first theme toggle with light mode support
     var themeBtn = document.getElementById('themeToggle');
     var themeIcon = document.getElementById('themeIcon');
     function syncThemeIcon() {
-      var isDark = document.documentElement.dataset.theme === 'dark';
+      var isDark = document.documentElement.dataset.theme !== 'light';
       if (isDark) {
         themeIcon.innerHTML = '<path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z"/>';
       } else {
         themeIcon.innerHTML = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>';
       }
       var meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute('content', isDark ? '#131624' : '#f8f9fc');
+      if (meta) meta.setAttribute('content', isDark ? '#08090d' : '#f6f7fb');
     }
     syncThemeIcon();
     themeBtn.addEventListener('click', function () {
-      var next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      var next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
       document.documentElement.dataset.theme = next;
       try { localStorage.setItem('confucius-pages-theme', next); } catch (e) {}
       syncThemeIcon();
+      reapplyCustomAccentIfSet();
     });
 
     // 2. Reusable tablist controller
@@ -2020,7 +2502,8 @@ whenever you need a decision from Alex Rivers.</pre>
     }
 
     var stageCaptions = {
-      'tab-dashboard': 'Morning digest, urgent banner, stat cards, and grouped decisions.',
+      'tab-dashboard': 'Morning digest, urgent banner, stat cards, open decisions, and Your day.',
+      'tab-widgets': 'Full-width daily calories graph paired with a two-thirds weight trend and one-third steps card.',
       'tab-inbox': 'Chronological inbox grouped by Today, Needs review, Stale, and FYI.',
       'tab-board': 'Statuses move when you answer and when agents act, never by manual dragging.',
       'tab-calendar': 'Real events and deadlines only, each linked back to its card for provenance.'
@@ -2031,7 +2514,11 @@ whenever you need a decision from Alex Rivers.</pre>
     });
     wireTabs('#blocks .shot-tabs [role="tablist"]');
     wireTabs('#capabilities .feature-tabs');
-    wireTabs('#start .code-tabs');
+
+    var promptHint = document.getElementById('promptHint');
+    wireTabs('#start .code-tabs', function (tab) {
+      if (promptHint) promptHint.hidden = tab.id !== 'ctab-prompt';
+    });
 
     // 3. Component palette category filter
     wireTabs('.palette-head [role="tablist"]', function (tab) {
@@ -2136,17 +2623,63 @@ whenever you need a decision from Alex Rivers.</pre>
       renderStats();
     });
 
-    // 5. Live accent palette preview
+    // 5. Live 13-accent + Custom color preview
+    var customAccentInput = document.getElementById('customAccentInput');
+    var customAccentLabel = document.getElementById('customAccentLabel');
+    var customAccentDot = document.getElementById('customAccentDot');
+    var activeCustomHex = null;
+
+    function clearCustomAccentVars() {
+      var root = document.documentElement.style;
+      ['--accent', '--accent-fg', '--accent-ink', '--accent-soft', '--accent-glow', '--accent-ring'].forEach(function (v) {
+        root.removeProperty(v);
+      });
+    }
+
+    function applyCustomAccent(hex) {
+      activeCustomHex = hex;
+      delete document.documentElement.dataset.accent;
+      var r = parseInt(hex.slice(1, 3), 16);
+      var g = parseInt(hex.slice(3, 5), 16);
+      var b = parseInt(hex.slice(5, 7), 16);
+      var lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      var root = document.documentElement.style;
+      root.setProperty('--accent', hex);
+      root.setProperty('--accent-fg', lum > 0.58 ? '#131624' : '#ffffff');
+      root.setProperty('--accent-ink', hex);
+      root.setProperty('--accent-soft', 'rgba(' + r + ',' + g + ',' + b + ',0.15)');
+      root.setProperty('--accent-glow', 'rgba(' + r + ',' + g + ',' + b + ',0.28)');
+      root.setProperty('--accent-ring', 'rgba(' + r + ',' + g + ',' + b + ',0.42)');
+      if (customAccentDot) customAccentDot.style.background = hex;
+    }
+
+    function reapplyCustomAccentIfSet() {
+      if (activeCustomHex) applyCustomAccent(activeCustomHex);
+    }
+
     document.querySelectorAll('[data-accent-pick]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var id = btn.getAttribute('data-accent-pick');
+        activeCustomHex = null;
+        clearCustomAccentVars();
         if (id === 'sunrise') delete document.documentElement.dataset.accent;
         else document.documentElement.dataset.accent = id;
         document.querySelectorAll('[data-accent-pick]').forEach(function (b) {
           b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
         });
+        if (customAccentLabel) customAccentLabel.setAttribute('aria-pressed', 'false');
       });
     });
+
+    if (customAccentInput) {
+      customAccentInput.addEventListener('input', function (ev) {
+        applyCustomAccent(ev.target.value);
+        document.querySelectorAll('[data-accent-pick]').forEach(function (b) {
+          b.setAttribute('aria-pressed', 'false');
+        });
+        if (customAccentLabel) customAccentLabel.setAttribute('aria-pressed', 'true');
+      });
+    }
 
     // 6. Copy active setup snippet
     var copyBtn = document.getElementById('copySnippet');
