@@ -192,7 +192,7 @@ describe("webhook signing & payload pure helpers", () => {
 
 describe("webhook API routes, auth, secret lifecycle, and schema v8", () => {
   test("schema v8 tables exist, upgrade cleanly from v6 and v7, and wipeEverything clears webhooks and deliveries", async () => {
-    expect(db.DB_SCHEMA_VERSION).toBe(8)
+    expect(db.DB_SCHEMA_VERSION).toBeGreaterThanOrEqual(8)
     const conn = db.ensureMigrated()
     const g = globalThis as typeof globalThis & {
       __confuciusMigrated?: boolean
@@ -217,7 +217,7 @@ describe("webhook API routes, auth, secret lifecycle, and schema v8", () => {
     expect(tablesV6.has("webhook_deliveries")).toBe(true)
     expect(
       (fromV6.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as { value: string }).value,
-    ).toBe("8")
+    ).toBe(String(db.DB_SCHEMA_VERSION))
 
     // Upgrading from v7 (has block_submissions, missing webhooks/webhook_deliveries) preserves v7 and adds v8.
     conn.exec("DROP TABLE webhook_deliveries")
@@ -236,7 +236,7 @@ describe("webhook API routes, auth, secret lifecycle, and schema v8", () => {
     expect(tablesV7.has("webhook_deliveries")).toBe(true)
     expect(
       (fromV7.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as { value: string }).value,
-    ).toBe("8")
+    ).toBe(String(db.DB_SCHEMA_VERSION))
 
     const created = webhooks.createWebhook({
       label: "Northwind",

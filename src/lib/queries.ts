@@ -14,11 +14,14 @@ import { cleanupLocalPushSubscription, clearAppBadge } from "./pwa"
 // /api/session, so /login stays tiny.
 const loadApi = () => import("./api").then((m) => m.api)
 import type { Answer, Attachment, Card } from "./types"
+import { buildSearchQueryString, type SearchFilterState } from "./search"
 
 export const queryKeys = {
   me: ["me"] as const,
   cards: ["cards"] as const,
   card: (id: string) => ["cards", id] as const,
+  searchAll: ["search"] as const,
+  search: (qs: string) => ["search", qs] as const,
   agents: ["agents"] as const,
   calendarEvents: ["calendar-events"] as const,
   calendarEventsFor: (cardId: string) => ["calendar-events", cardId] as const,
@@ -98,7 +101,10 @@ export function useLiveSync(enabled = true) {
       timer = setTimeout(() => {
         timer = undefined
         for (const f of pending) {
-          if (f === "cards") qc.invalidateQueries({ queryKey: queryKeys.cards })
+          if (f === "cards") {
+            qc.invalidateQueries({ queryKey: queryKeys.cards })
+            qc.invalidateQueries({ queryKey: queryKeys.searchAll })
+          }
           else if (f === "calendar-events") qc.invalidateQueries({ queryKey: queryKeys.calendarEvents })
           else if (f === "agents") qc.invalidateQueries({ queryKey: queryKeys.agents })
           else if (f === "attachments") qc.invalidateQueries({ queryKey: queryKeys.attachments })
@@ -240,6 +246,21 @@ export function useCards(enabled = true) {
     queryKey: queryKeys.cards,
     queryFn: async () => (await loadApi()).listCards(),
     enabled: enabled && typeof window !== "undefined",
+  })
+}
+
+export function useSearchCards(
+  params: Partial<SearchFilterState> & { limit?: number },
+  enabled = true,
+) {
+  const qs = buildSearchQueryString(params)
+  return useQuery({
+    queryKey: queryKeys.search(qs),
+    queryFn: async ({ signal }) => (await loadApi()).searchCards(params, signal),
+    enabled: enabled && typeof window !== "undefined",
+    placeholderData: (prev) => prev,
+    staleTime: 10_000,
+    retry: false,
   })
 }
 

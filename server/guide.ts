@@ -479,6 +479,30 @@ same thing under a new dedupe_key.
 Snooze defers; the card returns. Escalating urgency on update wakes
 a snoozed card.
 
+## Search and filters
+
+\`GET /api/search?q=&agent=&intent=&status=&age=&from=&to=&limit=\` runs
+full-text search and filtering over cards (backed by SQLite FTS5, kept
+in sync on create, update, and delete; frozen terminal cards stay
+searchable).
+
+- **Indexed fields:** \`title\`, \`short_title\`, \`summary\`, \`tags\`,
+  extracted text from \`components[]\`, \`chat\` bodies, and \`history\`
+  notes. Multi-word queries use tokenized AND matching.
+- **Filters:** \`agent\` (\`source_agent\`), \`intent\`
+  (\`decide|act|know|track|note\`), \`status\` (single status or comma-
+  separated list), \`age\` (\`today|week|month|stale|any\` on
+  \`created_at\`; \`stale\` = open cards older than 7 days), \`from\`/\`to\`
+  (ISO date \`YYYY-MM-DD\` or datetime bounds on \`created_at\`), and
+  \`limit\` (default 30, capped at 100). Invalid parameters return 400.
+- **Ranking and response:** title matches rank first, then recency
+  (\`updated_at\` desc). Returns \`{results: [{card, matched_in,
+  snippet}], total, limit}\`, where \`matched_in\` lists matching field
+  groups (\`title|summary|tags|components|chat|history\`) and \`snippet\`
+  is plain text (<=160 chars, no HTML).
+- **Visibility:** the owner sees all cards; an agent only sees its own
+  cards (matching \`GET /api/cards\`).
+
 ## Chat, suggestions, attachments
 
 \`POST /api/cards/{id}/chat {body, attachments?}\`. Owner messages wake

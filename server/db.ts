@@ -7,8 +7,9 @@ import { createHash, randomBytes } from "node:crypto"
 import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { publishLive } from "./events"
+import { backfillSearchIndex, SEARCH_FTS_SCHEMA } from "./search-index"
 
-export const DB_SCHEMA_VERSION = 8
+export const DB_SCHEMA_VERSION = 9
 
 const g = globalThis as typeof globalThis & {
   __confuciusDb?: Database
@@ -655,6 +656,7 @@ export function ensureMigrated(): Database {
   if (g.__confuciusMigrated && g.__confuciusMigratedVersion === DB_SCHEMA_VERSION) return db
   migrateUnifiedCards(db)
   db.exec(SCHEMA)
+  db.exec(SEARCH_FTS_SCHEMA)
   // Attachments may be standalone (card_id optional, unlike events).
   backfillStandaloneEventCards(db)
   db.exec("UPDATE cards SET intent = 'note' WHERE intent = 'track' AND summary = 'Calendar event migrated to the unified card model.'")
@@ -686,6 +688,11 @@ export function ensureMigrated(): Database {
         )
       }
       db.prepare("INSERT OR IGNORE INTO meta (key, value) VALUES ('events_backfill_v1', '1')").run()
+    }
+    const ftsBackfilled = db.prepare("SELECT value FROM meta WHERE key = 'fts_backfill_v1'").get()
+    if (!ftsBackfilled) {
+      backfillSearchIndex(db)
+      db.prepare("INSERT OR IGNORE INTO meta (key, value) VALUES ('fts_backfill_v1', '1')").run()
     }
   }
   db.prepare("INSERT INTO meta (key, value) VALUES ('schema_version', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(String(DB_SCHEMA_VERSION))
@@ -828,7 +835,7 @@ export function wipeEverything(): void {
   ].map((r) => r.p)
   const tx = db.transaction(() => {
     for (const table of [
-      "block_submissions", "events", "attachments", "chat_messages", "card_responses", "card_history",
+      "cards_fts", "block_submissions", "events", "attachments", "chat_messages", "card_responses", "card_history",
       "cards", "api_keys", "enrollment_tokens", "webhook_deliveries", "webhooks",
       "wake_targets", "push_subscriptions", "agents", "users", "meta",
     ]) db.exec(`DELETE FROM ${table}`)

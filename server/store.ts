@@ -7,7 +7,16 @@
 
 import { ensureMigrated, type AgentRow } from "./db"
 import { publishLive, type LiveEventType } from "./events"
+import {
+  buildCardSearchDoc,
+  buildFtsQuery,
+  buildSearchSnippet,
+  detectMatchedFields,
+  extractSearchTokens,
+  syncCardSearchIndex,
+} from "./search-index"
 import { answerSummary, withDisplayLabels } from "../src/lib/response"
+import type { ParsedSearchParams } from "../src/lib/search"
 import type {
   Answer,
   Attachment,
@@ -19,6 +28,8 @@ import type {
   Decision,
   HistoryEntry,
   ResponseRound,
+  SearchHit,
+  SearchResponse,
   Card,
 } from "../src/lib/types"
 
@@ -369,6 +380,8 @@ export function persistCard(t: Card): Card {
     }
     for (const a of t.attachments) insertAtt(a, null)
     for (const m of t.chat) for (const a of m.attachments ?? []) insertAtt(a, m.id)
+
+    syncCardSearchIndex(db, t)
   })
   tx()
   const saved = getCardDirect(t.id) ?? t
@@ -460,10 +473,121 @@ export function pollResponses(sinceIso: string | undefined, sourceAgent: string 
   }))
 }
 
+export function deleteCard(id: string): boolean {
+  const db = ensureMigrated()
+  const r = db.prepare("DELETE FROM cards WHERE id = ?").run(id)
+  db.prepare("DELETE FROM cards_fts WHERE card_id = ?").run(id)
+  return r.changes > 0
+}
+
 export function deleteAllCards(): void {
   const db = ensureMigrated()
   db.exec("DELETE FROM block_submissions")
   db.exec("DELETE FROM cards")
+  db.exec("DELETE FROM cards_fts")
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+export interface SearchOptions {
+  restrictToAgent?: string
+  now?: number
+}
+
+export function searchCards(params: ParsedSearchParams, opts: SearchOptions = {}): SearchResponse {
+  const db = ensureMigrated()
+  const now = opts.now ?? Date.now()
+  const tokens = params.q ? extractSearchTokens(params.q) : []
+
+  // Non-empty query containing only punctuation has no FTS tokens and matches nothing.
+  if (params.q && tokens.length === 0) {
+    return { results: [], total: 0, limit: params.limit }
+  }
+
+  const where: string[] = []
+  const sqlParams: (string | number | null)[] = []
+
+  if (tokens.length > 0) {
+    where.push("cards_fts MATCH ?")
+    sqlParams.push(buildFtsQuery(tokens))
+  }
+  if (opts.restrictToAgent) {
+    where.push("c.source_agent = ?")
+    sqlParams.push(opts.restrictToAgent)
+  }
+  if (params.agent) {
+    where.push("c.source_agent = ?")
+    sqlParams.push(params.agent)
+  }
+  if (params.intent) {
+    where.push("c.intent = ?")
+    sqlParams.push(params.intent)
+  }
+  if (params.statuses && params.statuses.length > 0) {
+    where.push(`c.status IN (${params.statuses.map(() => "?").join(", ")})`)
+    sqlParams.push(...params.statuses)
+  }
+  if (params.age === "stale") {
+    where.push("c.status = 'open'")
+  }
+
+  const fromJoin = tokens.length > 0 ? "FROM cards c JOIN cards_fts ON cards_fts.card_id = c.id" : "FROM cards c"
+  const sql = `SELECT c.* ${fromJoin}${where.length ? ` WHERE ${where.join(" AND ")}` : ""} ORDER BY c.updated_at DESC, c.created_at DESC`
+  const rows = db.prepare(sql).all(...sqlParams) as Row[]
+
+  const filteredRows = rows.filter((r) => {
+    const createdMs = Date.parse(String(r.created_at))
+    if (Number.isNaN(createdMs)) return false
+    if (params.fromMs !== undefined && createdMs < params.fromMs) return false
+    if (params.toMs !== undefined && createdMs > params.toMs) return false
+    switch (params.age) {
+      case "today":
+        return createdMs >= now - DAY_MS
+      case "week":
+        return createdMs >= now - 7 * DAY_MS
+      case "month":
+        return createdMs >= now - 30 * DAY_MS
+      case "stale":
+        return createdMs < now - 7 * DAY_MS && String(r.status) === "open"
+      case "any":
+      default:
+        return true
+    }
+  })
+
+  if (filteredRows.length === 0) {
+    return { results: [], total: 0, limit: params.limit }
+  }
+
+  const rel = loadRelated(filteredRows.map((r) => String(r.id)))
+  const scored = filteredRows.map((r) => {
+    const card = cardFromRow(r, rel, String(r.id))
+    const doc = buildCardSearchDoc(card)
+    const { matchedIn, titleMatchTier } = detectMatchedFields(doc, tokens)
+    return {
+      card,
+      doc,
+      matchedIn,
+      titleMatchTier,
+      updatedMs: Date.parse(card.updated_at) || 0,
+      createdMs: Date.parse(card.created_at) || 0,
+    }
+  })
+
+  scored.sort((a, b) => {
+    if (b.titleMatchTier !== a.titleMatchTier) return b.titleMatchTier - a.titleMatchTier
+    if (b.updatedMs !== a.updatedMs) return b.updatedMs - a.updatedMs
+    return b.createdMs - a.createdMs
+  })
+
+  const total = scored.length
+  const results: SearchHit[] = scored.slice(0, params.limit).map((s) => ({
+    card: s.card,
+    matched_in: s.matchedIn,
+    snippet: buildSearchSnippet(s.doc, s.matchedIn, tokens),
+  }))
+
+  return { results, total, limit: params.limit }
 }
 
 // --- Block submissions (poll / form) -----------------------------------------

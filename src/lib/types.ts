@@ -121,6 +121,11 @@ export interface WebhookDelivery {
   updated_at: string
 }
 
+export const SEARCH_DEFAULT_LIMIT = 30
+export const SEARCH_MAX_LIMIT = 100
+export const SEARCH_SNIPPET_MAX_CHARS = 160
+export const SEARCH_QUERY_MAX_CHARS = 500
+
 export type AgentId = "sage" | "atlas" | "wren" | "pm-check" | "pr-watcher" | "e2e-watcher" | "orin" | (string & {})
 
 /** Intent drives placement: decide/act land in the inbox (needs
@@ -130,6 +135,7 @@ export type AgentId = "sage" | "atlas" | "wren" | "pm-check" | "pr-watcher" | "e
  * on decide cards. Urgency
  * (urgent/today/normal, agent-set) drives color, not placement. */
 export type CardIntent = "decide" | "act" | "know" | "track" | "note"
+export const CARD_INTENTS: readonly CardIntent[] = ["decide", "act", "know", "track", "note"] as const
 export const INBOX_INTENTS: CardIntent[] = ["decide", "act", "know"]
 export const DASHBOARD_INTENTS: CardIntent[] = ["track"]
 export const isInboxCard = (c: { intent: CardIntent }) => INBOX_INTENTS.includes(c.intent)
@@ -143,6 +149,32 @@ export type CardStatus =
   | "resolved" // Agent closed it without the owner
   | "withdrawn"
   | "acknowledged" // FYI opened
+export const CARD_STATUSES: readonly CardStatus[] = [
+  "open",
+  "responded",
+  "done",
+  "dismissed",
+  "snoozed",
+  "resolved",
+  "withdrawn",
+  "acknowledged",
+] as const
+
+export type SearchAge = "today" | "week" | "month" | "stale" | "any"
+export const SEARCH_AGE_VALUES: readonly SearchAge[] = ["today", "week", "month", "stale", "any"] as const
+export type SearchMatchField = "title" | "summary" | "tags" | "components" | "chat" | "history"
+
+export interface SearchHit {
+  card: Card
+  matched_in: SearchMatchField[]
+  snippet: string
+}
+
+export interface SearchResponse {
+  results: SearchHit[]
+  total: number
+  limit: number
+}
 
 export type DeliveryStatus = "recorded" | "pinging" | "delivered" | "acked" | "retrying" | "failed"
 

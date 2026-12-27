@@ -8,6 +8,7 @@ import {
   HomeIcon,
   InboxIcon,
   PaperclipIcon,
+  SearchIcon,
 } from "lucide-react"
 import { groupInbox, isInboxView, type InboxView } from "@/lib/selectors"
 import { useAgents, useCards, useMe } from "@/lib/queries"
@@ -140,7 +141,7 @@ export function shouldResetUserMenu(
 }
 
 export function AppSidebar() {
-  const { state: sidebarState, isMobile, openMobile } = useSidebar()
+  const { state: sidebarState, isMobile, openMobile, setOpenMobile } = useSidebar()
   const [userMenu, dispatchUserMenu] = React.useReducer(
     sidebarUserMenuReducer,
     INITIAL_USER_MENU_STATE,
@@ -233,6 +234,15 @@ export function AppSidebar() {
     { key: "done", label: "Done", n: g.done.length },
   ]
 
+  const openSearch = React.useCallback(() => {
+    if (isMobile) setOpenMobile(false)
+    window.dispatchEvent(new Event("confucius:command"))
+  }, [isMobile, setOpenMobile])
+
+  const preloadSearch = React.useCallback(() => {
+    window.dispatchEvent(new Event("confucius:preload-command"))
+  }, [])
+
   return (
     <Sidebar variant="inset" collapsible="icon">
       <SidebarHeader>
@@ -254,6 +264,19 @@ export function AppSidebar() {
         <SidebarGroup>
           <SidebarGroupContent>
             <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  type="button"
+                  tooltip="Search"
+                  onMouseEnter={preloadSearch}
+                  onFocus={preloadSearch}
+                  onClick={openSearch}
+                >
+                  <SearchIcon />
+                  <span>Search</span>
+                </SidebarMenuButton>
+                <SidebarMenuBadge className="text-[11px] text-muted-foreground">⌘K</SidebarMenuBadge>
+              </SidebarMenuItem>
               {nav.map((n) => (
                 <SidebarMenuItem key={n.to}>
                   <SidebarMenuButton

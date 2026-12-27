@@ -99,5 +99,26 @@ export const schemaDocument = {
     payload: ["id", "type", "created_at", "card_id", "source_agent", "intent", "urgency", "status", "title"],
     retry_schedule: "Up to 5 attempts at ~0s, +30s, +2m, +10m, +1h (5s timeout, 2xx = delivered, redirects not followed)",
   },
+  search: {
+    endpoint: "GET /api/search?q=&agent=&intent=&status=&age=&from=&to=&limit=",
+    indexed_fields: ["title", "short_title", "summary", "tags", "components", "chat", "history"],
+    filters: {
+      q: "full-text tokenized AND prefix query (max 500 chars)",
+      agent: "source_agent id",
+      intent: ["decide", "act", "know", "track", "note"],
+      status: "single status or comma-separated list from statuses",
+      age: ["today", "week", "month", "stale", "any"],
+      from: "ISO date (YYYY-MM-DD) or datetime lower bound on created_at (inclusive)",
+      to: "ISO date (YYYY-MM-DD) or datetime upper bound on created_at (inclusive)",
+      limit: "positive integer, default 30, capped at 100",
+    },
+    ranking: "title matches first, then recency (updated_at desc, created_at desc)",
+    response: {
+      results: [{ card: "Card", matched_in: ["title", "summary", "tags", "components", "chat", "history"], snippet: "plain text, <=160 chars, no HTML" }],
+      total: "integer",
+      limit: "integer",
+    },
+    visibility: "owner sees all cards (including frozen terminal cards); agents see only their own cards",
+  },
   auth: "Authorization: Bearer <agent API key> (cfx_..., one scoped key per agent; owner key for the human). Browser uses httpOnly session cookie. Two other secrets also travel as Bearer tokens and are not API keys: the single-use enrollment token (only POST /api/agents/enroll) and the wake secret (cfw_..., Confucius to your wake URL on pings). Either one here, like a placeholder or invalid key, gets 401 Missing API key. See GET /api/guide.",
 }

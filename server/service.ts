@@ -24,6 +24,7 @@ import {
   listCards,
   persistCard,
   pollResponses,
+  searchCards,
   setAttachmentStorage,
   syncLegacyEvent,
   updateCalendarEvent,
@@ -57,7 +58,8 @@ import {
   type PushPayload,
 } from "./validate"
 import { buildResponseRound, answerSummary } from "../src/lib/response"
-import { SCHEMA_VERSION, type Attachment, type CalendarEvent, type ChatMessage, type HistoryEntry, type Question, type Card } from "../src/lib/types"
+import { SCHEMA_VERSION, type Attachment, type CalendarEvent, type ChatMessage, type HistoryEntry, type Question, type SearchResponse, type Card } from "../src/lib/types"
+import type { ParsedSearchParams } from "../src/lib/search"
 
 const TERMINAL: Card["status"][] = ["done", "dismissed", "resolved", "withdrawn", "acknowledged"]
 const nowIso = () => new Date().toISOString()
@@ -162,6 +164,14 @@ export function returnOverdueSnoozed(now = Date.now()): Card[] {
 export function listCardsFor(p: Principal, filters: CardFilters): Card[] {
   returnOverdueSnoozed()
   return listCards(p.role === "agent" ? { ...filters, sourceAgent: p.agentId } : filters)
+}
+
+export function searchCardsFor(p: Principal, params: ParsedSearchParams, now?: number): SearchResponse {
+  returnOverdueSnoozed(now)
+  return searchCards(params, {
+    restrictToAgent: p.role === "agent" ? p.agentId : undefined,
+    now,
+  })
 }
 
 export function getCardFor(p: Principal, id: string): Card {

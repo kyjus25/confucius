@@ -67,7 +67,7 @@ export function Page({
             onClick={() => window.dispatchEvent(new Event("confucius:command"))}
           >
             <SearchIcon />
-            Go to…
+            Search…
             <Kbd className="ml-2">⌘K</Kbd>
           </Button>
         </div>
