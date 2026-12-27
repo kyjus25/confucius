@@ -22,6 +22,7 @@ export const DASHBOARD_FACE_BLOCK_TYPES: ReadonlySet<BlockType> = new Set<BlockT
   "progress",
   "chart",
   "checklist",
+  "timeline",
   "agenda",
   "calendar",
   "map",

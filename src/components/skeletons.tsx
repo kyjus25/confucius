@@ -73,10 +73,10 @@ export function BoardCardSkeleton() {
   )
 }
 
-export function DashboardCardSkeleton({ lines = 3 }: { lines?: number }) {
+export function DashboardCardSkeleton({ lines = 3, className }: { lines?: number; className?: string }) {
   // Mirrors DashboardCard: py-5, gap-4, px-4 header/content.
   return (
-    <div className="flex h-full flex-col gap-4 rounded-xl border bg-card py-5 shadow-none" aria-hidden>
+    <div className={cn("flex h-full flex-col gap-4 rounded-xl border bg-card py-5 shadow-none", className)} aria-hidden>
       <div className="space-y-2 px-4">
         <div className="flex flex-wrap items-center gap-2">
           <Skeleton className="h-[23px] w-40 max-w-full" />

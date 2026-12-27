@@ -170,6 +170,23 @@ export const RELATIONS_MAX_ITEMS = 20
 export const RELATION_CARD_ID_MAX_CHARS = 128
 export const RELATION_CHAIN_MAX_DEPTH = 10
 
+export const DASHBOARD_SPANS = ["full", "two-thirds", "half", "third"] as const
+export type DashboardSpan = (typeof DASHBOARD_SPANS)[number]
+
+export const DASHBOARD_WIDGET_KINDS = ["chart", "stat", "timeline", "agenda", "standard"] as const
+export type DashboardWidgetKind = (typeof DASHBOARD_WIDGET_KINDS)[number]
+
+export const DASHBOARD_ORDER_MIN = -1000
+export const DASHBOARD_ORDER_MAX = 1000
+
+/** Optional agent-declared presentation for intent "track" cards on the Home Dashboard.
+ * Omitted fields are inferred from the card's components. */
+export interface DashboardLayout {
+  span?: DashboardSpan
+  widget?: DashboardWidgetKind
+  order?: number
+}
+
 export type AgentId = "sage" | "atlas" | "wren" | "pm-check" | "pr-watcher" | "e2e-watcher" | "orin" | (string & {})
 
 /** Intent drives placement: decide/act land in the inbox (needs
@@ -672,6 +689,8 @@ export interface Card {
   components: Block[]
   /** Server-stored owner submissions for interactive poll/form blocks, keyed by block_id. */
   block_submissions?: BlockSubmission[]
+  /** Optional Dashboard presentation hints for track cards (span, widget kind, order). */
+  dashboard?: DashboardLayout
   questions: Question[]
   responses: ResponseRound[]
   provenance: Provenance
@@ -750,6 +769,7 @@ export interface BackupCardRow {
   links: string
   relates_to: string
   relations?: string
+  dashboard?: string | null
   components: string
   questions: string
   provenance: string

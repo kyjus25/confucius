@@ -130,6 +130,7 @@ function cardFromRow(r: Row, rel: RelatedMaps, cardId: string): Card {
     links: parseJson(r.links, []),
     relates_to: parseJson(r.relates_to, []),
     relations: declaredRelationsOf(parseJson<CardRelation[]>(r.relations, [])),
+    dashboard: parseJson(r.dashboard, undefined) as Card["dashboard"],
     components: parseJson(r.components, []),
     block_submissions: rel.blockSubmissions.get(cardId) ?? [],
     questions: parseJson(r.questions, []),
@@ -341,7 +342,7 @@ export function listRelationIndex(sourceAgent?: string): RelationIndexEntry[] {
 const CARD_COLS = [
   "schema_version", "created_at", "updated_at", "expires_at", "deadline", "source_agent", "intent", "title", "short_title",
   "summary", "recommendation", "waiting_on", "urgency", "tags", "status", "snoozed_until", "dedupe_key",
-  "change_note", "links", "relates_to", "relations", "components", "questions", "provenance", "history_summary", "resolution",
+  "change_note", "links", "relates_to", "relations", "dashboard", "components", "questions", "provenance", "history_summary", "resolution",
 ] as const
 
 function cardParams(t: Card): (string | number | null)[] {
@@ -349,7 +350,8 @@ function cardParams(t: Card): (string | number | null)[] {
     t.schema_version, t.created_at, t.updated_at, t.expires_at ?? null, t.deadline ?? null, t.source_agent, t.intent, t.title,
     t.short_title ?? null, t.summary, t.recommendation ?? null, t.waiting_on ?? null, t.urgency,
     JSON.stringify(t.tags), t.status, t.snoozed_until ?? null, t.dedupe_key, t.change_note ?? null,
-    JSON.stringify(t.links), JSON.stringify(t.relates_to), JSON.stringify(declaredRelationsOf(t.relations)), JSON.stringify(t.components),
+    JSON.stringify(t.links), JSON.stringify(t.relates_to), JSON.stringify(declaredRelationsOf(t.relations)),
+    t.dashboard ? JSON.stringify(t.dashboard) : null, JSON.stringify(t.components),
     JSON.stringify(t.questions), JSON.stringify(t.provenance), JSON.stringify(t.history_summary),
     t.resolution ? JSON.stringify(t.resolution) : null,
   ]

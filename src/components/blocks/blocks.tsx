@@ -1887,12 +1887,16 @@ const ChartBlockLazy = React.lazy(() => import("./chart-block").then((m) => ({ d
  * skeleton reserves the chart's exact box (h-full, min-h-48, flex-1),
  * so there is no layout shift when the real chart swaps in. SSR
  * renders the skeleton; the chart chunk is never preloaded. */
-function LazyChartBlock(props: Extract<Block, { type: "chart" }>) {
+export function LazyChartBlock({ className, ...props }: Extract<Block, { type: "chart" }> & { className?: string }) {
   const ref = React.useRef<HTMLDivElement>(null)
   const [near, setNear] = React.useState(false)
   React.useEffect(() => {
     const el = ref.current
     if (!el || near) return
+    if (typeof IntersectionObserver === "undefined") {
+      setNear(true)
+      return
+    }
     const io = new IntersectionObserver(
       (entries) => {
         if (entries.some((e) => e.isIntersecting)) {
@@ -1905,14 +1909,13 @@ function LazyChartBlock(props: Extract<Block, { type: "chart" }>) {
     io.observe(el)
     return () => io.disconnect()
   }, [near])
+  const skeletonClass = cn("h-full min-h-48 w-full min-w-0 max-w-full flex-1 animate-pulse rounded-lg bg-muted-foreground/15", className)
   if (!near) {
-    return <div ref={ref} aria-hidden className="h-full min-h-48 w-full min-w-0 max-w-full flex-1 animate-pulse rounded-lg bg-muted-foreground/15" />
+    return <div ref={ref} aria-hidden className={skeletonClass} />
   }
   return (
-    <React.Suspense
-      fallback={<div aria-hidden className="h-full min-h-48 w-full min-w-0 max-w-full flex-1 animate-pulse rounded-lg bg-muted-foreground/15" />}
-    >
-      <ChartBlockLazy {...props} />
+    <React.Suspense fallback={<div aria-hidden className={skeletonClass} />}>
+      <ChartBlockLazy {...props} className={className} />
     </React.Suspense>
   )
 }
