@@ -143,7 +143,28 @@ function assertVisible(t: Card, p: Principal) {
 
 function assertNotFrozen(t: Card) {
   if (TERMINAL.includes(t.status))
-    throw conflict(`Card is ${t.status} and frozen. Push a new card with a new dedupe_key and link it via relates_to.`)
+    throw conflict(
+      `Card is ${t.status} and frozen. Push a new card with a new dedupe_key and link it via relates_to.`,
+      { code: "frozen", card: t },
+    )
+}
+
+function assertBaseUpdatedAt(t: Card, baseUpdatedAt?: string) {
+  if (baseUpdatedAt === undefined) return
+  const expected = baseUpdatedAt.trim()
+  if (!expected) throw badRequest("Field base_updated_at must be a non-empty string")
+  if (t.status === "responded") {
+    throw conflict("Card was already responded to since you last loaded it.", {
+      code: "already_responded",
+      card: t,
+    })
+  }
+  if (t.updated_at !== expected) {
+    throw conflict("Card changed since you last loaded it.", {
+      code: "stale",
+      card: t,
+    })
+  }
 }
 
 function assertOwner(p: Principal, action: string) {
@@ -619,11 +640,12 @@ export function deleteCalendarEventFor(p: Principal, id: string): void {
 
 // --- Human actions ---------------------------------------------------------------
 
-export function respond(p: Principal, id: string, answersRaw: unknown): Card {
+export function respond(p: Principal, id: string, answersRaw: unknown, baseUpdatedAt?: string): Card {
   assertOwner(p, "respond to cards")
   const t = load(id)
   assertNotFrozen(t)
-  if (t.questions.length === 0) throw conflict("Card has no questions to answer")
+  assertBaseUpdatedAt(t, baseUpdatedAt)
+  if (t.questions.length === 0) throw conflict("Card has no questions to answer", { card: t })
   const answers = validateAnswers(t, answersRaw)
   const at = nowIso()
   const round = t.responses.length + 1
@@ -641,10 +663,11 @@ export function respond(p: Principal, id: string, answersRaw: unknown): Card {
   return hydrateCardFor(p, saved)
 }
 
-export function dismiss(p: Principal, id: string, reason: string): Card {
+export function dismiss(p: Principal, id: string, reason: string, baseUpdatedAt?: string): Card {
   assertOwner(p, "dismiss cards")
   const t = load(id)
   assertNotFrozen(t)
+  assertBaseUpdatedAt(t, baseUpdatedAt)
   if (!reason?.trim()) throw badRequest("Dismissal requires a reason")
   const at = nowIso()
   const round = t.responses.length + 1
@@ -672,10 +695,11 @@ export function dismiss(p: Principal, id: string, reason: string): Card {
   return hydrateCardFor(p, saved)
 }
 
-export function snooze(p: Principal, id: string, until: string, label?: string): Card {
+export function snooze(p: Principal, id: string, until: string, label?: string, baseUpdatedAt?: string): Card {
   assertOwner(p, "snooze cards")
   const t = load(id)
   assertNotFrozen(t)
+  assertBaseUpdatedAt(t, baseUpdatedAt)
   if (!until || Number.isNaN(new Date(until).getTime())) throw badRequest("snooze requires a valid `until` ISO timestamp")
   const next: Card = { ...t, status: "snoozed", snoozed_until: until, updated_at: nowIso() }
   return hydrateCardFor(p, persistCard(log(next, "owner", "snoozed", `Snoozed ${label ?? until}`)))

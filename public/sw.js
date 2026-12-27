@@ -1,18 +1,224 @@
-// Confucius service worker: Web Push delivery + installability only.
-// Online-only app: never cache app shell, API responses, or pages so
-// authenticated content is never served stale.
+// Confucius service worker: offline PWA caching + Web Push delivery.
+// Caching policy:
+// - App shell static assets (JS/CSS/fonts/manifest/icons): cache-first in SHELL_CACHE.
+// - Page navigations (non-API, non-/login): network-first falling back to cached shell.
+// - API GET /api/cards, /api/cards/:id, /api/me: stale-while-revalidate in DATA_CACHE.
+// - Never cache non-GET requests, cross-origin requests, /api/events (SSE),
+//   /api/session, /api/setup*, /api/push/*, /api/wipe, /api/reset, or /login.
+// - On logout/wipe, the client posts CLEAR_CACHES to delete all Confucius caches.
 
-self.addEventListener("install", () => {
-  self.skipWaiting()
+const CACHE_VERSION = "v1"
+const CACHE_PREFIX = "confucius-"
+const SHELL_CACHE = `${CACHE_PREFIX}shell-${CACHE_VERSION}`
+const DATA_CACHE = `${CACHE_PREFIX}data-${CACHE_VERSION}`
+const CURRENT_CACHES = [SHELL_CACHE, DATA_CACHE]
+
+const PRECACHE_ASSETS = [
+  "/manifest.webmanifest",
+  "/favicon.svg",
+  "/favicon.ico",
+  "/icon-192-v2.png",
+  "/icon-512-v2.png",
+  "/icon-maskable-512-v2.png",
+  "/apple-touch-icon-v2.png",
+  "/badge-96-v2.png",
+]
+
+const STATIC_EXT_RE = /\.(?:js|mjs|css|woff2?|png|svg|ico|webp|webmanifest)$/i
+const SINGLE_CARD_API_RE = /^\/api\/cards\/[^/]+$/
+
+function isStaticAssetPath(pathname) {
+  if (pathname === "/sw.js") return false
+  if (pathname.startsWith("/api/") || pathname.startsWith("/_")) return false
+  if (pathname.startsWith("/assets/")) return true
+  if (PRECACHE_ASSETS.includes(pathname)) return true
+  return STATIC_EXT_RE.test(pathname)
+}
+
+function isCacheableApiPath(pathname) {
+  return pathname === "/api/me" || pathname === "/api/cards" || SINGLE_CARD_API_RE.test(pathname)
+}
+
+function isCacheableNavigation(request, url) {
+  if (request.mode !== "navigate") return false
+  const p = url.pathname
+  if (p === "/login" || p.startsWith("/api/") || p.startsWith("/_")) return false
+  return true
+}
+
+function classifyRequest(request, origin) {
+  if (!request || request.method !== "GET") return "passthrough"
+  let url
+  try {
+    url = new URL(request.url, origin)
+  } catch {
+    return "passthrough"
+  }
+  if (url.origin !== origin) return "passthrough"
+  if (isCacheableApiPath(url.pathname)) return "api-swr"
+  if (isStaticAssetPath(url.pathname)) return "static-cache-first"
+  if (isCacheableNavigation(request, url)) return "nav-network-first"
+  return "passthrough"
+}
+
+function isCacheableResponse(res) {
+  if (!res || !res.ok || res.status !== 200) return false
+  // Only cache same-origin responses (or default type in test harnesses).
+  if (res.type && res.type !== "basic" && res.type !== "default") return false
+  return true
+}
+
+function withSwCacheHeader(res) {
+  const headers = new Headers(res.headers)
+  headers.set("X-Confucius-SW-Cache", "hit")
+  return new Response(res.body, {
+    status: res.status,
+    statusText: res.statusText,
+    headers,
+  })
+}
+
+async function notifyClients(msg) {
+  try {
+    const clients = await self.clients.matchAll({ type: "window" })
+    for (const c of clients) {
+      try {
+        c.postMessage(msg)
+      } catch {}
+    }
+  } catch {}
+}
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches
+      .open(SHELL_CACHE)
+      .then((cache) => Promise.all(PRECACHE_ASSETS.map((url) => cache.add(url).catch(() => {}))))
+      .then(() => self.skipWaiting()),
+  )
 })
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(self.clients.claim())
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((key) => !CURRENT_CACHES.includes(key))
+            .map((key) => caches.delete(key)),
+        ),
+      )
+      .then(() => self.clients.claim()),
+  )
 })
 
-// Plain network passthrough: keeps SSE (/api/events), redirects, and
-// authenticated pages completely untouched by the service worker.
-self.addEventListener("fetch", () => {})
+self.addEventListener("message", (event) => {
+  const data = event.data
+  if (!data || typeof data !== "object") return
+  if (data.type === "CLEAR_CACHES") {
+    event.waitUntil(
+      caches
+        .keys()
+        .then((keys) =>
+          Promise.all(keys.filter((key) => key.startsWith(CACHE_PREFIX)).map((key) => caches.delete(key))),
+        ),
+    )
+  } else if (data.type === "SKIP_WAITING") {
+    self.skipWaiting()
+  }
+})
+
+async function handleStaticCacheFirst(request) {
+  const cache = await caches.open(SHELL_CACHE)
+  const cached = await cache.match(request)
+  if (cached) return cached
+  const res = await fetch(request)
+  if (isCacheableResponse(res)) {
+    await cache.put(request, res.clone())
+  }
+  return res
+}
+
+async function handleNavigationNetworkFirst(request) {
+  const cache = await caches.open(SHELL_CACHE)
+  try {
+    const res = await fetch(request)
+    if (isCacheableResponse(res) && !res.redirected) {
+      let finalPath = "/"
+      try {
+        finalPath = new URL(res.url || request.url, self.location.origin).pathname
+      } catch {}
+      if (finalPath !== "/login") {
+        await cache.put(request, res.clone())
+        // Keep a generic shell entry at "/" so unvisited routes can load offline.
+        await cache.put("/", res.clone())
+      }
+    }
+    return res
+  } catch {
+    const exact = await cache.match(request)
+    if (exact) return exact
+    const shell = await cache.match("/")
+    if (shell) return shell
+    return new Response(
+      "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Offline</title></head><body><h1>Offline</h1><p>Reconnect to load Confucius.</p></body></html>",
+      { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } },
+    )
+  }
+}
+
+function handleApiStaleWhileRevalidate(event, request) {
+  const url = new URL(request.url, self.location.origin)
+  return (async () => {
+    const cache = await caches.open(DATA_CACHE)
+    const cached = await cache.match(request)
+
+    const networkPromise = fetch(request)
+      .then(async (res) => {
+        void notifyClients({ type: "SW_NETWORK_STATUS", online: true })
+        if (isCacheableResponse(res)) {
+          await cache.put(request, res.clone())
+          if (cached) {
+            try {
+              const data = await res.clone().json()
+              void notifyClients({
+                type: "SW_DATA_UPDATED",
+                path: url.pathname,
+                search: url.search,
+                data,
+              })
+            } catch {}
+          }
+        } else if (res.status === 401) {
+          await cache.delete(request)
+        }
+        return res
+      })
+      .catch((err) => {
+        void notifyClients({ type: "SW_NETWORK_STATUS", online: false })
+        throw err
+      })
+
+    if (cached) {
+      event.waitUntil(networkPromise.catch(() => {}))
+      return withSwCacheHeader(cached)
+    }
+    return await networkPromise
+  })()
+}
+
+self.addEventListener("fetch", (event) => {
+  const strategy = classifyRequest(event.request, self.location.origin)
+  if (strategy === "passthrough") return
+  if (strategy === "static-cache-first") {
+    event.respondWith(handleStaticCacheFirst(event.request))
+  } else if (strategy === "nav-network-first") {
+    event.respondWith(handleNavigationNetworkFirst(event.request))
+  } else if (strategy === "api-swr") {
+    event.respondWith(handleApiStaleWhileRevalidate(event, event.request))
+  }
+})
 
 function urlBase64ToUint8Array(base64String) {
   const padding = "=".repeat((4 - (base64String.length % 4)) % 4)

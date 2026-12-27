@@ -1,7 +1,8 @@
 import * as React from "react"
 import { Link } from "@tanstack/react-router"
-import { SearchIcon } from "lucide-react"
+import { CloudOffIcon, SearchIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { setOfflineQueueDialogOpen, useOfflineState } from "@/lib/offline"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { Separator } from "@/components/ui/separator"
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb"
@@ -21,6 +22,9 @@ export function Page({
   children: React.ReactNode
   className?: string
 }) {
+  const { isOffline, pendingCount, conflictCount } = useOfflineState()
+  const queuedTotal = pendingCount + conflictCount
+
   return (
     <>
       <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 rounded-t-xl border-b bg-background/80 px-3 backdrop-blur-md sm:px-4">
@@ -46,18 +50,36 @@ export function Page({
         </Breadcrumb>
         <div className="ml-auto flex shrink-0 items-center gap-2">
           {actions}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span className={cn("hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs text-muted-foreground", actions ? "xl:inline-flex" : "md:inline-flex")}>
-                <span className="relative flex size-1.5">
-                  <span className="absolute inline-flex size-full animate-ping rounded-full bg-success opacity-50" />
-                  <span className="relative inline-flex size-1.5 rounded-full bg-success" />
+          {isOffline || queuedTotal > 0 ? (
+            <button
+              type="button"
+              onClick={() => setOfflineQueueDialogOpen(true)}
+              className={cn(
+                "hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                conflictCount > 0
+                  ? "border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/15"
+                  : "border-warning/40 bg-warning/10 text-warning hover:bg-warning/15",
+                actions ? "xl:inline-flex" : "md:inline-flex",
+              )}
+            >
+              <CloudOffIcon className="size-3" />
+              {isOffline ? "Offline" : "Queue"}
+              {queuedTotal > 0 && <span className="tabular">· {queuedTotal}</span>}
+            </button>
+          ) : (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className={cn("hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs text-muted-foreground", actions ? "xl:inline-flex" : "md:inline-flex")}>
+                  <span className="relative flex size-1.5">
+                    <span className="absolute inline-flex size-full animate-ping rounded-full bg-success opacity-50" />
+                    <span className="relative inline-flex size-1.5 rounded-full bg-success" />
+                  </span>
+                  Live
                 </span>
-                Live
-              </span>
-            </TooltipTrigger>
-            <TooltipContent>Connected</TooltipContent>
-          </Tooltip>
+              </TooltipTrigger>
+              <TooltipContent>Connected</TooltipContent>
+            </Tooltip>
+          )}
           <Button
             variant="outline"
             size="sm"

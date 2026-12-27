@@ -22,10 +22,19 @@ export type { Me }
 
 export class ApiError extends Error {
   status: number
-  constructor(status: number, message: string) {
+  data?: Record<string, unknown>
+  constructor(status: number, message: string, data?: Record<string, unknown>) {
     super(message)
     this.status = status
+    this.data = data
   }
+}
+
+export function isNetworkError(err: unknown): boolean {
+  if (err instanceof ApiError) return false
+  if (err instanceof TypeError) return true
+  if (err instanceof Error && /network|failed to fetch|load failed/i.test(err.message)) return true
+  return false
 }
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
@@ -34,14 +43,14 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
     headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
   })
   if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as { error?: string } | null
-    throw new ApiError(res.status, body?.error ?? `Request failed (${res.status})`)
+    const body = (await res.json().catch(() => null)) as ({ error?: string } & Record<string, unknown>) | null
+    throw new ApiError(res.status, body?.error ?? `Request failed (${res.status})`, body ?? undefined)
   }
   if (res.status === 204) return undefined as T
   return (await res.json()) as T
 }
-const post = <T,>(path: string, body?: unknown) =>
-  req<T>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) })
+const post = <T,>(path: string, body?: unknown, headers?: Record<string, string>) =>
+  req<T>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body), headers })
 
 
 export const api = {
@@ -57,6 +66,8 @@ export const api = {
   },
   async logout(): Promise<void> {
     await fetch("/api/session", { method: "DELETE" }).catch(() => undefined)
+    const { clearAllOfflineData } = await import("./offline")
+    await clearAllOfflineData().catch(() => undefined)
   },
   listCards: () => req<Card[]>("/api/cards"),
   searchCards: (params: Partial<SearchFilterState> & { limit?: number }, signal?: AbortSignal) => {
@@ -85,19 +96,38 @@ export const api = {
     ),
   testPushAgent: (id: string) =>
     post<{ cardId: string; wake: "sent" | "failed" | "none" }>(`/api/agents/${encodeURIComponent(id)}/test-push`),
-  respond: (id: string, answers: Answer[]) => post<Card>(`/api/cards/${id}/decide`, { answers }),
+  respond: (id: string, answers: Answer[], opts?: { baseUpdatedAt?: string; idempotencyKey?: string }) =>
+    post<Card>(
+      `/api/cards/${encodeURIComponent(id)}/decide`,
+      opts?.baseUpdatedAt ? { answers, base_updated_at: opts.baseUpdatedAt } : { answers },
+      opts?.idempotencyKey ? { "Idempotency-Key": opts.idempotencyKey } : undefined,
+    ),
   submitBlock: (
     id: string,
     blockId: string,
     body: { optionId: string } | { answers: Record<string, string> },
   ) => post<Card>(`/api/cards/${encodeURIComponent(id)}/blocks/${encodeURIComponent(blockId)}/submit`, body),
-  dismiss: (id: string, reason: string) => post<Card>(`/api/cards/${id}/dismiss`, { reason }),
-  snooze: (id: string, until: string, label: string) => post<Card>(`/api/cards/${id}/snooze`, { until, label }),
-  unsnooze: (id: string) => post<Card>(`/api/cards/${id}/unsnooze`),
-  acknowledge: (id: string) => post<Card>(`/api/cards/${id}/acknowledge`),
-  checkStatus: (id: string) => post<Card>(`/api/cards/${id}/status-check`),
-  sendChat: (id: string, body: string, attachments?: Attachment[]) =>
-    post<Card>(`/api/cards/${id}/chat`, { body, attachments }),
+  dismiss: (id: string, reason: string, opts?: { baseUpdatedAt?: string; idempotencyKey?: string }) =>
+    post<Card>(
+      `/api/cards/${encodeURIComponent(id)}/dismiss`,
+      opts?.baseUpdatedAt ? { reason, base_updated_at: opts.baseUpdatedAt } : { reason },
+      opts?.idempotencyKey ? { "Idempotency-Key": opts.idempotencyKey } : undefined,
+    ),
+  snooze: (id: string, until: string, label: string, opts?: { baseUpdatedAt?: string; idempotencyKey?: string }) =>
+    post<Card>(
+      `/api/cards/${encodeURIComponent(id)}/snooze`,
+      opts?.baseUpdatedAt ? { until, label, base_updated_at: opts.baseUpdatedAt } : { until, label },
+      opts?.idempotencyKey ? { "Idempotency-Key": opts.idempotencyKey } : undefined,
+    ),
+  unsnooze: (id: string) => post<Card>(`/api/cards/${encodeURIComponent(id)}/unsnooze`),
+  acknowledge: (id: string) => post<Card>(`/api/cards/${encodeURIComponent(id)}/acknowledge`),
+  checkStatus: (id: string) => post<Card>(`/api/cards/${encodeURIComponent(id)}/status-check`),
+  sendChat: (id: string, body: string, attachments?: Attachment[], opts?: { idempotencyKey?: string }) =>
+    post<Card>(
+      `/api/cards/${encodeURIComponent(id)}/chat`,
+      { body, attachments },
+      opts?.idempotencyKey ? { "Idempotency-Key": opts.idempotencyKey } : undefined,
+    ),
   listAttachments: () => req<Attachment[]>("/api/attachments"),
   async uploadAttachment(id: string | null, file: File): Promise<Attachment> {
     const form = new FormData()

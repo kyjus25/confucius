@@ -55,6 +55,7 @@ export const schemaDocument = {
       "Add calendar events ONLY for actual events (appointments, deadlines, installments, trips, shows). Do NOT use calendar events for timestamps, milestones, or run progress; record those via change_note and card updates (history).",
       "Delivery is durable poll: GET /api/decisions, ack via POST /api/decisions/:id/ack. Idempotency key is (card_id, decision_id).",
       "Retry-safe writes: send Idempotency-Key header (preferred, or idempotency_key body field) on POST /api/cards and POST /api/cards/{id}/chat (plus /api/tickets aliases). Use a fresh UUID per logical operation and reuse across retries; replays within 24h return the original stored response with Idempotent-Replay: true, payload mismatches return 409.",
+      "Offline optimistic concurrency: POST /api/cards/:id/decide, /dismiss, and /snooze accept optional base_updated_at and return 409 with {error, code, card} if the card changed, was already responded to, or is frozen.",
     ],
   },
   idempotency: {

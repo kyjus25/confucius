@@ -2,6 +2,8 @@ import * as React from "react"
 import { ArrowUpIcon, DownloadIcon, FileSpreadsheetIcon, FileTextIcon, ImageIcon, LightbulbIcon, PaperclipIcon, XIcon } from "lucide-react"
 import type { Attachment, Card } from "@/lib/types"
 import { useMe, useSendChat } from "@/lib/queries"
+import { cancelOfflineAction, discardOfflineConflict, isCurrentlyOffline, useCardOfflineQueue } from "@/lib/offline"
+import { toast } from "@/lib/toast"
 import { agentName } from "@/lib/agents"
 import { clock, relative } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -61,6 +63,11 @@ function Typing() {
 export function CardChat({ card }: { card: Card }) {
   const sendChat = useSendChat()
   const { data: me } = useMe()
+  const { items: queuedItems } = useCardOfflineQueue(card.id)
+  const queuedChats = React.useMemo(
+    () => queuedItems.filter((i): i is Extract<typeof i, { action: "chat" }> => i.action === "chat"),
+    [queuedItems],
+  )
   const displayName = (from: string) => (from === "owner" && me?.name ? me.name : agentName(from))
   const [body, setBody] = React.useState("")
   const [files, setFiles] = React.useState<File[]>([])
@@ -80,6 +87,10 @@ export function CardChat({ card }: { card: Card }) {
 
   const send = async () => {
     if (!body.trim() && !files.length) return
+    if (files.length && isCurrentlyOffline()) {
+      toast.error("Attachments require a connection")
+      return
+    }
     let attachments: Attachment[] | undefined
     if (files.length) {
       const { api } = await import("@/lib/api")
@@ -93,7 +104,7 @@ export function CardChat({ card }: { card: Card }) {
 
   return (
     <div className="flex flex-col gap-4">
-      {card.chat.length === 0 ? (
+      {card.chat.length === 0 && queuedChats.length === 0 ? (
         <p className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
           Ask {agentName(card.source_agent)} anything about this card. It replies here and updates the card if the answer changes anything.
         </p>
@@ -143,6 +154,39 @@ export function CardChat({ card }: { card: Card }) {
               </li>
             )
           })}
+          {queuedChats.map((q) => (
+            <li key={q.id} className="flex flex-row-reverse gap-2.5">
+              <AgentAvatar id="owner" className="mt-0.5" />
+              <div className="max-w-[85%] space-y-1.5 text-right">
+                <div className="flex items-baseline justify-end gap-2 text-xs text-muted-foreground">
+                  <span className="font-medium text-foreground">{displayName("owner")}</span>
+                  <span className={q.status === "conflicted" ? "text-destructive" : "text-warning"}>
+                    {q.status === "conflicted" ? "Conflict" : "Queued"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => (q.status === "conflicted" ? discardOfflineConflict(q.id) : cancelOfflineAction(q.id))}
+                    className="underline underline-offset-2 hover:text-foreground"
+                  >
+                    {q.status === "conflicted" ? "Discard" : "Cancel"}
+                  </button>
+                </div>
+                <div
+                  className={cn(
+                    "inline-block rounded-2xl rounded-tr-sm border border-dashed px-3.5 py-2 text-left text-sm leading-relaxed",
+                    q.status === "conflicted"
+                      ? "border-destructive/50 bg-destructive/10 text-foreground"
+                      : "border-warning/50 bg-warning/10 text-foreground",
+                  )}
+                >
+                  <MarkdownLite body={q.payload.body} />
+                </div>
+                {q.status === "conflicted" && q.conflict && (
+                  <p className="text-[11px] text-destructive">{q.conflict.message}</p>
+                )}
+              </div>
+            </li>
+          ))}
         </ol>
       )}
       <div ref={endRef} />

@@ -14,10 +14,13 @@ import { ThemeProvider } from "next-themes"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { AppSidebar } from "@/components/app-sidebar"
+import { OfflineBanner, OfflineQueueDialog } from "@/components/offline-banner"
 import { CardDrawerProvider } from "@/components/card/card-drawer"
 import { LazyDevtools, LazyOverlays, LazyToaster } from "@/components/lazy-overlays"
 import { getSessionMe, type Me } from "@/lib/session"
 import { queryKeys, useCards, useMe, useLiveSync } from "@/lib/queries"
+import { ApiError } from "@/lib/api"
+import { clearAllOfflineData, fetchClientMe, useOfflineSync } from "@/lib/offline"
 import { setOwnerName } from "@/lib/agents"
 import { clearAppBadge, initInstallPromptCapture, registerServiceWorker, syncAppBadge } from "@/lib/pwa"
 import { AccentProvider, DEFAULT_THEME_MODE, THEME_INIT_SCRIPT, THEME_STORAGE_KEY } from "@/lib/theme"
@@ -52,7 +55,16 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   beforeLoad: async ({ context, location }) => {
     if (location.pathname.startsWith("/api/")) return
     const cached = context.queryClient.getQueryData<Me>(queryKeys.me)
-    const me = cached ?? (await getSessionMe())
+    let me: Me | null = cached ?? null
+    if (!me) {
+      if (typeof window === "undefined") {
+        me = await getSessionMe()
+      } else {
+        const res = await fetchClientMe()
+        if (res.unauthed) void clearAllOfflineData()
+        me = res.me
+      }
+    }
     if (me && !cached) context.queryClient.setQueryData(queryKeys.me, me)
     // Seed the owner display name here too: beforeLoad fills the me
     // cache directly, so useMe's queryFn (which sets it) may not run
@@ -101,8 +113,9 @@ function RootLayout() {
   const navigate = useNavigate()
   const me = useMe()
   const isOwner = me.isSuccess && me.data?.role === "owner"
-  const unauthed = me.isError
+  const unauthed = me.isError && me.error instanceof ApiError && me.error.status === 401
   useLiveSync(me.isSuccess)
+  useOfflineSync(!onLogin && isOwner)
   const { data: cards } = useCards(!onLogin && isOwner)
 
   // Register the service worker and capture install prompts once on the client.
@@ -157,10 +170,12 @@ function RootLayout() {
               <SidebarProvider>
                 <AppSidebar />
                 <SidebarInset className="min-w-0">
+                  <OfflineBanner />
                   <Outlet />
                 </SidebarInset>
               </SidebarProvider>
             )}
+            {!onLogin && isOwner && <OfflineQueueDialog />}
             {!onLogin && me.isSuccess && <LazyOverlays />}
           </CardDrawerProvider>
           {!onLogin && <LazyToaster />}

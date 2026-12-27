@@ -14,6 +14,7 @@ import { MarkdownLite } from "@/components/blocks/markdown-lite"
 import { Separator } from "@/components/ui/separator"
 import { ChangeNote } from "./change-note"
 import { DismissButton, OptionButtons, RespondedPanel, SnoozeMenu, StatusCheckButton } from "./actions"
+import { CardOfflineQueueNotice } from "@/components/offline-banner"
 
 export function CardRowExpanded({ card }: { card: Card }) {
   const submitBlock = useSubmitBlock()
@@ -56,6 +57,9 @@ export function CardRowExpanded({ card }: { card: Card }) {
       {detail.accordionItems.length > 0 && (
         <AccordionBlock items={detail.accordionItems} context={blockContext} />
       )}
+
+      {/* Offline queued actions or conflicts for this card */}
+      <CardOfflineQueueNotice cardId={card.id} />
 
       {/* Clear Question + Recommendation + Your Answer block */}
       {(card.status === "responded" || card.status === "done") && <RespondedPanel card={card} />}

@@ -610,6 +610,33 @@ searchable).
 - **Visibility:** the owner sees all cards; an agent only sees its own
   cards (matching \`GET /api/cards\`).
 
+## Offline PWA & optimistic concurrency (\`base_updated_at\`)
+
+The owner's browser PWA caches cards on-device (service worker data cache
+for \`GET /api/cards\`, \`GET /api/cards/:id\`, and \`GET /api/me\` plus a
+size-capped localStorage snapshot) and queues owner actions (\`decide\`,
+\`dismiss\`, \`snooze\`, and text-only \`chat\`) while offline. On reconnect,
+queued actions replay in FIFO order and send an optional
+\`base_updated_at\` field (the card's \`updated_at\` when the action was
+queued) plus an \`Idempotency-Key\` header:
+
+- \`POST /api/cards/{id}/decide\`, \`POST /api/cards/{id}/dismiss\`, and
+  \`POST /api/cards/{id}/snooze\` accept optional \`base_updated_at\`
+  (additive and backward compatible; omitting it preserves existing
+  behavior).
+- When \`base_updated_at\` is provided and the card is already \`responded\`,
+  frozen (terminal), or its \`updated_at\` no longer matches, the server
+  returns \`409\` with \`{error, code, card}\` containing the current card.
+- Double-replay safety: if a queued \`decide\` or \`dismiss\` replays twice,
+  the second attempt gets \`409\` with the updated card; the client checks
+  whether the recorded answers/reason match and treats an exact match as
+  already applied. Responded or frozen cards are never silently
+  overwritten.
+- Privacy: cached cards and queued actions stay on the signed-in device
+  only and are wiped on logout, instance wipe, or 401 session expiry.
+  \`POST\` requests, \`GET /api/events\` (SSE), and \`/api/session\` are never
+  cached.
+
 ## Chat, suggestions, attachments
 
 \`POST /api/cards/{id}/chat {body, attachments?, idempotency_key?}\`

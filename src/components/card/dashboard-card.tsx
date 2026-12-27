@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button"
 import { DismissDialog, preloadDialogs } from "./lazy-dialogs"
 import { preloadCardDrawer } from "./card-drawer"
 import { AgentAvatar, BlockedChip, DeadlineChip, EventChip, ExpiredChip } from "./meta"
+import { CardQueuedBadge } from "@/components/offline-banner"
 
 const loadCardMenu = () => import("./dashboard-card-menu")
 const DashboardCardMenu = React.lazy(() => loadCardMenu().then((m) => ({ default: m.DashboardCardMenu })))
@@ -130,6 +131,7 @@ export function DashboardCard({ card, className, onOpen }: { card: Card; classNa
           <BlockedChip card={card} className="h-5 px-1.5 text-[11px]" />
           <EventChip card={card} className="h-5 px-1.5 text-[11px]" />
           <DeadlineChip card={card} className="h-5 px-1.5 text-[11px]" />
+          <CardQueuedBadge cardId={card.id} />
         </div>
 
         {/* Row 3: Short display summary (clamped to 2 lines max) */}

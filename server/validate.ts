@@ -216,6 +216,15 @@ export function optString(body: Record<string, unknown>, field: string): string 
   return v
 }
 
+export function validateOptionalBaseUpdatedAt(body: Record<string, unknown>): string | undefined {
+  const raw = body.base_updated_at
+  if (raw === undefined || raw === null) return undefined
+  if (typeof raw !== "string" || !raw.trim()) {
+    throw badRequest("Field base_updated_at must be a non-empty string")
+  }
+  return raw.trim()
+}
+
 function enumField<T extends string>(body: Record<string, unknown>, field: string, allowed: readonly T[], fallback?: T): T {
   const v = body[field]
   if (v === undefined || v === null) {
