@@ -660,12 +660,13 @@ describe("validation, confirm tokens, rollback, and path traversal safety", () =
     expect(store.listCards()[0]!.block_submissions).toHaveLength(1)
 
     // Legacy v6 JSON payload omits block_submissions, webhooks, and webhook_deliveries:
-    // restoring it must succeed, upgrade schema_version to current, and wipe old v7-v11 rows.
+    // restoring it must succeed, upgrade schema_version to current, and wipe old v7-v12 rows.
     const legacyV6 = structuredClone(exported)
     legacyV6.schema_version = 6
     delete legacyV6.tables.block_submissions
     delete legacyV6.tables.webhooks
     delete legacyV6.tables.webhook_deliveries
+    for (const c of legacyV6.tables.cards) delete c.relations
     const legacyText = JSON.stringify(legacyV6)
 
     const dryLegacyRes = (await dryRunHandler(
@@ -686,6 +687,7 @@ describe("validation, confirm tokens, rollback, and path traversal safety", () =
     )) as Response
     expect(impLegacyRes.status).toBe(200)
     expect(store.listCards()[0]!.block_submissions ?? []).toHaveLength(0)
+    expect(store.listCards()[0]!.relations).toEqual([])
     expect(webhooks.listWebhooks()).toHaveLength(0)
     const ownerPrincipal = dbMod.meForKey(fx.ownerToken)!
     expect(service.searchCardsFor(ownerPrincipal, validate.validateSearchParams({ q: "Northwind" })).total).toBe(1)

@@ -29,6 +29,7 @@ import {
   legacyEventId,
   listCalendarEvents,
   listCards,
+  listRelationIndex,
   persistCard,
   pollResponses,
   searchCards,
@@ -53,6 +54,7 @@ import {
 } from "./push"
 import {
   assertEventRange,
+  assertNoSelfRelations,
   findInteractiveBlock,
   validateAnswers,
   validateAttachments,
@@ -64,6 +66,7 @@ import {
   type CalendarEventPayload,
   type PushPayload,
 } from "./validate"
+import { hydrateCardRelations } from "../src/lib/relations"
 import { buildResponseRound, answerSummary } from "../src/lib/response"
 import { isExpired, parseExpiryMs } from "../src/lib/expiry"
 import {
@@ -363,10 +366,21 @@ export function markExpiredCards(now = Date.now()): Card[] {
     )
 }
 
+function hydrateCardsFor(p: Principal, cards: Card[]): Card[] {
+  if (cards.length === 0) return cards
+  const index = listRelationIndex(p.role === "agent" ? p.agentId : undefined)
+  return hydrateCardRelations(cards, index, { role: p.role, agentId: p.agentId })
+}
+
+function hydrateCardFor(p: Principal, card: Card): Card {
+  return hydrateCardsFor(p, [card])[0]
+}
+
 export function listCardsFor(p: Principal, filters: CardFilters): Card[] {
   returnOverdueSnoozed()
   markExpiredCards()
-  return listCards(p.role === "agent" ? { ...filters, sourceAgent: p.agentId } : filters)
+  const cards = listCards(p.role === "agent" ? { ...filters, sourceAgent: p.agentId } : filters)
+  return hydrateCardsFor(p, cards)
 }
 
 export function searchCardsFor(p: Principal, params: ParsedSearchParams, now?: number): SearchResponse {
@@ -382,14 +396,14 @@ export function getCardFor(p: Principal, id: string): Card {
   markExpiredCards()
   const t = load(id)
   assertVisible(t, p)
-  return t
+  return hydrateCardFor(p, t)
 }
 
 // --- Push (create-or-update by dedupe_key) -------------------------------------
 
 const PATCHABLE = [
   "intent", "title", "short_title", "summary", "recommendation", "waiting_on", "urgency", "tags",
-  "expires_at", "deadline", "links", "relates_to", "components", "questions", "provenance", "attachments",
+  "expires_at", "deadline", "links", "relates_to", "relations", "components", "questions", "provenance", "attachments",
 ] as const
 
 const URGENCY_RANK = { urgent: 0, today: 1, normal: 2 } as const
@@ -431,6 +445,7 @@ export function pushCard(p: Principal, payload: PushPayload): Card {
     assertNotFrozen(existing)
     assertOwningAgentOrOwner(existing, p, "update this card")
     const provided = new Set(payload.provided)
+    if (provided.has("relations") && payload.relations) assertNoSelfRelations(existing.id, payload.relations)
     let next: Card = { ...existing, updated_at: at }
     for (const f of PATCHABLE) {
       if (!provided.has(f) && !(f === "intent" && provided.has("kind"))) continue
@@ -446,13 +461,16 @@ export function pushCard(p: Principal, payload: PushPayload): Card {
     const saved = persistCard(log(next, source as Card["source_agent"], "updated", note))
     const finalCard = syncLegacyAlias(saved, provided, payload.event_at, payload.event_end)
     if (p.role === "agent" && shouldNotifyCardUpdate(existing, finalCard)) scheduleCardPush(finalCard)
-    return finalCard
+    return hydrateCardFor(p, finalCard)
   }
 
   const provided = new Set(payload.provided)
   resolveLegacyAlias(null, provided, payload.event_at, payload.event_end)
+  const cardId = uid()
+  const relations = payload.relations ?? []
+  assertNoSelfRelations(cardId, relations)
   const created: Card = {
-    id: uid(),
+    id: cardId,
     schema_version: payload.schema_version,
     created_at: at,
     updated_at: at,
@@ -473,6 +491,7 @@ export function pushCard(p: Principal, payload: PushPayload): Card {
     change_note: payload.change_note,
     links: payload.links,
     relates_to: payload.relates_to,
+    relations,
     components: payload.components,
     questions: payload.questions,
     responses: [],
@@ -484,7 +503,7 @@ export function pushCard(p: Principal, payload: PushPayload): Card {
   }
   const finalCard = syncLegacyAlias(persistCard(created), provided, payload.event_at, payload.event_end)
   if (p.role === "agent" && shouldNotifyCardCreate(finalCard)) scheduleCardPush(finalCard)
-  return finalCard
+  return hydrateCardFor(p, finalCard)
 }
 
 // --- Patch ---------------------------------------------------------------------
@@ -494,6 +513,7 @@ export function patchCard(p: Principal, id: string, patch: Partial<PushPayload> 
   assertVisible(t, p)
   assertNotFrozen(t)
   assertOwningAgentOrOwner(t, p, "patch this card")
+  if (patch.relations !== undefined) assertNoSelfRelations(t.id, patch.relations)
   let next: Card = { ...t, updated_at: nowIso() }
   for (const f of PATCHABLE) {
     if (!(f in patch)) continue
@@ -511,7 +531,7 @@ export function patchCard(p: Principal, id: string, patch: Partial<PushPayload> 
   const saved = persistCard(log(next, t.source_agent, "updated", note))
   const finalCard = syncLegacyAlias(saved, provided, patch.event_at, patch.event_end)
   if (p.role === "agent" && shouldNotifyCardUpdate(t, finalCard)) scheduleCardPush(finalCard)
-  return finalCard
+  return hydrateCardFor(p, finalCard)
 }
 
 // --- Calendar events -----------------------------------------------------------
@@ -618,7 +638,7 @@ export function respond(p: Principal, id: string, answersRaw: unknown): Card {
   const saved = persistCard(log(next, "owner", "responded", `Round ${round}: ${answerSummary(answers)}`))
   scheduleWake(saved, "decide")
   void emitWebhookEvent(saved, "confucius.decide")
-  return saved
+  return hydrateCardFor(p, saved)
 }
 
 export function dismiss(p: Principal, id: string, reason: string): Card {
@@ -649,7 +669,7 @@ export function dismiss(p: Principal, id: string, reason: string): Card {
   const saved = persistCard(log(next, "owner", "dismissed", reason.trim()))
   scheduleWake(saved, "dismissed")
   void emitWebhookEvent(saved, "confucius.dismissed")
-  return saved
+  return hydrateCardFor(p, saved)
 }
 
 export function snooze(p: Principal, id: string, until: string, label?: string): Card {
@@ -658,7 +678,7 @@ export function snooze(p: Principal, id: string, until: string, label?: string):
   assertNotFrozen(t)
   if (!until || Number.isNaN(new Date(until).getTime())) throw badRequest("snooze requires a valid `until` ISO timestamp")
   const next: Card = { ...t, status: "snoozed", snoozed_until: until, updated_at: nowIso() }
-  return persistCard(log(next, "owner", "snoozed", `Snoozed ${label ?? until}`))
+  return hydrateCardFor(p, persistCard(log(next, "owner", "snoozed", `Snoozed ${label ?? until}`)))
 }
 
 export function unsnooze(p: Principal, id: string): Card {
@@ -666,16 +686,16 @@ export function unsnooze(p: Principal, id: string): Card {
   const t = load(id)
   assertNotFrozen(t)
   const next: Card = { ...t, status: "open", snoozed_until: undefined, updated_at: nowIso() }
-  return persistCard(log(next, "owner", "snoozed", "Unsnoozed"))
+  return hydrateCardFor(p, persistCard(log(next, "owner", "snoozed", "Unsnoozed")))
 }
 
 export function acknowledge(p: Principal, id: string): Card {
   assertOwner(p, "acknowledge cards")
   const t = load(id)
-  if (t.intent !== "know" || t.status !== "open") return t
+  if (t.intent !== "know" || t.status !== "open") return hydrateCardFor(p, t)
   const at = nowIso()
   const next: Card = { ...t, status: "acknowledged", updated_at: at, resolution: { kind: "Acknowledged", at, detail: "Opened." } }
-  return persistCard(log(next, "owner", "acknowledged", "FYI opened"))
+  return hydrateCardFor(p, persistCard(log(next, "owner", "acknowledged", "FYI opened")))
 }
 
 export function statusCheck(p: Principal, id: string): Card {
@@ -687,7 +707,7 @@ export function statusCheck(p: Principal, id: string): Card {
   const note = t.intent === "track" ? "Asked agent to recalculate" : "Asked agent to check status"
   const saved = persistCard(log(t, "owner", "status_check", note))
   scheduleWake(saved, "status_check")
-  return saved
+  return hydrateCardFor(p, saved)
 }
 
 export function submitBlock(p: Principal, cardId: string, blockId: string, body: Record<string, unknown>): Card {
@@ -709,7 +729,7 @@ export function submitBlock(p: Principal, cardId: string, blockId: string, body:
     const note = `${action} on "${block.question}": ${payload.optionLabel ?? payload.optionId}`
     const saved = persistCard(log({ ...t, updated_at: at }, "owner", "responded", note))
     scheduleWake(saved, "poll", { block_id: block.id })
-    return saved
+    return hydrateCardFor(p, saved)
   }
 
   const payload = validateFormSubmission(block, body)
@@ -720,7 +740,7 @@ export function submitBlock(p: Principal, cardId: string, blockId: string, body:
   const note = `${action} "${label}" (${count} ${count === 1 ? "field" : "fields"})`
   const saved = persistCard(log({ ...t, updated_at: at }, "owner", "responded", note))
   scheduleWake(saved, "form", { block_id: block.id })
-  return saved
+  return hydrateCardFor(p, saved)
 }
 
 // --- Agent actions ---------------------------------------------------------------
@@ -736,7 +756,7 @@ export function markDone(p: Principal, id: string, detail?: string): Card {
   assertOwningAgentOrOwner(t, p, "mark this card Done")
   if (t.status !== "responded") throw conflict("Only a responded card can be marked Done")
   const text = detail?.trim() || `${agentDisplayName(t.source_agent)} marked it Done.`
-  return closeOut(t, "done", "done", "Done", text, t.source_agent)
+  return hydrateCardFor(p, closeOut(t, "done", "done", "Done", text, t.source_agent))
 }
 
 export function resolveCard(p: Principal, id: string, detail?: string): Card {
@@ -744,7 +764,7 @@ export function resolveCard(p: Principal, id: string, detail?: string): Card {
   assertOwningAgentOrOwner(t, p, "resolve this card")
   assertNotFrozen(t)
   const text = detail?.trim() || `${agentDisplayName(t.source_agent)} resolved it.`
-  return closeOut(t, "resolved", "resolved", "Resolved", text, t.source_agent)
+  return hydrateCardFor(p, closeOut(t, "resolved", "resolved", "Resolved", text, t.source_agent))
 }
 
 export function withdrawCard(p: Principal, id: string, detail?: string): Card {
@@ -752,7 +772,7 @@ export function withdrawCard(p: Principal, id: string, detail?: string): Card {
   assertOwningAgentOrOwner(t, p, "withdraw this card")
   assertNotFrozen(t)
   const text = detail?.trim() || "Withdrawn by agent (resolved elsewhere)."
-  return closeOut(t, "withdrawn", "withdrawn", "Withdrawn", text, t.source_agent)
+  return hydrateCardFor(p, closeOut(t, "withdrawn", "withdrawn", "Withdrawn", text, t.source_agent))
 }
 
 export function addQuestions(p: Principal, id: string, questionsRaw: unknown, note?: string): Card {
@@ -765,7 +785,7 @@ export function addQuestions(p: Principal, id: string, questionsRaw: unknown, no
   const next: Card = { ...t, status: "open", questions, updated_at: nowIso(), change_note: text }
   const saved = persistCard(log(next, t.source_agent, "questions", text))
   if (p.role === "agent" && shouldNotifyFollowUp(saved)) scheduleCardPush(saved, { kind: "follow-up" })
-  return saved
+  return hydrateCardFor(p, saved)
 }
 
 // --- Chat ------------------------------------------------------------------------
@@ -797,7 +817,7 @@ export function postChat(p: Principal, id: string, body: string, attachmentsRaw?
   } else if (shouldNotifyChat(saved, p.role)) {
     scheduleChatPush(saved)
   }
-  return saved
+  return hydrateCardFor(p, saved)
 }
 
 // --- Delivery (durable poll) -----------------------------------------------------
@@ -814,7 +834,7 @@ export function retryDelivery(p: Principal, id: string): Card {
   }
   const saved = persistCard(next)
   scheduleWake(saved, "decide")
-  return saved
+  return hydrateCardFor(p, saved)
 }
 
 export function ackDecision(p: Principal, decisionId: string): StoredResponse {

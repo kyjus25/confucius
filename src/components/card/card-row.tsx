@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils"
 import { relative, isStale } from "@/lib/format"
 import { isExpired } from "@/lib/expiry"
 import { deriveDisplaySummary, toInlineSummaryText } from "@/lib/card-summary"
+import { isCardBlocked, isTerminalStatus } from "@/lib/relations"
 import { agentName } from "@/lib/agents"
 import { useAcknowledge } from "@/lib/queries"
 import { MarkdownLite } from "@/components/blocks/markdown-lite"
@@ -13,7 +14,7 @@ import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible"
 import { Badge } from "@/components/ui/badge"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { AgentAvatar, DeadlineChip, EventChip, ExpiredChip, intentMeta, StatusBadge } from "./meta"
+import { AgentAvatar, BlockedChip, DeadlineChip, EventChip, ExpiredChip, intentMeta, StatusBadge } from "./meta"
 import { preloadCardDrawer } from "./card-drawer"
 
 export { ChangeNote } from "./change-note"
@@ -58,6 +59,7 @@ export function CardRow({
   const isFyi = card.intent === "know"
   const isUrgent = card.urgency === "urgent" && card.status === "open"
   const expired = isExpired(card)
+  const isBlocked = !isTerminalStatus(card.status) && isCardBlocked(card)
   const stale = !expired && isStale(card.created_at) && card.status === "open" && !isFyi
   const closed = card.status !== "open" && card.status !== "snoozed" && card.status !== "responded"
   const K = intentMeta[card.intent]
@@ -66,6 +68,7 @@ export function CardRow({
   const hasBadges =
     isUrgent ||
     expired ||
+    isBlocked ||
     stale ||
     (card.events?.length ?? 0) > 0 ||
     Boolean(card.deadline) ||
@@ -156,6 +159,7 @@ export function CardRow({
                     </Badge>
                   )}
                   <ExpiredChip card={card} className="h-5 px-1.5 text-[11px]" />
+                  <BlockedChip card={card} className="h-5 px-1.5 text-[11px]" />
                   {stale && (
                     <Badge variant="outline" className="h-5 gap-1 border-warning/35 bg-warning/10 px-1.5 text-[11px] font-normal text-warning">
                       <HourglassIcon className="size-2.5" />

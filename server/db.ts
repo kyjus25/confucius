@@ -9,7 +9,7 @@ import { dirname, join } from "node:path"
 import { publishLive } from "./events"
 import { backfillSearchIndex, SEARCH_FTS_SCHEMA } from "./search-index"
 
-export const DB_SCHEMA_VERSION = 11
+export const DB_SCHEMA_VERSION = 12
 
 const g = globalThis as typeof globalThis & {
   __confuciusDb?: Database
@@ -112,6 +112,7 @@ CREATE TABLE IF NOT EXISTS cards (
   change_note TEXT,
   links TEXT NOT NULL DEFAULT '[]',
   relates_to TEXT NOT NULL DEFAULT '[]',
+  relations TEXT NOT NULL DEFAULT '[]',
   components TEXT NOT NULL DEFAULT '[]',
   questions TEXT NOT NULL DEFAULT '[]',
   provenance TEXT NOT NULL DEFAULT '{}',
@@ -746,6 +747,7 @@ export function ensureMigrated(): Database {
   {
     const cols = db.prepare("PRAGMA table_info(cards)").all() as {name:string}[]
     if (!cols.some(c=>c.name==="deadline")) db.exec("ALTER TABLE cards ADD COLUMN deadline TEXT")
+    if (!cols.some(c=>c.name==="relations")) db.exec("ALTER TABLE cards ADD COLUMN relations TEXT NOT NULL DEFAULT '[]'")
     // One-time backfill: the single event_at/event_end pair on cards
     // becomes a linked events row (deterministic id, INSERT OR IGNORE).
     // The meta flag keeps a later delete of that row from resurrecting

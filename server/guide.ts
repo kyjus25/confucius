@@ -208,7 +208,7 @@ create and patch). Strongly expected for decisions:
 \`recommendation\` (what you suggest and why), \`waiting_on\`, \`links\`
 (sources; always cite sources, quote blocks require a source link),
 \`provenance: {basis, infoAge, confidence}\`, \`short_title\` (~40 chars,
-board view), \`tags\`, \`questions\`, \`components\` (evidence blocks).
+board view), \`tags\`, \`relations\`, \`questions\`, \`components\` (evidence blocks).
 
 Summary and detail discipline (see Best practices above):
 - Keep \`summary\` to 1-2 scannable sentences of current state only (aim
@@ -298,6 +298,41 @@ Deprecated: the old single \`event_at\`/\`event_end\` card fields are
 still accepted on push/patch as an alias syncing one linked event
 (\`event_at: null\` deletes that aliased event). Do not use them in new
 code; they cannot express more than one happening.
+
+## Card relations (\`blocked_by\`, \`blocks\`, \`related\`)
+
+Use \`relations\` to declare typed card-to-card dependencies and links
+inside Confucius:
+
+- Shape on push/patch: \`relations: [{card_id, kind: "blocked_by" | "blocks" | "related"}]\`.
+- Rules: max 20 entries per card; exact duplicates (\`card_id\` + \`kind\`) are
+  deduped; self-relations are rejected with 400; unknown keys (including
+  \`derived\`) are rejected with 400.
+- Unknown target ids are allowed: you may push a card referencing a
+  \`card_id\` before that target exists (or after it was removed). Until
+  the target exists and is visible, it is omitted from \`relation_targets\`
+  and renders as unavailable in the UI.
+- Inverse edges are computed on read: if card A declares
+  \`{card_id: B, kind: "blocked_by"}\`, reading card B automatically
+  includes \`{card_id: A, kind: "blocks", derived: true}\` (unless B
+  already declared it). \`blocks\` inverts to \`blocked_by\`; \`related\` is
+  symmetric. Derived edges are read-only and never persisted onto B.
+- Target summaries & scoping: card responses include read-only
+  \`relation_targets: Record<card_id, {id, title, status, intent, urgency}>\`.
+  The owner sees all targets and cross-agent inverses. An agent only sees
+  summaries and derived inverses for its own cards; targets owned by
+  another agent are omitted (indistinguishable from missing).
+- Blocked state & chains: any non-terminal card with a visible
+  \`blocked_by\` target whose status is not terminal (\`done\`, \`resolved\`,
+  \`dismissed\`, \`acknowledged\`, \`withdrawn\`) gets a \`Blocked\` chip on
+  rows, dashboard cards, and detail headers. The Details tab renders
+  indented upward (\`blocked_by\`) and downward (\`blocks\`) chains with
+  cycle protection (visited path set, stops with a cycle note) and a
+  depth cap of 10.
+- \`relations\` vs \`relates_to\`: use \`relations\` for typed Confucius
+  card-to-card edges (dependency chains, blocked status, automatic
+  inverses). Keep using \`relates_to\` (\`Link[]\`) for free-form external
+  URLs (PRs, issues, Slack threads, docs) or arbitrary labeled links.
 
 Update discipline: re-push with the same \`dedupe_key\` and a one-line
 \`change_note\` ("CI went green") instead of creating duplicates. Only

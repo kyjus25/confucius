@@ -13,7 +13,7 @@ const owner = { role: "owner", agentId: "owner" } as Parameters<typeof service.p
 const payload = (title: string, dedupe_key: string) =>
   ({
     schema_version: 1, intent: "decide", title, summary: "s", source_agent: "dex", dedupe_key,
-    urgency: "normal", tags: [], links: [], relates_to: [], components: [], questions: [], attachments: [], provided: [],
+    urgency: "normal", tags: [], links: [], relates_to: [], relations: [], components: [], questions: [], attachments: [], provided: [],
   }) as Parameters<typeof service.pushCard>[1]
 
 const DAY = 24 * 60 * 60 * 1000

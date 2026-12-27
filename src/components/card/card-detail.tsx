@@ -20,12 +20,13 @@ import {
   ZapIcon,
 } from "lucide-react"
 import { toast } from "@/lib/toast"
-import { useAcknowledge, useRetryDelivery, useSubmitBlock, useUnsnooze } from "@/lib/queries"
+import { useAcknowledge, useCards, useRetryDelivery, useSubmitBlock, useUnsnooze } from "@/lib/queries"
 import type { Card } from "@/lib/types"
 import { agentName } from "@/lib/agents"
 import { dateTime, eventLabel, isStale, parseDeadline, relative } from "@/lib/format"
 import { expiredLabel, expiryRelative, formatExpiryDate, isExpired } from "@/lib/expiry"
 import { prepareCardDetail } from "@/lib/card-summary"
+import { isCardBlocked, isTerminalStatus } from "@/lib/relations"
 import { cn } from "@/lib/utils"
 import { AccordionBlock, Blocks } from "@/components/blocks/blocks"
 import { Markdown, MarkdownLite } from "@/components/blocks/markdown-lite"
@@ -33,6 +34,7 @@ import { ChangeNote } from "@/components/card/change-note"
 import {
   AgentAvatar,
   AgentChip,
+  BlockedChip,
   DeadlineChip,
   DeliveryBadge,
   EventChip,
@@ -42,6 +44,7 @@ import {
   StatusBadge,
   Tag,
 } from "@/components/card/meta"
+import { CardRelationsSection } from "@/components/card/card-relations"
 import {
   DismissButton,
   EarlierRounds,
@@ -62,14 +65,17 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 
 function CardInspectorSections({
   card,
+  allCards,
   onNavigate,
   onOpenCard,
 }: {
   card: Card
+  allCards?: readonly Card[]
   onNavigate?: () => void
   onOpenCard?: (cardId: string) => void
 }) {
   const hasEvents = (card.events?.length ?? 0) > 0
+  const hasRelations = (card.relations?.length ?? 0) > 0
   const hasAttachments = card.attachments.length > 0
   const hasLinks = card.links.length > 0 || card.relates_to.length > 0
 
@@ -142,6 +148,19 @@ function CardInspectorSections({
           </div>
         )}
       </dl>
+
+      {/* Card relations (blocked_by / blocks / related + chain) */}
+      {hasRelations && (
+        <>
+          <Separator />
+          <CardRelationsSection
+            card={card}
+            allCards={allCards}
+            onOpenCard={onOpenCard}
+            onNavigate={onNavigate}
+          />
+        </>
+      )}
 
       {/* Linked calendar events */}
       {hasEvents && (
@@ -327,12 +346,18 @@ export type CardDetailTab = "overview" | "thread" | "details"
 export function getCardDetailCounts(card: Card) {
   return {
     thread: card.chat.length,
-    details: card.attachments.length + card.links.length + card.relates_to.length + (card.events?.length ?? 0),
+    details:
+      card.attachments.length +
+      card.links.length +
+      card.relates_to.length +
+      (card.relations?.length ?? 0) +
+      (card.events?.length ?? 0),
   }
 }
 
 interface CardDetailWorkspaceProps {
   card: Card
+  allCards?: readonly Card[]
   variant: "page" | "drawer"
   tab: CardDetailTab
   onTabChange: (tab: CardDetailTab) => void
@@ -341,6 +366,7 @@ interface CardDetailWorkspaceProps {
   stale: boolean
   expired: boolean
   isUrgent: boolean
+  isBlocked: boolean
   detail: ReturnType<typeof prepareCardDetail>
   blockContext: React.ComponentProps<typeof Blocks>["context"]
   statusBanners: React.ReactNode
@@ -350,6 +376,7 @@ interface CardDetailWorkspaceProps {
 
 function CardDetailWorkspace({
   card,
+  allCards,
   variant,
   tab,
   onTabChange,
@@ -358,6 +385,7 @@ function CardDetailWorkspace({
   stale,
   expired,
   isUrgent,
+  isBlocked,
   detail,
   blockContext,
   statusBanners,
@@ -397,7 +425,7 @@ function CardDetailWorkspace({
           {card.title}
         </h1>
 
-        {(isUrgent || expired || (card.events?.length ?? 0) > 0 || card.deadline) && (
+        {(isUrgent || expired || isBlocked || (card.events?.length ?? 0) > 0 || card.deadline) && (
           <div className="flex flex-wrap items-center gap-1.5">
             {isUrgent && (
               <Badge variant="outline" className="h-5 gap-1 border-destructive/30 bg-destructive/10 px-1.5 text-[11px] font-medium text-destructive">
@@ -406,6 +434,15 @@ function CardDetailWorkspace({
               </Badge>
             )}
             <ExpiredChip card={card} className="h-5 text-[11px]" />
+            {isBlocked && (
+              <button
+                type="button"
+                onClick={() => onTabChange("details")}
+                className="cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              >
+                <BlockedChip card={card} className="h-5 text-[11px]" />
+              </button>
+            )}
             <EventChip card={card} className="h-5 text-[11px]" />
             <DeadlineChip card={card} className="h-5 text-[11px]" />
           </div>
@@ -515,7 +552,7 @@ function CardDetailWorkspace({
         </TabsContent>
 
         <TabsContent value="details" className={cn("py-4 sm:py-5", isDrawer && "px-4 sm:px-6")}>
-          <CardInspectorSections card={card} onNavigate={onNavigate} onOpenCard={onOpenCard} />
+          <CardInspectorSections card={card} allCards={allCards} onNavigate={onNavigate} onOpenCard={onOpenCard} />
         </TabsContent>
       </Tabs>
     </>
@@ -524,11 +561,13 @@ function CardDetailWorkspace({
 
 export function CardDetailContent({
   card,
+  allCards: allCardsProp,
   variant = "page",
   onClose,
   onOpenCard,
 }: {
   card: Card
+  allCards?: readonly Card[]
   variant?: "page" | "drawer"
   onClose?: () => void
   onOpenCard?: (cardId: string) => void
@@ -537,6 +576,8 @@ export function CardDetailContent({
   const unsnooze = useUnsnooze()
   const retryDelivery = useRetryDelivery()
   const submitBlock = useSubmitBlock()
+  const { data: fetchedCards } = useCards(!allCardsProp && (card.relations?.length ?? 0) > 0)
+  const allCards = allCardsProp ?? fetchedCards
   const [tab, setTab] = React.useState<CardDetailTab>("overview")
 
   // Opening an FYI records Acknowledged automatically (PRD 5.9, 5.13).
@@ -550,6 +591,7 @@ export function CardDetailContent({
   const stale = isStale(card.intent === "track" ? card.updated_at : card.created_at)
   const frozen = card.status !== "open" && card.status !== "snoozed" && card.status !== "responded"
   const isUrgent = card.urgency === "urgent" && card.status === "open"
+  const isBlocked = !isTerminalStatus(card.status) && isCardBlocked(card)
   const deliveryPending = card.decision && ["retrying", "failed"].includes(card.decision.delivery)
   const canSnooze = card.status === "open" && card.intent !== "track" && card.intent !== "note" && card.intent !== "know"
   const canDismiss = card.status === "open" && card.intent !== "know"
@@ -689,6 +731,7 @@ export function CardDetailContent({
   const workspace = (
     <CardDetailWorkspace
       card={card}
+      allCards={allCards}
       variant={variant}
       tab={tab}
       onTabChange={setTab}
@@ -697,6 +740,7 @@ export function CardDetailContent({
       stale={stale}
       expired={expired}
       isUrgent={isUrgent}
+      isBlocked={isBlocked}
       detail={detail}
       blockContext={blockContext}
       statusBanners={statusBanners}

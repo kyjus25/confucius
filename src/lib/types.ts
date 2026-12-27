@@ -147,6 +147,10 @@ export const IDEMPOTENCY_KEY_MIN_LENGTH = 8
 export const IDEMPOTENCY_KEY_MAX_LENGTH = 128
 export const IDEMPOTENCY_WINDOW_HOURS = 24
 
+export const RELATIONS_MAX_ITEMS = 20
+export const RELATION_CARD_ID_MAX_CHARS = 128
+export const RELATION_CHAIN_MAX_DEPTH = 10
+
 export type AgentId = "sage" | "atlas" | "wren" | "pm-check" | "pr-watcher" | "e2e-watcher" | "orin" | (string & {})
 
 /** Intent drives placement: decide/act land in the inbox (needs
@@ -353,6 +357,29 @@ export interface Link {
   label: string
   href: string
   kind?: LinkKind
+}
+
+export const RELATION_KINDS = ["blocked_by", "blocks", "related"] as const
+export type RelationKind = (typeof RELATION_KINDS)[number]
+
+/** Declared card-to-card relation accepted on push/patch. */
+export interface CardRelationInput {
+  card_id: string
+  kind: RelationKind
+}
+
+/** Card-to-card relation returned on reads; inverse edges carry derived: true. */
+export interface CardRelation extends CardRelationInput {
+  derived?: boolean
+}
+
+/** Lean resolved summary for a visible relation target, keyed by card_id on Card.relation_targets. */
+export interface RelationTargetSummary {
+  id: string
+  title: string
+  status: CardStatus
+  intent: CardIntent
+  urgency: Urgency
 }
 
 export interface Option {
@@ -620,6 +647,9 @@ export interface Card {
   change_note?: string
   links: Link[]
   relates_to: Link[]
+  relations: CardRelation[]
+  /** Resolved target summaries for visible relations, keyed by card_id (read-only). */
+  relation_targets?: Record<string, RelationTargetSummary>
   components: Block[]
   /** Server-stored owner submissions for interactive poll/form blocks, keyed by block_id. */
   block_submissions?: BlockSubmission[]
@@ -700,6 +730,7 @@ export interface BackupCardRow {
   change_note: string | null
   links: string
   relates_to: string
+  relations?: string
   components: string
   questions: string
   provenance: string
