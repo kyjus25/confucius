@@ -5,10 +5,12 @@ import {
   BlocksIcon,
   BotIcon,
   CalendarIcon,
+  CheckIcon,
   HistoryIcon,
   HomeIcon,
   InboxIcon,
   Loader2Icon,
+  MonitorIcon,
   MoonIcon,
   PaperclipIcon,
   SettingsIcon,
@@ -26,6 +28,7 @@ import {
   hasActiveSearchFilters,
   type SearchFilterState,
 } from "@/lib/search"
+import { normalizeThemeMode, type ThemeMode } from "@/lib/theme"
 import type { Agent, CardIntent, SearchAge, SearchHit } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { Badge } from "@/components/ui/badge"
@@ -107,6 +110,25 @@ export function filterNavPages(query: string) {
   const q = query.trim().toLowerCase()
   if (!q) return NAV_PAGES
   return NAV_PAGES.filter((p) => p.label.toLowerCase().includes(q))
+}
+
+export const THEME_COMMAND_ITEMS: readonly {
+  mode: ThemeMode
+  label: string
+  keywords: string[]
+  icon: typeof SunIcon
+}[] = [
+  { mode: "light", label: "Light theme", keywords: ["light", "theme", "appearance"], icon: SunIcon },
+  { mode: "dark", label: "Dark theme", keywords: ["dark", "theme", "appearance"], icon: MoonIcon },
+  { mode: "system", label: "Auto theme", keywords: ["auto", "system", "theme", "appearance"], icon: MonitorIcon },
+]
+
+function filterThemeItems(query: string) {
+  const q = query.trim().toLowerCase()
+  if (!q) return THEME_COMMAND_ITEMS
+  return THEME_COMMAND_ITEMS.filter(
+    (item) => item.label.toLowerCase().includes(q) || item.keywords.some((k) => k.includes(q)),
+  )
 }
 
 function safeShortAge(iso: string | undefined): string {
@@ -303,7 +325,7 @@ export function SearchResultRow({ hit }: { hit: SearchHit }) {
 }
 
 // Command palette: full-text card search with filters (GET /api/search) plus
-// quick page and open-card navigation when the query and filters are empty.
+// quick page, open-card, and theme navigation when the query and filters are empty.
 export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean }) {
   const [open, setOpen] = React.useState(initialOpen)
   const [filters, setFilters] = React.useState<SearchFilterState>(EMPTY_SEARCH_FILTERS)
@@ -315,7 +337,8 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean }) 
   const { data: cards = [] } = useCards()
   const { data: agents = [] } = useAgents()
   const { openCard } = useCardDrawer()
-  const { setTheme, resolvedTheme } = useTheme()
+  const { theme, setTheme } = useTheme()
+  const activeTheme = normalizeThemeMode(theme)
 
   React.useEffect(() => {
     if (open) preloadCardDrawer()
@@ -383,6 +406,7 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean }) 
   const openCards = cards.filter((c) => c.status === "open" && c.intent !== "track" && c.intent !== "note")
   const results = searchData?.results ?? []
   const matchingPages = !hasFilters && hasQuery ? filterNavPages(filters.q) : []
+  const matchingThemes = !hasFilters && hasQuery ? filterThemeItems(filters.q) : []
   const waitingForDebounce = hasQuery && filters.q.trim() !== debouncedQuery
   const isLoading = searchEnabled && (searchFetching || waitingForDebounce)
   const resultsHeading = searchData
@@ -475,6 +499,29 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean }) 
                 </CommandGroup>
               </>
             )}
+
+            {matchingThemes.length > 0 && (
+              <>
+                <CommandSeparator />
+                <CommandGroup heading="Theme">
+                  {matchingThemes.map(({ mode, label, keywords, icon: Icon }) => (
+                    <CommandItem
+                      key={mode}
+                      value={`theme:${mode}`}
+                      keywords={keywords}
+                      onSelect={() => {
+                        setTheme(mode)
+                        setOpen(false)
+                      }}
+                    >
+                      <Icon />
+                      <span>{label}</span>
+                      {activeTheme === mode && <CheckIcon className="ml-auto size-4 text-primary" />}
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              </>
+            )}
           </>
         ) : (
           <>
@@ -499,15 +546,21 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean }) 
             </CommandGroup>
             <CommandSeparator />
             <CommandGroup heading="Theme">
-              <CommandItem
-                onSelect={() => {
-                  setTheme(resolvedTheme === "dark" ? "light" : "dark")
-                  setOpen(false)
-                }}
-              >
-                {resolvedTheme === "dark" ? <SunIcon /> : <MoonIcon />}
-                Switch to {resolvedTheme === "dark" ? "light" : "dark"}
-              </CommandItem>
+              {THEME_COMMAND_ITEMS.map(({ mode, label, keywords, icon: Icon }) => (
+                <CommandItem
+                  key={mode}
+                  value={label}
+                  keywords={keywords}
+                  onSelect={() => {
+                    setTheme(mode)
+                    setOpen(false)
+                  }}
+                >
+                  <Icon />
+                  <span>{label}</span>
+                  {activeTheme === mode && <CheckIcon className="ml-auto size-4 text-primary" />}
+                </CommandItem>
+              ))}
             </CommandGroup>
           </>
         )}

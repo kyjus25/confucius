@@ -114,7 +114,7 @@ export function UrgencyDot({ urgency }: { urgency: Urgency }) {
     <span
       className={cn(
         "block size-2 shrink-0 rounded-full",
-        urgency === "urgent" ? "bg-destructive ring-4 ring-destructive/15" : urgency === "today" ? "bg-primary/50" : "bg-muted-foreground/25",
+        urgency === "urgent" ? "bg-destructive ring-4 ring-destructive/15" : urgency === "today" ? "bg-warning" : "bg-muted-foreground/25",
       )}
     />
   )
