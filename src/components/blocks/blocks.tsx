@@ -1461,7 +1461,7 @@ const calloutStyles = {
   warn: { icon: TriangleAlertIcon, cls: "border-warning/40 bg-warning/8 [&_svg]:text-warning" },
   risk: { icon: ShieldAlertIcon, cls: "border-destructive/30 bg-destructive/5 [&_svg]:text-destructive" },
   money: { icon: BanknoteIcon, cls: "border-primary/30 bg-primary/6 [&_svg]:text-primary" },
-  deadline: { icon: AlarmClockIcon, cls: "border-primary/30 bg-primary/6 [&_svg]:text-primary" },
+  deadline: { icon: AlarmClockIcon, cls: "border-warning/40 bg-warning/8 [&_svg]:text-warning" },
 }
 // Agents sometimes push the generic Tone vocabulary (ok/warn/bad/neutral)
 // here instead of callout tones; map those and fall back to info rather

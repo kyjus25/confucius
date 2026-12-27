@@ -20,6 +20,7 @@ import { getSessionMe, type Me } from "@/lib/session"
 import { queryKeys, useCards, useMe, useLiveSync } from "@/lib/queries"
 import { setOwnerName } from "@/lib/agents"
 import { clearAppBadge, initInstallPromptCapture, registerServiceWorker, syncAppBadge } from "@/lib/pwa"
+import { AccentProvider, DEFAULT_THEME_MODE, THEME_INIT_SCRIPT, THEME_STORAGE_KEY } from "@/lib/theme"
 import appCss from "../styles.css?url"
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
@@ -76,6 +77,7 @@ function RootDocument({ children }: Readonly<{ children: React.ReactNode }>) {
     <html lang="en" suppressHydrationWarning>
       <head>
         <HeadContent />
+        <script suppressHydrationWarning dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body>
         {children}
@@ -130,32 +132,40 @@ function RootLayout() {
   }, [onLogin, unauthed, navigate])
 
   return (
-    <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
-      <TooltipProvider delayDuration={300}>
-        <CardDrawerProvider>
-          {onLogin ? (
-            <Outlet />
-          ) : !me.data ? (
-            // Auth not resolved yet (or just died): never flash app
-            // content. SSR seeds me in beforeLoad, so this only shows
-            // while the client re-checks or redirects to /login.
-            <div className="min-h-svh" aria-hidden />
-          ) : (
-            // Real shell immediately, server-rendered: sidebar nav, page
-            // titles, and static controls are known before any data
-            // lands. Routes skeleton only their data-dependent regions
-            // while queries pend.
-            <SidebarProvider>
-              <AppSidebar />
-              <SidebarInset className="min-w-0">
-                <Outlet />
-              </SidebarInset>
-            </SidebarProvider>
-          )}
-          {!onLogin && me.isSuccess && <LazyOverlays />}
-        </CardDrawerProvider>
-        {!onLogin && <LazyToaster />}
-      </TooltipProvider>
+    <ThemeProvider
+      attribute="class"
+      defaultTheme={DEFAULT_THEME_MODE}
+      storageKey={THEME_STORAGE_KEY}
+      enableSystem
+      disableTransitionOnChange
+    >
+      <AccentProvider>
+        <TooltipProvider delayDuration={300}>
+          <CardDrawerProvider>
+            {onLogin ? (
+              <Outlet />
+            ) : !me.data ? (
+              // Auth not resolved yet (or just died): never flash app
+              // content. SSR seeds me in beforeLoad, so this only shows
+              // while the client re-checks or redirects to /login.
+              <div className="min-h-svh" aria-hidden />
+            ) : (
+              // Real shell immediately, server-rendered: sidebar nav, page
+              // titles, and static controls are known before any data
+              // lands. Routes skeleton only their data-dependent regions
+              // while queries pend.
+              <SidebarProvider>
+                <AppSidebar />
+                <SidebarInset className="min-w-0">
+                  <Outlet />
+                </SidebarInset>
+              </SidebarProvider>
+            )}
+            {!onLogin && me.isSuccess && <LazyOverlays />}
+          </CardDrawerProvider>
+          {!onLogin && <LazyToaster />}
+        </TooltipProvider>
+      </AccentProvider>
     </ThemeProvider>
   )
 }

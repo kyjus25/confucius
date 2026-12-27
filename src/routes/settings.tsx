@@ -1,7 +1,9 @@
 import * as React from "react"
 import { createFileRoute, Link } from "@tanstack/react-router"
-import { ArrowUpRightIcon, BellIcon, DatabaseIcon, DownloadIcon, KeyboardIcon, MonitorIcon, MoonIcon, ServerIcon, SunIcon } from "lucide-react"
+import { ArrowUpRightIcon, BellIcon, CheckIcon, DatabaseIcon, DownloadIcon, KeyboardIcon, MonitorIcon, MoonIcon, ServerIcon, SunIcon } from "lucide-react"
 import { useTheme } from "next-themes"
+import { ACCENTS, getAccentTokens, normalizeThemeMode, useAccent } from "@/lib/theme"
+import { cn } from "@/lib/utils"
 import { toast } from "@/lib/toast"
 import { useAgents, useMe, useRetryDelivery, useCards, queryKeys } from "@/lib/queries"
 import { TokenReveal } from "@/components/token-reveal"
@@ -384,8 +386,119 @@ function NotificationsSection() {
   )
 }
 
+export function AppearanceCard() {
+  const { theme, resolvedTheme, setTheme } = useTheme()
+  const { accent, setAccent, mounted } = useAccent()
+  const activeMode = mounted ? normalizeThemeMode(theme) : ""
+  const previewMode = mounted && resolvedTheme === "dark" ? "dark" : "light"
+  const swatchRefs = React.useRef<Array<HTMLButtonElement | null>>([])
+
+  const onSwatchKeyDown = (index: number, e: React.KeyboardEvent<HTMLButtonElement>) => {
+    let nextIndex: number | null = null
+    if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+      nextIndex = (index + 1) % ACCENTS.length
+    } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+      nextIndex = (index - 1 + ACCENTS.length) % ACCENTS.length
+    } else if (e.key === "Home") {
+      nextIndex = 0
+    } else if (e.key === "End") {
+      nextIndex = ACCENTS.length - 1
+    }
+    if (nextIndex === null) return
+    e.preventDefault()
+    const nextAccent = ACCENTS[nextIndex]
+    if (!nextAccent) return
+    setAccent(nextAccent.id)
+    swatchRefs.current[nextIndex]?.focus()
+  }
+
+  return (
+    <Card className="py-5 shadow-none">
+      <CardHeader className="px-4">
+        <CardTitle className="text-sm">Appearance</CardTitle>
+      </CardHeader>
+      <CardContent className="px-4">
+        <FieldGroup>
+          <Field orientation="responsive">
+            <FieldContent>
+              <FieldLabel>Theme</FieldLabel>
+              <FieldDescription>Follows your device when set to Auto.</FieldDescription>
+            </FieldContent>
+            <ToggleGroup
+              type="single"
+              value={activeMode}
+              onValueChange={(v) => v && setTheme(normalizeThemeMode(v))}
+              variant="outline"
+              size="sm"
+              aria-label="Theme mode"
+              className="shrink-0"
+            >
+              <ToggleGroupItem value="light" className="flex-1 @md/field-group:flex-none">
+                <SunIcon />
+                Light
+              </ToggleGroupItem>
+              <ToggleGroupItem value="dark" className="flex-1 @md/field-group:flex-none">
+                <MoonIcon />
+                Dark
+              </ToggleGroupItem>
+              <ToggleGroupItem value="system" className="flex-1 @md/field-group:flex-none">
+                <MonitorIcon />
+                Auto
+              </ToggleGroupItem>
+            </ToggleGroup>
+          </Field>
+
+          <FieldSeparator />
+
+          <Field orientation="vertical">
+            <FieldContent>
+              <FieldLabel>Accent</FieldLabel>
+              <FieldDescription>Saved on this device.</FieldDescription>
+            </FieldContent>
+            <div role="radiogroup" aria-label="Accent color" className="flex flex-wrap gap-2">
+              {ACCENTS.map((item, index) => {
+                const selected = mounted && accent === item.id
+                const isFocusable = mounted ? accent === item.id : index === 0
+                const tokens = getAccentTokens(item.id, previewMode)
+                return (
+                  <button
+                    key={item.id}
+                    ref={(el) => {
+                      swatchRefs.current[index] = el
+                    }}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    tabIndex={isFocusable ? 0 : -1}
+                    onClick={() => setAccent(item.id)}
+                    onKeyDown={(e) => onSwatchKeyDown(index, e)}
+                    className={cn(
+                      "inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-xs font-medium transition-colors outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                      selected
+                        ? "border-primary bg-accent/60 text-foreground ring-2 ring-ring/30"
+                        : "border-border bg-card text-muted-foreground hover:border-foreground/25 hover:text-foreground",
+                    )}
+                  >
+                    <span
+                      aria-hidden
+                      className="flex size-4 shrink-0 items-center justify-center rounded-full ring-1 ring-black/10 dark:ring-white/15"
+                      style={{ backgroundColor: tokens.primary, color: tokens.primaryForeground }}
+                    >
+                      {selected ? <CheckIcon className="size-2.5 stroke-[3]" /> : null}
+                    </span>
+                    <span>{item.label}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </Field>
+        </FieldGroup>
+      </CardContent>
+    </Card>
+  )
+}
+
 function SettingsPage() {
-  const { theme, setTheme } = useTheme()
   const [staleDays, setStaleDays] = React.useState("7")
   const [host, setHost] = React.useState("")
   React.useEffect(() => {
@@ -401,28 +514,7 @@ function SettingsPage() {
         <AgentsCard />
         <DeliveryCard />
         <WebhooksCard />
-        {/* Appearance */}
-        <Card className="py-5 shadow-none">
-          <CardHeader className="px-4">
-            <CardTitle className="text-sm">Appearance</CardTitle>
-          </CardHeader>
-          <CardContent className="px-4">
-            <ToggleGroup type="single" value={theme} onValueChange={(v) => v && setTheme(v)} variant="outline" size="sm">
-              <ToggleGroupItem value="light">
-                <SunIcon />
-                Light
-              </ToggleGroupItem>
-              <ToggleGroupItem value="dark">
-                <MoonIcon />
-                Dark
-              </ToggleGroupItem>
-              <ToggleGroupItem value="system">
-                <MonitorIcon />
-                System
-              </ToggleGroupItem>
-            </ToggleGroup>
-          </CardContent>
-        </Card>
+        <AppearanceCard />
 
         {/* Inbox rules & notifications */}
         <Card className="py-5 shadow-none">

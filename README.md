@@ -161,6 +161,10 @@ It opens with **Best practices** for keeping cards scannable, then covers the ca
 Interactive API docs are at `/_swagger`; the OpenAPI spec points back to the guide.
 
 
+## Appearance
+
+Confucius supports **Light**, **Dark**, and **Auto** (follows system preference) theme modes, selectable from **Settings -> Appearance**, the sidebar account menu, or the command menu (`⌘K`). **Settings -> Appearance** also includes a curated accent palette (Sunrise orange by default, plus Indigo, Teal, Green, Rose, Violet, and Slate) that updates primary controls, focus rings, sidebar highlights, and `<meta name="theme-color">` while keeping urgent/warning semantics separate. Theme mode and accent are stored per device in `localStorage` and applied before first paint (including on the login screen).
+
 ## Installing as a PWA & notifications
 
 Confucius can be installed as a standalone web app over HTTPS and sends Web Push notifications to each device you enable during onboarding, from the one-time in-app prompt, or in **Settings -> Inbox & notifications**. Notifications are opt-in per device and require a secure origin (HTTPS).

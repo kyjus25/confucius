@@ -6,6 +6,7 @@ import * as React from "react"
 import { useNavigate, useRouterState } from "@tanstack/react-router"
 import { ChevronsUpDownIcon, KeyboardIcon, LogOutIcon, MonitorIcon, MoonIcon, SettingsIcon, SunIcon } from "lucide-react"
 import { useTheme } from "next-themes"
+import { normalizeThemeMode } from "@/lib/theme"
 import { useLiveStatus, useLogout, useMe } from "@/lib/queries"
 import { useInstanceHost } from "@/lib/use-instance-host"
 import { SidebarMenuButton } from "@/components/ui/sidebar"
@@ -108,7 +109,7 @@ export function AppSidebarUserMenu({
         </div>
         <DropdownMenuSeparator />
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Theme</DropdownMenuLabel>
-        <DropdownMenuRadioGroup value={theme} onValueChange={setTheme}>
+        <DropdownMenuRadioGroup value={normalizeThemeMode(theme)} onValueChange={(v) => setTheme(normalizeThemeMode(v))}>
           <DropdownMenuRadioItem value="light">
             <SunIcon /> Light
           </DropdownMenuRadioItem>
@@ -116,7 +117,7 @@ export function AppSidebarUserMenu({
             <MoonIcon /> Dark
           </DropdownMenuRadioItem>
           <DropdownMenuRadioItem value="system">
-            <MonitorIcon /> System
+            <MonitorIcon /> Auto
           </DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
