@@ -11,16 +11,7 @@ import { Label } from "@/components/ui/label"
 import { AgentAvatar, DeliveryBadge } from "@/components/card/meta"
 import { relative } from "@/lib/format"
 import { SCHEMA_VERSION } from "@/lib/types"
-import {
-  cleanupLocalPushSubscription,
-  getPushRegistration,
-  isIosBrowser,
-  isPushSupported,
-  isStandaloneDisplay,
-  sameByteArray,
-  urlBase64ToUint8Array,
-  useInstallPrompt,
-} from "@/lib/pwa"
+import { cleanupLocalPushSubscription, usePushNotifications } from "@/lib/pwa"
 import { Page, PageTitle } from "@/components/page"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -292,231 +283,26 @@ function DangerZoneCard() {
   )
 }
 
-type PushUiState =
-  | "loading"
-  | "owner-only"
-  | "unsupported"
-  | "insecure"
-  | "ios-not-installed"
-  | "denied"
-  | "disabled"
-  | "enabled"
-
 function NotificationsSection() {
   const { data: me } = useMe()
   const meId = me?.id
   const isOwner = me?.role === "owner"
-  const { canInstall, promptInstall } = useInstallPrompt()
-  const [state, setState] = React.useState<PushUiState>("loading")
-  const [publicKey, setPublicKey] = React.useState<string | null>(null)
-  const [deviceCount, setDeviceCount] = React.useState<number | null>(null)
-  const [busy, setBusy] = React.useState<"enable" | "disable" | "test" | "install" | null>(null)
-
-  const refreshConfig = React.useCallback(async () => {
-    const cfg = (await apiJson("/api/push/config")) as { publicKey: string; subscriptionCount: number }
-    setPublicKey(cfg.publicKey)
-    setDeviceCount(cfg.subscriptionCount)
-    return cfg
-  }, [])
-
-  React.useEffect(() => {
-    if (!meId) return
-    if (!isOwner) {
-      setState("owner-only")
-      return
-    }
-    let active = true
-    void (async () => {
-      let cfg: { publicKey: string; subscriptionCount: number } | null = null
-      try {
-        cfg = await refreshConfig()
-      } catch {
-        // Non-fatal; actions will surface any auth/server error.
-      }
-      if (!active) return
-      if (typeof window === "undefined") return
-      if (!window.isSecureContext) {
-        setState("insecure")
-        return
-      }
-      if (isIosBrowser() && !isStandaloneDisplay()) {
-        setState("ios-not-installed")
-        return
-      }
-      if (!isPushSupported()) {
-        setState("unsupported")
-        return
-      }
-      if (Notification.permission === "denied") {
-        setState("denied")
-        return
-      }
-      try {
-        const reg = await navigator.serviceWorker.getRegistration("/")
-        const sub = await reg?.pushManager.getSubscription()
-        if (!sub) {
-          if (active) setState("disabled")
-          return
-        }
-        if (!cfg?.publicKey) {
-          if (active) setState("disabled")
-          return
-        }
-        const expectedKey = urlBase64ToUint8Array(cfg.publicKey)
-        if (!sameByteArray(sub.options?.applicationServerKey, expectedKey)) {
-          if (sub.endpoint) {
-            const delRes = (await apiJson("/api/push/subscriptions", {
-              method: "DELETE",
-              body: JSON.stringify({ endpoint: sub.endpoint }),
-            }).catch(() => null)) as { subscriptionCount: number } | null
-            if (active && delRes) setDeviceCount(delRes.subscriptionCount)
-          }
-          await sub.unsubscribe().catch(() => {})
-          if (active) setState("disabled")
-          return
-        }
-        const json = sub.toJSON()
-        if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) {
-          await sub.unsubscribe().catch(() => {})
-          if (active) setState("disabled")
-          return
-        }
-        const res = (await apiJson("/api/push/subscriptions", {
-          method: "POST",
-          body: JSON.stringify({
-            subscription: {
-              endpoint: json.endpoint,
-              keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
-            },
-          }),
-        })) as { subscriptionCount: number }
-        if (active) {
-          setDeviceCount(res.subscriptionCount)
-          setState("enabled")
-        }
-      } catch {
-        if (active) setState("disabled")
-      }
-    })()
-    return () => {
-      active = false
-    }
-  }, [meId, isOwner, refreshConfig])
-
-  const enable = async () => {
-    setBusy("enable")
-    let newlyCreatedSub: PushSubscription | null = null
-    try {
-      const perm = await Notification.requestPermission()
-      if (perm === "denied") {
-        setState("denied")
-        toast.error("Notifications are blocked in your browser settings")
-        return
-      }
-      if (perm !== "granted") {
-        toast("Notification permission not granted")
-        return
-      }
-      const key = publicKey ?? (await refreshConfig()).publicKey
-      const appServerKey = urlBase64ToUint8Array(key)
-      const reg = await getPushRegistration()
-      let sub = await reg.pushManager.getSubscription()
-      if (sub && !sameByteArray(sub.options?.applicationServerKey, appServerKey)) {
-        if (sub.endpoint) {
-          await apiJson("/api/push/subscriptions", {
-            method: "DELETE",
-            body: JSON.stringify({ endpoint: sub.endpoint }),
-          }).catch(() => {})
-        }
-        await sub.unsubscribe()
-        sub = null
-      }
-      if (!sub) {
-        sub = await reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: appServerKey,
-        })
-        newlyCreatedSub = sub
-      }
-      const json = sub.toJSON()
-      if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) {
-        throw new Error("Browser returned an incomplete push subscription")
-      }
-      const res = (await apiJson("/api/push/subscriptions", {
-        method: "POST",
-        body: JSON.stringify({
-          subscription: {
-            endpoint: json.endpoint,
-            keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
-          },
-        }),
-      })) as { subscriptionCount: number }
-      newlyCreatedSub = null
-      setDeviceCount(res.subscriptionCount)
-      setState("enabled")
-      toast.success("Notifications enabled on this device")
-    } catch (e) {
-      if (newlyCreatedSub) {
-        await newlyCreatedSub.unsubscribe().catch(() => {})
-      }
-      toast.error(e instanceof Error ? e.message : "Could not enable notifications")
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  const disable = async () => {
-    setBusy("disable")
-    try {
-      const reg = await navigator.serviceWorker.getRegistration("/")
-      const sub = await reg?.pushManager.getSubscription()
-      const endpoint = sub?.endpoint
-      if (endpoint) {
-        const res = (await apiJson("/api/push/subscriptions", {
-          method: "DELETE",
-          body: JSON.stringify({ endpoint }),
-        })) as { subscriptionCount: number }
-        setDeviceCount(res.subscriptionCount)
-      }
-      if (sub) await sub.unsubscribe()
-      if (!endpoint) {
-        await refreshConfig().catch(() => {})
-      }
-      setState("disabled")
-      toast("Notifications disabled on this device")
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not disable notifications")
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  const sendTest = async () => {
-    setBusy("test")
-    try {
-      const r = (await apiJson("/api/push/test", { method: "POST" })) as { sent: number; failed: number; pruned: number }
-      if (r.pruned > 0) await refreshConfig().catch(() => {})
-      const parts = [`${r.sent} sent`]
-      if (r.failed > 0) parts.push(`${r.failed} failed`)
-      if (r.pruned > 0) parts.push(`${r.pruned} pruned`)
-      if (r.sent > 0) toast.success(`Test notification: ${parts.join(", ")}`)
-      else toast.error(`Test notification: ${parts.join(", ")}`)
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Test notification failed")
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  const installApp = async () => {
-    setBusy("install")
-    try {
-      const outcome = await promptInstall()
-      if (outcome === "accepted") toast.success("App installed")
-    } finally {
-      setBusy(null)
-    }
-  }
+  const {
+    state,
+    deviceCount,
+    busy,
+    installGuidance,
+    enable,
+    disable,
+    sendTest,
+    installApp,
+  } = usePushNotifications({
+    enabled: Boolean(meId),
+    isOwner,
+    sessionKey: meId ?? null,
+    refreshOnMount: true,
+    toasts: true,
+  })
 
   const deviceLabel =
     !isOwner || deviceCount === null ? null : deviceCount === 1 ? "1 device" : `${deviceCount} devices`
@@ -558,36 +344,38 @@ function NotificationsSection() {
         </FieldContent>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           {state === "disabled" && (
-            <Button size="sm" onClick={enable} disabled={busy !== null}>
+            <Button size="sm" onClick={() => void enable()} disabled={busy !== null}>
               {busy === "enable" ? "Enabling..." : "Enable"}
             </Button>
           )}
           {state === "enabled" && (
             <>
-              <Button size="sm" variant="outline" onClick={sendTest} disabled={busy !== null}>
+              <Button size="sm" variant="outline" onClick={() => void sendTest()} disabled={busy !== null}>
                 {busy === "test" ? "Sending..." : "Send test"}
               </Button>
-              <Button size="sm" variant="outline" onClick={disable} disabled={busy !== null}>
+              <Button size="sm" variant="outline" onClick={() => void disable()} disabled={busy !== null}>
                 {busy === "disable" ? "Disabling..." : "Disable"}
               </Button>
             </>
           )}
         </div>
       </Field>
-      {canInstall && (
+      {installGuidance.variant !== "insecure-hidden" && (
         <>
           <FieldSeparator />
           <Field orientation="responsive">
             <FieldContent>
               <FieldLabel>Install app</FieldLabel>
-              <FieldDescription>Install Confucius on this device for a standalone window.</FieldDescription>
+              <FieldDescription>{installGuidance.instruction}</FieldDescription>
             </FieldContent>
-            <div className="flex shrink-0">
-              <Button size="sm" variant="outline" onClick={installApp} disabled={busy !== null}>
-                <DownloadIcon className="size-3.5" />
-                {busy === "install" ? "Installing..." : "Install"}
-              </Button>
-            </div>
+            {installGuidance.canPrompt && (
+              <div className="flex shrink-0">
+                <Button size="sm" variant="outline" onClick={() => void installApp()} disabled={busy !== null}>
+                  <DownloadIcon className="size-3.5" />
+                  {busy === "install" ? "Installing..." : "Install"}
+                </Button>
+              </div>
+            )}
           </Field>
         </>
       )}
