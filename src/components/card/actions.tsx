@@ -199,7 +199,7 @@ export function OptionButtons({
   const selectedId = question ? answers[question.id]?.optionId : undefined
 
   return (
-    <div className="space-y-3" onMouseEnter={preloadDialogs} onFocus={preloadDialogs}>
+    <div className="space-y-3" onMouseEnter={preloadDialogs} onFocus={preloadDialogs} onPointerDown={preloadDialogs} onTouchStart={preloadDialogs}>
       {multi && (
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs text-muted-foreground">
@@ -504,7 +504,7 @@ export function SnoozeMenu({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button size={size} variant={variant} onMouseEnter={preloadDialogs} onFocus={preloadDialogs}>
+          <Button size={size} variant={variant} onMouseEnter={preloadDialogs} onFocus={preloadDialogs} onPointerDown={preloadDialogs} onTouchStart={preloadDialogs}>
             <BellOffIcon />
             Snooze
             <ChevronDownIcon className="opacity-60" />
@@ -543,14 +543,14 @@ export function DismissButton({ card, size = "sm", variant = "ghost", onDone, ic
       {iconOnly ? (
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button size="icon-sm" variant={variant} onClick={() => setOpen(true)} onMouseEnter={preloadDialogs} onFocus={preloadDialogs} aria-label="Dismiss">
+            <Button size="icon-sm" variant={variant} onClick={() => setOpen(true)} onMouseEnter={preloadDialogs} onFocus={preloadDialogs} onPointerDown={preloadDialogs} onTouchStart={preloadDialogs} aria-label="Dismiss">
               <XIcon />
             </Button>
           </TooltipTrigger>
           <TooltipContent>Dismiss</TooltipContent>
         </Tooltip>
       ) : (
-        <Button size={size} variant={variant} onClick={() => setOpen(true)} onMouseEnter={preloadDialogs} onFocus={preloadDialogs}>
+        <Button size={size} variant={variant} onClick={() => setOpen(true)} onMouseEnter={preloadDialogs} onFocus={preloadDialogs} onPointerDown={preloadDialogs} onTouchStart={preloadDialogs}>
           <XIcon />
           Dismiss
         </Button>

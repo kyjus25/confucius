@@ -24,9 +24,10 @@ export { ChangeNote } from "./change-note"
 const loadExpanded = () => import("./card-row-expanded")
 const CardRowExpandedLazy = React.lazy(() => loadExpanded().then((m) => ({ default: m.CardRowExpanded })))
 
-/** Fetch the drawer chunk ahead of need (row click opens it). */
+/** Fetch the drawer and expanded-row chunks ahead of need. */
 export function preloadCardRow() {
   preloadCardDrawer()
+  void loadExpanded()
 }
 
 /** Unified surface for grouped card rows (calm bordered container with hairlines). */
@@ -124,6 +125,8 @@ export function CardRow({
           aria-expanded={expanded}
           onMouseEnter={preloadCardRow}
           onFocus={preloadCardRow}
+          onPointerDown={preloadCardRow}
+          onTouchStart={preloadCardRow}
           onClick={toggle}
           onKeyDown={(e) => {
             if (e.key === "Enter" || e.key === " ") {

@@ -8,6 +8,7 @@ import { useIsMobile } from "@/hooks/use-mobile"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
+import { LazySheetShell } from "@/components/lazy-shell"
 const loadMobileSheet = () => import("@/components/ui/sidebar-mobile")
 const SidebarMobileSheet = React.lazy(() =>
   loadMobileSheet().then((m) => ({ default: m.SidebarMobileSheet })),
@@ -187,11 +188,27 @@ function Sidebar({
   }
 
   if (isMobile) {
-    // Sheet chunk loads on first open (trigger hover/idle preloads
-    // it); closed mobile sidebar renders nothing, as before.
+    // Sheet chunk loads on first open (trigger hover/touch/idle preloads
+    // it); closed mobile sidebar renders nothing, as before. While the
+    // Radix sheet chunk loads, render the drawer shell with real nav
+    // immediately so fast mobile taps never show a blank screen.
     if (!openMobile && !everOpenedMobile) return null
     return (
-      <React.Suspense fallback={null}>
+      <React.Suspense
+        fallback={
+          openMobile ? (
+            <LazySheetShell
+              side={side}
+              ariaLabel="Sidebar"
+              onClose={() => setOpenMobile(false)}
+              className="w-(--sidebar-width) bg-sidebar p-0 text-sidebar-foreground"
+              style={{ "--sidebar-width": SIDEBAR_WIDTH_MOBILE } as React.CSSProperties}
+            >
+              <div className="flex h-full w-full flex-col">{children}</div>
+            </LazySheetShell>
+          ) : null
+        }
+      >
         <SidebarMobileSheet
           side={side}
           width={SIDEBAR_WIDTH_MOBILE}
@@ -268,6 +285,7 @@ function SidebarTrigger({
       size="icon"
       className={cn("size-7", className)}
       onMouseEnter={preloadMobileSheet}
+      onPointerDown={preloadMobileSheet}
       onTouchStart={preloadMobileSheet}
       onFocus={preloadMobileSheet}
       onClick={(event) => {

@@ -19,6 +19,41 @@ import { CardQueuedBadge } from "@/components/offline-banner"
 const loadCardMenu = () => import("./dashboard-card-menu")
 const DashboardCardMenu = React.lazy(() => loadCardMenu().then((m) => ({ default: m.DashboardCardMenu })))
 
+export function preloadDashboardCardMenu() {
+  void loadCardMenu()
+}
+
+// Pixel-identical stand-in for DashboardCardMenu's 3-dot trigger.
+// Rendered before first open AND as the Suspense fallback while the
+// menu chunk loads so the trigger never disappears or shifts.
+export function DashboardCardMenuTrigger({
+  busy = false,
+  onActivate,
+}: {
+  busy?: boolean
+  onActivate?: () => void
+}) {
+  return (
+    <Button
+      size="icon-sm"
+      variant="ghost"
+      className="text-muted-foreground data-[state=open]:bg-accent data-[state=open]:text-accent-foreground"
+      aria-label="Card actions"
+      aria-haspopup="menu"
+      aria-expanded={busy}
+      aria-busy={busy || undefined}
+      data-state={busy ? "open" : "closed"}
+      onMouseEnter={preloadDashboardCardMenu}
+      onFocus={preloadDashboardCardMenu}
+      onPointerDown={preloadDashboardCardMenu}
+      onTouchStart={preloadDashboardCardMenu}
+      onClick={onActivate}
+    >
+      <MoreHorizontalIcon />
+    </Button>
+  )
+}
+
 const TIMELINE_FACE_LIMIT = 4
 const AGENDA_FACE_LIMIT = 4
 
@@ -419,6 +454,12 @@ export function DashboardCard({
         preloadCardDrawer()
         preloadDialogs()
       }}
+      onPointerDown={() => {
+        preloadCardDrawer()
+      }}
+      onTouchStart={() => {
+        preloadCardDrawer()
+      }}
       className={cn(
         "h-full min-w-0 gap-0 overflow-hidden py-0 shadow-none transition-colors",
         onOpen && "cursor-pointer hover:border-foreground/20",
@@ -463,27 +504,25 @@ export function DashboardCard({
           <div className="-mt-0.5 -mr-1.5 flex shrink-0 items-center gap-1">
             <AgentAvatar id={card.source_agent} className="size-5 text-[9px]" />
             {menu.mounted ? (
-              <React.Suspense fallback={null}>
+              <React.Suspense
+                fallback={
+                  <DashboardCardMenuTrigger
+                    busy={menu.open}
+                    onActivate={() => setMenu((prev) => ({ ...prev, open: !prev.open }))}
+                  />
+                }
+              >
                 <DashboardCardMenu
                   card={card}
                   onOpen={onOpen}
                   onRecalculate={() => statusCheck.mutate({ id: card.id, isDash: true })}
                   onDismiss={() => setDismissing(true)}
-                  initialOpen={menu.open}
+                  open={menu.open}
+                  onOpenChange={(open) => setMenu((prev) => ({ ...prev, open }))}
                 />
               </React.Suspense>
             ) : (
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                className="text-muted-foreground"
-                aria-label="Card actions"
-                onMouseEnter={() => void loadCardMenu()}
-                onFocus={() => void loadCardMenu()}
-                onClick={() => setMenu({ mounted: true, open: true })}
-              >
-                <MoreHorizontalIcon />
-              </Button>
+              <DashboardCardMenuTrigger onActivate={() => setMenu({ mounted: true, open: true })} />
             )}
           </div>
         </div>

@@ -15,19 +15,30 @@ export function DashboardCardMenu({
   onOpen,
   onRecalculate,
   onDismiss,
+  open: controlledOpen,
+  onOpenChange: controlledOnOpenChange,
   initialOpen = false,
 }: {
   card: Card
   onOpen?: () => void
   onRecalculate: () => void
   onDismiss: () => void
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
   initialOpen?: boolean
 }) {
-  const [open, setOpen] = React.useState(initialOpen)
+  const [uncontrolledOpen, setUncontrolledOpen] = React.useState(initialOpen)
+  const open = controlledOpen ?? uncontrolledOpen
+  const setOpen = controlledOnOpenChange ?? setUncontrolledOpen
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
-        <Button size="icon-sm" variant="ghost" className="-mr-2 text-muted-foreground" aria-label="Card actions">
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          className="text-muted-foreground data-[state=open]:bg-accent data-[state=open]:text-accent-foreground"
+          aria-label="Card actions"
+        >
           <MoreHorizontalIcon />
         </Button>
       </DropdownMenuTrigger>

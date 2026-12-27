@@ -9,6 +9,9 @@
 
 import * as React from "react"
 import { useNavigate } from "@tanstack/react-router"
+import { SearchIcon } from "lucide-react"
+import { LazyDialogShell } from "@/components/lazy-shell"
+import { Skeleton } from "@/components/ui/skeleton"
 
 const loadCommand = () => import("./command-menu")
 const CommandMenuLazy = React.lazy(() => loadCommand().then((m) => ({ default: m.CommandMenu })))
@@ -52,6 +55,45 @@ export function LazyDevtools() {
   )
 }
 
+export function CommandMenuLoadingShell({ onClose }: { onClose: () => void }) {
+  return (
+    <LazyDialogShell
+      ariaLabel="Search"
+      maxWidthClass="sm:max-w-2xl"
+      className="max-h-[85dvh] w-[calc(100%-1.5rem)] max-w-[calc(100%-1.5rem)] gap-0 overflow-hidden p-0"
+      onClose={onClose}
+    >
+      <div className="flex h-12 items-center gap-2 border-b px-3 pr-10">
+        <SearchIcon className="size-4 shrink-0 opacity-50" />
+        <span className="truncate text-sm text-muted-foreground">Search cards or jump to a page...</span>
+      </div>
+      <div className="space-y-3 p-3" aria-hidden>
+        <Skeleton className="h-3.5 w-16" />
+        <div className="space-y-2">
+          <Skeleton className="h-8 w-full rounded-md" />
+          <Skeleton className="h-8 w-full rounded-md" />
+          <Skeleton className="h-8 w-5/6 rounded-md" />
+        </div>
+      </div>
+    </LazyDialogShell>
+  )
+}
+
+export function ShortcutsDialogLoadingShell({ onClose }: { onClose: () => void }) {
+  return (
+    <LazyDialogShell title="Keyboard shortcuts" maxWidthClass="sm:max-w-sm" onClose={onClose}>
+      <div className="space-y-2.5" aria-hidden>
+        {[0, 1, 2, 3, 4].map((i) => (
+          <div key={i} className="flex items-center justify-between gap-3 py-1">
+            <Skeleton className="h-4 w-36" />
+            <Skeleton className="h-5 w-10 rounded" />
+          </div>
+        ))}
+      </div>
+    </LazyDialogShell>
+  )
+}
+
 export function LazyOverlays() {
   const navigate = useNavigate()
   const [command, setCommand] = React.useState<{ mounted: boolean; open: boolean }>({ mounted: false, open: false })
@@ -67,9 +109,7 @@ export function LazyOverlays() {
       setCommand({ mounted: true, open: true })
     }
     const preloadCommand = () => {
-      if (commandMounted.current) return
-      commandMounted.current = true
-      setCommand({ mounted: true, open: false })
+      void loadCommand()
     }
     const openShortcuts = () => {
       if (shortcutsMounted.current) return
@@ -77,9 +117,7 @@ export function LazyOverlays() {
       setShortcuts({ mounted: true, open: true })
     }
     const preloadShortcuts = () => {
-      if (shortcutsMounted.current) return
-      shortcutsMounted.current = true
-      setShortcuts({ mounted: true, open: false })
+      void loadCommand()
     }
     const h = (e: KeyboardEvent) => {
       if (e.key === "k" && (e.metaKey || e.ctrlKey)) {
@@ -132,12 +170,24 @@ export function LazyOverlays() {
   return (
     <>
       {command.mounted && (
-        <React.Suspense fallback={null}>
+        <React.Suspense
+          fallback={
+            command.open ? (
+              <CommandMenuLoadingShell onClose={() => setCommand((prev) => ({ ...prev, open: false }))} />
+            ) : null
+          }
+        >
           <CommandMenuLazy initialOpen={command.open} />
         </React.Suspense>
       )}
       {shortcuts.mounted && (
-        <React.Suspense fallback={null}>
+        <React.Suspense
+          fallback={
+            shortcuts.open ? (
+              <ShortcutsDialogLoadingShell onClose={() => setShortcuts((prev) => ({ ...prev, open: false }))} />
+            ) : null
+          }
+        >
           <ShortcutsDialogLazy initialOpen={shortcuts.open} />
         </React.Suspense>
       )}

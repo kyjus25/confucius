@@ -86,6 +86,8 @@ export function Page({
             className={cn("hidden gap-2 text-muted-foreground", actions ? "xl:inline-flex" : "sm:inline-flex")}
             onMouseEnter={() => window.dispatchEvent(new Event("confucius:preload-command"))}
             onFocus={() => window.dispatchEvent(new Event("confucius:preload-command"))}
+            onPointerDown={() => window.dispatchEvent(new Event("confucius:preload-command"))}
+            onTouchStart={() => window.dispatchEvent(new Event("confucius:preload-command"))}
             onClick={() => window.dispatchEvent(new Event("confucius:command"))}
           >
             <SearchIcon />

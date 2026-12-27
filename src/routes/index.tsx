@@ -118,6 +118,8 @@ function Home() {
                   onClick={() => openCard(c.id)}
                   onMouseEnter={preloadCardDrawer}
                   onFocus={preloadCardDrawer}
+                  onPointerDown={preloadCardDrawer}
+                  onTouchStart={preloadCardDrawer}
                   className="text-left font-medium text-foreground underline-offset-4 hover:underline"
                 >
                   {c.title}
@@ -176,6 +178,8 @@ function Home() {
                 onClick={() => openCard(oldest.id)}
                 onMouseEnter={preloadCardDrawer}
                 onFocus={preloadCardDrawer}
+                onPointerDown={preloadCardDrawer}
+                onTouchStart={preloadCardDrawer}
                 className="line-clamp-1 min-w-0 text-left hover:text-foreground hover:underline underline-offset-4"
               >
                 {oldest.title}

@@ -44,7 +44,7 @@ const AppSidebarUserMenu = React.lazy(() => loadUserMenu().then((m) => ({ defaul
 // Used before first mount AND as the Suspense fallback while the
 // chunk loads, so the account button never blips away on first
 // open; the menu itself appears as soon as the chunk arrives.
-function UserMenuPlaceholder({
+export function UserMenuPlaceholder({
   me,
   busy = false,
   onActivate,
@@ -58,12 +58,15 @@ function UserMenuPlaceholder({
   return (
     <SidebarMenuButton
       size="lg"
+      aria-haspopup="menu"
+      aria-expanded={busy}
       aria-busy={busy || undefined}
-      data-state={busy ? "open" : undefined}
-      className={busy ? "bg-sidebar-accent" : undefined}
+      data-state={busy ? "open" : "closed"}
+      className="data-[state=open]:bg-sidebar-accent"
       onMouseEnter={() => void loadUserMenu()}
       onFocus={() => void loadUserMenu()}
       onPointerDown={() => void loadUserMenu()}
+      onTouchStart={() => void loadUserMenu()}
       onClick={onActivate}
     >
       <span className="relative shrink-0">

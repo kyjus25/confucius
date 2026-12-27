@@ -134,6 +134,8 @@ export function AppSidebarUserMenu({
         </DropdownMenuItem>
         <DropdownMenuItem
           onMouseEnter={() => window.dispatchEvent(new Event("confucius:preload-shortcuts"))}
+          onPointerDown={() => window.dispatchEvent(new Event("confucius:preload-shortcuts"))}
+          onTouchStart={() => window.dispatchEvent(new Event("confucius:preload-shortcuts"))}
           onClick={() => window.dispatchEvent(new Event("confucius:shortcuts"))}
         >
           <KeyboardIcon /> Keyboard shortcuts

@@ -1547,7 +1547,7 @@ function ComparisonBlock({ columns, rows, context }: Extract<Block, { type: "com
     context?.onPickOption?.(p.option.id, p.value)
   }
   return (
-    <div className="min-w-0" onMouseEnter={preloadDialogs} onFocus={preloadDialogs}>
+    <div className="min-w-0" onMouseEnter={preloadDialogs} onFocus={preloadDialogs} onPointerDown={preloadDialogs} onTouchStart={preloadDialogs}>
       {/* Mobile (<sm): stacked single-column option cards */}
       <div className="space-y-3 sm:hidden">
         {safeColumns.map((col) => (
