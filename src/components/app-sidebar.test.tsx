@@ -13,6 +13,7 @@ import { ThemeProvider } from "next-themes"
 import { createQueryClient, queryKeys } from "@/lib/queries"
 import { SidebarProvider } from "@/components/ui/sidebar"
 import {
+  AppSidebar,
   INITIAL_USER_MENU_STATE,
   shouldResetUserMenu,
   sidebarUserMenuReducer,
@@ -163,5 +164,76 @@ describe("AppSidebarUserMenu controlled open prop", () => {
 
     expect(openHtml).toContain('data-state="open"')
     expect(openHtml).toContain('aria-expanded="true"')
+  })
+})
+
+async function renderAppSidebar(initialPath = "/") {
+  const qc = createQueryClient()
+  qc.setQueryData(queryKeys.me, {
+    id: "owner-1",
+    name: "Justin",
+    role: "owner",
+    pfpUrl: null,
+  })
+  qc.setQueryData(queryKeys.cards, [])
+  qc.setQueryData(queryKeys.agents, [])
+  const rootRoute = createRootRoute({
+    component: () => (
+      <ThemeProvider attribute="class" defaultTheme="light">
+        <QueryClientProvider client={qc}>
+          <SidebarProvider>
+            <AppSidebar />
+          </SidebarProvider>
+        </QueryClientProvider>
+      </ThemeProvider>
+    ),
+  })
+  const childPaths = ["/", "/inbox", "/calendar", "/attachments", "/history", "/agents", "/components"] as const
+  const children = childPaths.map((path) =>
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path,
+      component: () => null,
+    }),
+  )
+  const router = createRouter({
+    routeTree: rootRoute.addChildren(children),
+    history: createMemoryHistory({ initialEntries: [initialPath] }),
+  })
+  await router.load()
+  return renderToStaticMarkup(<RouterProvider router={router} />)
+}
+
+describe("AppSidebar primary nav", () => {
+  test("renders Home first and omits the Search item from the left sidebar", async () => {
+    const html = await renderAppSidebar("/")
+
+    expect(html).not.toContain("<span>Search</span>")
+    expect(html).not.toContain("⌘K")
+
+    // Slice the sidebar content region so we inspect the primary nav menu rather than the brand header.
+    const contentStart = html.indexOf('data-sidebar="content"')
+    expect(contentStart).toBeGreaterThan(-1)
+    const contentHtml = html.slice(contentStart)
+
+    const primaryMenuStart = contentHtml.indexOf('data-sidebar="menu"')
+    expect(primaryMenuStart).toBeGreaterThan(-1)
+    const primaryMenuHtml = contentHtml.slice(primaryMenuStart)
+
+    // The very first sidebar menu item in the primary nav must be Home (to "/").
+    const firstMenuItemMatch = primaryMenuHtml.match(/<li[^>]*data-sidebar="menu-item"[^>]*>([\s\S]*?)<\/li>/)
+    expect(firstMenuItemMatch).not.toBeNull()
+    expect(firstMenuItemMatch![1]).toContain('href="/"')
+    expect(firstMenuItemMatch![1]).toContain("<span>Home</span>")
+    expect(firstMenuItemMatch![1]).toContain('data-active="true"')
+
+    // Primary nav labels appear in expected order starting with Home.
+    const labels = ["Home", "Inbox", "Calendar", "Attachments", "History", "Agents"]
+    let lastIndex = -1
+    for (const label of labels) {
+      const idx = primaryMenuHtml.indexOf(`<span>${label}</span>`)
+      expect(idx).toBeGreaterThan(lastIndex)
+      lastIndex = idx
+    }
   })
 })
