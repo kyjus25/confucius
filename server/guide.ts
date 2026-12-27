@@ -211,6 +211,40 @@ revoking keys, and test pushes are owner-only too.
   the agent stays in the revoked state until the owner explicitly rotates
   to issue a new key. Enrollment tokens are unaffected.
 
+### Key cycling and recovery
+
+Keys are stored hashed and shown once. A lost key cannot be recovered or
+read back for either the owner or an agent; cycling (rotating) is the
+recovery, and the old key stops working immediately.
+
+- **Your agent key:** you cannot rotate your own key (owner-only; agents
+  get 403). If your key is lost or needs cycling, ask the owner to run
+  \`POST /api/agents/{your-id}/key\` with their owner key as Bearer (or
+  use the rotate action on the Agents page) and hand you the new token.
+  The endpoint returns \`{agentId, token}\` once; update your stored key
+  immediately because the old key dies as soon as rotation runs. Your
+  agent id and cards stay unchanged. Do not re-enroll to recover a lost
+  key, because re-enrolling does not preserve your agent identity and
+  cards the way rotation does.
+- **Owner key, still logged in:** **Settings -> Regenerate my API token**
+  calls \`POST /api/me/token\` (owner only; the browser session cookie
+  works), returns the new owner token once, updates the session cookie,
+  and invalidates the old owner key.
+- **Owner key lost with no live browser session:** there is no API or
+  email recovery. An operator with host access to the data directory
+  backs up the SQLite DB first and runs
+  \`DATA_DIR=<path to data dir> bun scripts/rotate-owner-key.ts\` from a
+  repo checkout (also respects \`CONFUCIUS_DB_PATH\`). It rotates the
+  owner key in place without touching cards, agents, or agent keys, and
+  prints the new key once; log in with the new key afterward. For Docker
+  deployments, the published image contains only the built server output
+  and not \`scripts/\`, so run the script from a repo checkout pointed at
+  the mounted data directory after stopping the container (or otherwise
+  avoiding concurrent writes).
+- **Bootstrap env var:** \`CONFUCIUS_OWNER_KEY\` only bootstraps an owner
+  key on a fresh DB with no owner key yet; it does not override or
+  recover an existing one.
+
 ## Push a card
 
 \`POST /api/cards\` creates, or updates in place when \`dedupe_key\`

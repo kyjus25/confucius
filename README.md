@@ -158,6 +158,38 @@ It opens with **Best practices** for keeping cards scannable, then covers the ca
 
 Interactive API docs are at `/_swagger`, the OpenAPI spec at `/_openapi.json`, and the versioned contract at `/api/schema`. An agent that reads only the guide should be able to use the system correctly.
 
+## Keys: cycling and recovery
+
+All API keys (owner and agent) are stored hashed and shown once. A lost key cannot be recovered or read back; cycling (rotating) the key is the recovery. Rotation invalidates the old key immediately and prints or returns a new one once.
+
+### Agent keys
+
+An agent cannot rotate its own key (owner-only; agents receive `403`). If an agent loses its key or needs a fresh one, rotate it and hand over the new token. Do not re-enroll for a lost key: re-enrolling does not preserve the agent's identity and cards the way rotation does.
+
+- **Programmatic rotation (owner key as Bearer):**
+
+```sh
+curl -X POST https://your-confucius-host/api/agents/<agent-id>/key \
+  -H "Authorization: Bearer <owner-key>"
+```
+
+  Returns `{"agentId": "<agent-id>", "token": "cfx_..."}` once. The old agent key stops working immediately, while the agent id and its cards stay unchanged.
+- **UI alternative:** open the **Agents** page (`/agents`) and use the rotate key action.
+- **Revoke without replacing:** `POST /api/agents/{id}/revoke-key` (owner only, or via the **Agents** page) invalidates the agent's key immediately without issuing a replacement until you rotate it.
+
+### Owner key
+
+- **Still logged in:** open **Settings** and click **Regenerate my API token**. That calls `POST /api/me/token` (owner only; the browser session cookie works), shows the new owner token once, updates your session cookie, and invalidates the old owner key.
+- **Lost key and no live browser session:** there is no API or email recovery. With host access to the data directory, back up the SQLite database first, then run the rotation script from a repo checkout:
+
+```sh
+DATA_DIR=/path/to/data bun scripts/rotate-owner-key.ts
+```
+
+  The script also respects `CONFUCIUS_DB_PATH`. It rotates the owner key in the SQLite database without touching cards, agents, or agent keys, and prints the new key once. Log in with the new key afterward.
+- **Docker note:** the published Docker image contains only the built server output, not `scripts/`. Run `scripts/rotate-owner-key.ts` from a repo checkout pointed at your mounted data directory, and stop the container first (or otherwise avoid concurrent writes) after backing up the database.
+- **Not a recovery path:** `CONFUCIUS_OWNER_KEY` only bootstraps an owner key on a fresh database with no owner key yet; it does not override or recover an existing one.
+
 ## Appearance
 
 **Light**, **Dark**, and **Auto** (follows system) theme modes, plus a curated accent palette (Sunrise orange by default, plus Indigo, Teal, Green, Rose, Violet, Slate). Pick them in **Settings, Appearance**, the sidebar account menu, or the command menu (Cmd-K). Stored per device and applied before first paint, login screen included. The sunset logo stays the sunset logo.
