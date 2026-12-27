@@ -466,7 +466,7 @@ only (re-read state through REST, frames are hints):
   \`calendar_event.deleted\` (frames carry \`event_id\` + \`card_id\`)
 - \`delivery.updated\` (a round's delivery state changed)
 - \`agent.created\` \`agent.updated\` \`agent.deleted\`,
-  \`profile.updated\`, \`instance.wiped\`
+  \`profile.updated\`, \`instance.restored\`, \`instance.wiped\`
 
 Data: \`{type, at, card_id?, ticket_id? (legacy alias), source_agent?, intent?, status?, title?,
 agent_id?, delivery?, decision_id?}\`. Agents only receive events for
@@ -753,6 +753,49 @@ run logs inside \`accordion\` items:
   ]
 }
 \`\`\`
+
+## Backup, export, and restore (owner only)
+
+Backup endpoints are owner-only (agents receive 403).
+
+- **Export:** \`GET /api/backup/export?format=json|sqlite\` downloads
+  \`confucius-backup-YYYY-MM-DD.json\` or \`.sqlite\` with
+  \`Content-Disposition: attachment\` and \`X-Content-Type-Options: nosniff\`.
+  - **JSON (\`format=json\`):** Versioned envelope (\`format: "confucius-backup"\`,
+    \`version: 1\`, \`exported_at\`, \`schema_version\`, \`tables\`, \`manifest\`).
+    Includes cards, card history, responses, block submissions, chat, calendar
+    events, webhooks (metadata only), webhook deliveries, users, agents, and
+    attachment bytes base64-encoded up to 5 MB per file / 25 MB total (larger
+    or missing files are metadata-only and listed in \`manifest.skipped[]\`).
+    **Excludes all secrets:** \`api_keys\`, \`agents.wake_token\`,
+    \`webhooks.secret\`, \`enrollment_tokens\`, \`wake_targets\`,
+    \`push_subscriptions\`, and \`vapid-keys.json\`. After a JSON restore, the
+    owner's current API key is preserved, agents must re-enroll or rotate keys,
+    restored webhooks are disabled with fresh placeholder secrets until rotated
+    and re-enabled, and the SQLite FTS5 search index (\`cards_fts\`) is rebuilt
+    automatically.
+  - **SQLite (\`format=sqlite\`):** Consistent snapshot created via
+    \`VACUUM INTO\`. **Full instance DB backup: contains secrets** (API key
+    hashes, wake secrets, webhook signing secrets, enrollment token hashes,
+    push subscriptions); store safely. Does not bundle on-disk attachments,
+    avatars, or \`vapid-keys.json\`.
+- **Two-step safe restore:** \`POST /api/backup/import\` (50 MB max; multipart
+  field \`file\` or raw JSON/SQLite body):
+  1. **Dry-run:** \`POST /api/backup/import?dry_run=1\` (or
+     \`POST /api/backup/import/dry-run\`) validates the envelope/version/schema
+     and returns table counts, conflicts, skipped attachments, warnings, and a
+     stateless HMAC \`confirm_token\` bound to the exact payload hash (expires in
+     10 minutes). Writes nothing.
+  2. **Replace restore:** \`POST /api/backup/import?mode=replace&confirm_token=<token>\`
+     (only \`mode=replace\` is supported in v1; merge is out of scope). Before
+     replacing data, Confucius writes an automatic rollback snapshot to
+     \`$DATA_DIR/backups/pre-import-<timestamp>.sqlite\` (keeping the latest 3).
+     JSON restores preserve IDs, sanitize attachment filenames against path
+     traversal, keep the current owner API key, and run inside a single
+     transaction. SQLite restores validate \`meta.schema_version <= current\`,
+     atomically swap the DB file, reopen the handle safely without restart, and
+     run pending migrations. On any error, the transaction or file swap rolls
+     back to the pre-import snapshot.
 
 Owner-only destructive endpoint: \`POST /api/wipe\` deletes everything
 (users, agents, keys, cards, attachments) and returns the instance to

@@ -11,6 +11,7 @@ export const unauthorized = (m = "Missing API key") => new ApiError(401, m)
 export const forbidden = (m: string) => new ApiError(403, m)
 export const notFound = (m = "Not found") => new ApiError(404, m)
 export const conflict = (m: string) => new ApiError(409, m)
+export const payloadTooLarge = (m: string) => new ApiError(413, m)
 
 export function errorResponse(err: unknown): Response {
   if (err instanceof ApiError) return Response.json({ error: err.message }, { status: err.status })

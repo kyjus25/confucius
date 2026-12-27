@@ -128,5 +128,19 @@ export const schemaDocument = {
     },
     visibility: "owner sees all cards (including frozen terminal cards); agents see only their own cards",
   },
+  backup: {
+    owner_only: true,
+    formats: ["json", "sqlite"],
+    import_modes: ["replace"],
+    max_import_bytes: 50 * 1024 * 1024,
+    json_tables: ["users", "agents", "cards", "card_history", "calendar_events", "chat", "responses", "block_submissions", "webhooks", "webhook_deliveries", "attachments"],
+    json_excluded_secrets: ["api_keys", "agents.wake_token", "webhooks.secret", "enrollment_tokens", "wake_targets", "push_subscriptions", "vapid_keys"],
+    rollback_location: "$DATA_DIR/backups/pre-import-<timestamp>.sqlite (keeps latest 3)",
+    endpoints: [
+      "GET /api/backup/export?format=json|sqlite",
+      "POST /api/backup/import?dry_run=1 (or POST /api/backup/import/dry-run)",
+      "POST /api/backup/import?mode=replace&confirm_token=<token>",
+    ],
+  },
   auth: "Authorization: Bearer <agent API key> (cfx_..., one scoped key per agent; owner key for the human). Browser uses httpOnly session cookie. Two other secrets also travel as Bearer tokens and are not API keys: the single-use enrollment token (only POST /api/agents/enroll) and the wake secret (cfw_..., Confucius to your wake URL on pings). Either one here, like a placeholder or invalid key, gets 401 Missing API key. See GET /api/guide.",
 }

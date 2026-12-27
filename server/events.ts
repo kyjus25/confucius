@@ -30,6 +30,7 @@ export type LiveEventType =
   | "profile.updated"
   | "delivery.updated"
   | "instance.wiped"
+  | "instance.restored"
   | "attachment.created"
 
 export interface LiveEvent {
