@@ -1,9 +1,13 @@
 // GET /api/schema payload: versioned card/component contract agents
 // self-serve (PRD section 6). Keep in sync with src/lib/types.ts.
 import {
+  ATTACHMENT_MAX_UPLOAD_BYTES,
+  ATTACHMENT_PREVIEW_MAX_BYTES,
+  ATTACHMENT_TEXT_PREVIEW_MAX_BYTES,
   IDEMPOTENCY_KEY_MAX_LENGTH,
   IDEMPOTENCY_KEY_MIN_LENGTH,
   IDEMPOTENCY_WINDOW_HOURS,
+  PREVIEW_SAFE_MIMES,
   SCHEMA_VERSION,
 } from "../src/lib/types"
 import { BLOCK_TYPES } from "./validate"
@@ -44,7 +48,7 @@ export const schemaDocument = {
     notes: [
       "Best practices (see GET /api/guide): face of the card = decision/status + stats/badges only; one card = one decision/topic; update in place via dedupe_key/PATCH and rewrite summary to current state (never append history); prefer components (stat_row, metric, badge_row, key_points, comparison, steps, results, table, diff_summary) over prose; callout is one line (title <=60, body <=140); text aim <=280 chars; keep accordion sections concise (bullets/key_points, link out via link_list instead of pasting logs; advisory warning >2000 chars). POST/PATCH responses always include advisory warnings[] (never rejects beyond hard caps).",
       "Keep summary <= 280 chars (aim <=200, 1-2 sentences). Put root cause, fixes, verification, and evidence in brief accordion items: {type:'accordion', items:[{title (<=80 chars), body? (markdown subset, <=8000 ceiling, warns >2000), blocks? (Block[], no nested accordion)}]} (1-12 items).",
-      "Expanded blocks (all composable inside accordion items): divider {label?}, badge_row {badges:[{label, tone?: ok|warn|bad|neutral|info}]}, before_after {before:{label?, body?, image?}, after:{...}}, metric {label, value, delta?, tone?, note?}, steps {items:[{title, detail?, status?: done|current|todo}]}, key_points {title?, items:[string]}, diff {title?, language?, lines:[{kind: add|remove|context, text}]}, gallery {title?, images:[{src, alt, caption?}]}, calendar {month?: YYYY-MM, title?, unit?, days:[{date: YYYY-MM-DD, value?, label?, tone?: ok|warn|bad|neutral|info, detail?, blocks?: ContentBlock[]}]} (<=62 unique days, no nested calendar/accordion; out-of-month days ignored in grid), map {label, address?, query?, lat?, lng?, href? (https; requires query, address, or lat+lng)}, countdown {label, target (ISO date/datetime), start? (< target), note?}. Quote blocks require body (<=1000), author (<=80), and source {label (<=80), href (https or /...), kind?}.",
+      "Expanded blocks (all composable inside accordion items): file {attachment_id (<=128 chars)}, divider {label?}, badge_row {badges:[{label, tone?: ok|warn|bad|neutral|info}]}, before_after {before:{label?, body?, image?}, after:{...}}, metric {label, value, delta?, tone?, note?}, steps {items:[{title, detail?, status?: done|current|todo}]}, key_points {title?, items:[string]}, diff {title?, language?, lines:[{kind: add|remove|context, text}]}, gallery {title?, images:[{src, alt, caption?}]}, calendar {month?: YYYY-MM, title?, unit?, days:[{date: YYYY-MM-DD, value?, label?, tone?: ok|warn|bad|neutral|info, detail?, blocks?: ContentBlock[]}]} (<=62 unique days, no nested calendar/accordion; out-of-month days ignored in grid), map {label, address?, query?, lat?, lng?, href? (https; requires query, address, or lat+lng)}, countdown {label, target (ISO date/datetime), start? (< target), note?}. Quote blocks require body (<=1000), author (<=80), and source {label (<=80), href (https or /...), kind?}.",
       "Interactive blocks (also composable inside accordion items, require unique slug id ^[a-z0-9][a-z0-9_-]{0,63}$ across the card): poll {id, question (<=200), options:[{id, label (<=80), detail? (<=200)}] (2-8), allow_change? (default true)}; form {id, title? (<=120), fields:[{id, label (<=80), type: text|select|date, required?, options? (select only: 2-12 <=80), placeholder? (<=120), maxLength? (text only: 1..2000)}] (1-12)}.",
       "UI always offers a Custom free-form answer per question; do not add your own free-text option.",
       "Answering moves a card to responded; the owning agent marks Done or appends follow-up questions.",
@@ -113,6 +117,24 @@ export const schemaDocument = {
       "POST /api/agents/{id}/key (owner only; rotate/issue replacement API key, shown once)",
       "POST /api/agents/{id}/revoke-key (owner only; immediately invalidate API key without deleting agent or cards; no new key issued until rotated)",
     ],
+  },
+  attachments: {
+    description:
+      "Multipart uploads (field: file) attached to a card or standalone. Preview route serves allowlisted types inline with CSP sandbox and nosniff; unlisted or mismatched bytes serve as application/octet-stream. Auth/scoping matches download (agents only see their own).",
+    endpoints: [
+      "POST /api/attachments (multipart file, optional card_id)",
+      "POST /api/cards/{id}/attachments (multipart file)",
+      "GET /api/attachments",
+      "GET /api/attachments/{id} (download: Content-Disposition attachment, nosniff)",
+      "GET /api/attachments/{id}/preview (inline preview: Content-Disposition inline, nosniff, CSP default-src 'none'; sandbox)",
+    ],
+    caps: {
+      max_upload_bytes: ATTACHMENT_MAX_UPLOAD_BYTES,
+      max_preview_bytes: ATTACHMENT_PREVIEW_MAX_BYTES,
+      text_preview_max_bytes: ATTACHMENT_TEXT_PREVIEW_MAX_BYTES,
+    },
+    preview_safe_mimes: PREVIEW_SAFE_MIMES,
+    text_preview_headers: ["X-Preview-Truncated", "X-Preview-Total-Bytes", "X-Preview-Limit-Bytes"],
   },
   blocks: BLOCK_TYPES,
   statuses: ["open", "responded", "done", "dismissed", "snoozed", "resolved", "withdrawn", "acknowledged"],

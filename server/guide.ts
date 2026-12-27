@@ -649,16 +649,29 @@ agent's card lands as a flagged suggestion; only the owning agent
 applies changes. You cannot mutate or close another agent's card.
 
 Attachments: card association is OPTIONAL. Attach to a card with
-\`POST /api/cards/{id}/attachments\` (multipart field \`file\`), or
-upload standalone with \`POST /api/attachments\` (same multipart field;
-optional \`card_id\` form field attaches instead). List with
-\`GET /api/attachments\` (\`card_id\` null means standalone); download
-\`GET /api/attachments/{id}\`. Standalone files show in the
-Attachments view like any other. Oversized tables go as
-CSV attachments (owner can download, complete, upload back), not giant
-table blocks. Component caps: keep blocks small and scannable; unknown
-block types are rejected at push with the known list. Schema is
-versioned: send \`schema_version\` (current or current-1 accepted).
+\`POST /api/cards/{id}/attachments\` (multipart field \`file\`, max 25 MB;
+over 25 MB returns 413), or upload standalone with \`POST /api/attachments\`
+(same multipart field; optional \`card_id\` form field attaches instead).
+List with \`GET /api/attachments\` (\`card_id\` null means standalone).
+Download with \`GET /api/attachments/{id}\` (\`Content-Disposition:
+attachment\`, \`X-Content-Type-Options: nosniff\`). Preview inline with
+\`GET /api/attachments/{id}/preview\` (same auth/scoping as download:
+agents only see their own uploads or cards). Preview enforces a 10 MB
+cap (413 over limit; full download still works), serves with
+\`Content-Disposition: inline\`, \`X-Content-Type-Options: nosniff\`, and
+\`Content-Security-Policy: default-src 'none'; sandbox\`, and restricts
+Content-Type to an allowlist (\`image/png\`, \`image/jpeg\`, \`image/gif\`,
+\`image/webp\`, \`application/pdf\`, \`text/plain\`, \`text/csv\`) with
+magic-byte verification for images and PDFs; unlisted or mismatched
+files (including HTML and SVG) are served as
+\`application/octet-stream\`. Text and CSV previews are server-capped at
+64 KB with \`X-Preview-Truncated\`, \`X-Preview-Total-Bytes\`, and
+\`X-Preview-Limit-Bytes\` headers. Standalone files show in the
+Attachments view like any other. Oversized tables go as CSV attachments
+(owner can download, complete, upload back), not giant table blocks.
+Component caps: keep blocks small and scannable; unknown block types are
+rejected at push with the known list. Schema is versioned: send
+\`schema_version\` (current or current-1 accepted).
 
 ## Component blocks (components[])
 
@@ -690,7 +703,7 @@ tags are rendered as escaped text; only \`http:\`, \`https:\`,
 - \`code\` \`{"type":"code","code":"const x = 1","language":"ts","title":"auth.ts","lineNumbers":true,"highlightLines":[1],"maxLines":12}\`
 - \`results\` test-style rows. \`{"type":"results","rows":[{"name":"auth/refresh-token","status":"fail","meta":"38s","detail":"timeout","href":"https://…"}]}\` status: pass|fail|flake|skip|pending.
 - \`agenda\` \`{"type":"agenda","items":[{"at":"2026-12-19T15:00:00Z","end":"2026-12-19T16:00:00Z","title":"Dentist","location":"Clinic","who":"Maya","status":"confirmed"}]}\`
-- \`file\` attachment reference. \`{"type":"file","attachment_id":"att-…"}\` (upload first, then reference).
+- \`file\` attachment reference with inline preview (works anywhere blocks render, including inside \`accordion\` items). \`{"type":"file","attachment_id":"att-…"}\` (upload first, max 128 chars). Renders inline images (tap to enlarge), sandboxed PDF previews, and text/CSV excerpts (first 20 lines, 64 KB cap) via \`GET /api/attachments/{id}/preview\` with Open + Download actions; other types or files over 10 MB fall back to a download row.
 - \`divider\` section separator with optional centered \`label\` (max 80 chars). \`{"type":"divider","label":"Verification"}\`
 - \`badge_row\` wrapping status/label pills (1-12 items; label max 40 chars; tone: ok|warn|bad|neutral|info). \`{"type":"badge_row","badges":[{"label":"48/48 green","tone":"ok"},{"label":"Staging","tone":"info"}]}\`
 - \`before_after\` two-panel comparison (collapses to single column on mobile). \`before\` and \`after\` each accept \`label?\` (max 60 chars), \`body?\` (markdown subset, max 4000 chars), and/or \`image?\` (\`{src, alt, caption?}\`); each side requires \`body\` or \`image\`. \`{"type":"before_after","before":{"label":"Before","body":"P95: **1,420ms**"},"after":{"label":"After","body":"P95: **310ms**"}}\`

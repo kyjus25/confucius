@@ -19,6 +19,7 @@ import {
   DIFF_MAX_LINES,
   DIFF_TITLE_MAX_CHARS,
   DIVIDER_LABEL_MAX_CHARS,
+  FILE_ATTACHMENT_ID_MAX_CHARS,
   FORM_FIELD_LABEL_MAX_CHARS,
   FORM_MAX_FIELDS,
   FORM_PLACEHOLDER_MAX_CHARS,
@@ -62,6 +63,7 @@ import {
   findInteractiveBlock,
   isValidIsoDateOnly,
   normalizeCalloutTone,
+  validateAttachments,
   validateBlocks,
   validateFormSubmission,
   validateIdempotencyKey,
@@ -920,6 +922,49 @@ describe("validateBlocks expanded palette", () => {
         "gallery",
       ])
     }
+  })
+
+  test("file block validates attachment_id cap, rejects unknown keys, and composes inside accordion", () => {
+    expect(validateBlocks([{ type: "file", attachment_id: "  att-abc123  " }])).toEqual([
+      { type: "file", attachment_id: "att-abc123" },
+    ])
+    expect(() => validateBlocks([{ type: "file" }])).toThrow(/missing required field "attachment_id"/i)
+    expect(() => validateBlocks([{ type: "file", attachment_id: "   " }])).toThrow(/attachment_id/i)
+    expect(() =>
+      validateBlocks([{ type: "file", attachment_id: "a".repeat(FILE_ATTACHMENT_ID_MAX_CHARS + 1) }]),
+    ).toThrow(/at most 128/i)
+    expect(() => validateBlocks([{ type: "file", attachment_id: "att-1", preview: true }])).toThrow(/unknown field/i)
+
+    const nested = validateBlocks([
+      {
+        type: "accordion",
+        items: [{ title: "Evidence", blocks: [{ type: "file", attachment_id: "att-99" }] }],
+      },
+    ])
+    expect(nested).toEqual([
+      {
+        type: "accordion",
+        items: [{ title: "Evidence", blocks: [{ type: "file", attachment_id: "att-99" }] }],
+      },
+    ])
+  })
+})
+
+describe("validateAttachments", () => {
+  test("accepts standard MIME types, normalizes parameters, and rejects invalid formats", () => {
+    const list = validateAttachments(
+      [
+        { id: "att-1", name: "shot.webp", mime: "IMAGE/WEBP", size: "42 KB" },
+        { id: "att-2", name: "notes.txt", mime: "text/plain; charset=utf-8", size: "2 KB" },
+        { id: "att-3", name: "archive.zip", mime: "application/zip", size: "1.2 MB" },
+      ],
+      "sage",
+    )
+    expect(list.map((a) => a.mime)).toEqual(["image/webp", "text/plain", "application/zip"])
+    expect(list[0].from).toBe("sage")
+
+    expect(() => validateAttachments([{ name: "bad.txt", mime: "not-a-mime" }], "sage")).toThrow(/invalid mime/i)
+    expect(() => validateAttachments([{ name: "   ", mime: "text/plain" }], "sage")).toThrow(/name and mime/i)
   })
 })
 

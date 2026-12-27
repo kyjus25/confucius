@@ -6,7 +6,7 @@
 
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { badRequest, conflict, forbidden, notFound } from "./errors"
+import { badRequest, conflict, forbidden, notFound, payloadTooLarge } from "./errors"
 import {
   listAgentDirectoryRaw,
   listAgents,
@@ -70,6 +70,7 @@ import { hydrateCardRelations } from "../src/lib/relations"
 import { buildResponseRound, answerSummary } from "../src/lib/response"
 import { isExpired, parseExpiryMs } from "../src/lib/expiry"
 import {
+  ATTACHMENT_MAX_UPLOAD_BYTES,
   SCHEMA_VERSION,
   type Agent,
   type AgentCapability,
@@ -889,6 +890,9 @@ export function attachmentsDir(): string {
 }
 
 export function uploadAttachment(p: Principal, id: string | null, file: { name: string; mime: string; data: Uint8Array }): Attachment {
+  if (file.data.byteLength > ATTACHMENT_MAX_UPLOAD_BYTES) {
+    throw payloadTooLarge("Attachment exceeds the 25 MB upload limit")
+  }
   // Card association is optional: no id means a standalone upload,
   // listable in the Attachments view like any other file.
   const t = id ? load(id) : null
@@ -897,13 +901,14 @@ export function uploadAttachment(p: Principal, id: string | null, file: { name: 
     assertOwningAgentOrOwner(t, p, "attach files to this card")
   }
   const attId = `att-${uid()}`
-  const safeName = file.name.replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 120) || "file"
+  const displayName = file.name?.trim() || "attachment"
+  const safeName = displayName.replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 120) || "file"
   const dir = join(attachmentsDir(), t?.id ?? "standalone")
   mkdirSync(dir, { recursive: true })
   const storagePath = join(dir, `${attId}-${safeName}`)
   writeFileSync(storagePath, file.data)
   const size = file.data.length < 1024 ? `${file.data.length} B` : file.data.length < 1024 * 1024 ? `${Math.round(file.data.length / 1024)} KB` : `${(file.data.length / (1024 * 1024)).toFixed(1)} MB`
-  const meta: Attachment = { id: attId, name: file.name, size, mime: file.mime as Attachment["mime"], from: p.agentId as Attachment["from"], card_id: t?.id ?? null, created_at: nowIso() }
+  const meta: Attachment = { id: attId, name: displayName, size, mime: (file.mime || "application/octet-stream") as Attachment["mime"], from: p.agentId as Attachment["from"], card_id: t?.id ?? null, created_at: nowIso() }
   if (t) {
     persistCard({ ...t, attachments: [...t.attachments, meta], updated_at: nowIso() })
     setAttachmentStorage(attId, storagePath, file.data.length)
