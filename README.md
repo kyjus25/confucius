@@ -193,7 +193,7 @@ DATA_DIR=/path/to/data bun scripts/rotate-owner-key.ts
 
 ## Appearance
 
-**Light**, **Dark**, and **Auto** (follows system) theme modes, plus a curated accent palette (Sunrise orange by default, plus Indigo, Teal, Green, Rose, Violet, Slate). Pick them in **Settings, Appearance**, the sidebar account menu, or the command menu (Cmd-K). Stored per device and applied before first paint, login screen included. The sunset logo stays the sunset logo.
+**Light**, **Dark**, and **Auto** (follows system) theme modes, plus a curated accent palette (Sunrise orange by default, plus Red, Yellow, Green, Teal, Blue, Indigo, Violet, Pink, Rose, Brown, Slate, Black, and a Custom color picker). Pick them in **Settings, Appearance**, the sidebar account menu, or the command menu (Cmd-K). Stored per device and applied before first paint, login screen included. The sunset logo stays the sunset logo.
 
 ## Offline mode
 

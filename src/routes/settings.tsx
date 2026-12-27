@@ -2,7 +2,15 @@ import * as React from "react"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { ArrowUpRightIcon, BellIcon, CheckIcon, CloudOffIcon, DatabaseIcon, DownloadIcon, KeyboardIcon, MonitorIcon, MoonIcon, RefreshCwIcon, ServerIcon, SunIcon } from "lucide-react"
 import { useTheme } from "next-themes"
-import { ACCENTS, getAccentTokens, normalizeThemeMode, useAccent } from "@/lib/theme"
+import {
+  ACCENTS,
+  DEFAULT_CUSTOM_ACCENT_HEX,
+  getAccentTokens,
+  normalizeThemeMode,
+  parseCustomAccentHex,
+  toCustomAccentId,
+  useAccent,
+} from "@/lib/theme"
 import { cn } from "@/lib/utils"
 import { toast } from "@/lib/toast"
 import { useAgents, useMe, useRetryDelivery, useCards, queryKeys } from "@/lib/queries"
@@ -390,26 +398,53 @@ function NotificationsSection() {
   )
 }
 
+const CUSTOM_SWATCH_GRADIENT =
+  "conic-gradient(#ef4444, #f59e0b, #eab308, #22c55e, #06b6d4, #3b82f6, #8b5cf6, #ec4899, #ef4444)"
+
 export function AppearanceCard() {
   const { theme, resolvedTheme, setTheme } = useTheme()
   const { accent, setAccent, mounted } = useAccent()
   const activeMode = mounted ? normalizeThemeMode(theme) : ""
   const previewMode = mounted && resolvedTheme === "dark" ? "dark" : "light"
   const swatchRefs = React.useRef<Array<HTMLButtonElement | null>>([])
+  const colorInputRef = React.useRef<HTMLInputElement | null>(null)
+  const storedCustomHex = parseCustomAccentHex(accent)
+  const [customHex, setCustomHex] = React.useState<string>(storedCustomHex ?? DEFAULT_CUSTOM_ACCENT_HEX)
+  React.useEffect(() => {
+    if (storedCustomHex) setCustomHex(storedCustomHex)
+  }, [storedCustomHex])
+
+  const isCustomSelected = mounted && storedCustomHex !== null
+  const customIndex = ACCENTS.length
+  const totalSwatches = ACCENTS.length + 1
+  const customAccentId = toCustomAccentId(customHex) ?? (`custom:${DEFAULT_CUSTOM_ACCENT_HEX}` as const)
+  const customTokens = getAccentTokens(customAccentId, previewMode)
+
+  const handleCustomHexChange = (hex: string) => {
+    const nextId = toCustomAccentId(hex)
+    if (!nextId) return
+    setCustomHex(hex.toLowerCase())
+    setAccent(nextId)
+  }
 
   const onSwatchKeyDown = (index: number, e: React.KeyboardEvent<HTMLButtonElement>) => {
     let nextIndex: number | null = null
     if (e.key === "ArrowRight" || e.key === "ArrowDown") {
-      nextIndex = (index + 1) % ACCENTS.length
+      nextIndex = (index + 1) % totalSwatches
     } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
-      nextIndex = (index - 1 + ACCENTS.length) % ACCENTS.length
+      nextIndex = (index - 1 + totalSwatches) % totalSwatches
     } else if (e.key === "Home") {
       nextIndex = 0
     } else if (e.key === "End") {
-      nextIndex = ACCENTS.length - 1
+      nextIndex = totalSwatches - 1
     }
     if (nextIndex === null) return
     e.preventDefault()
+    if (nextIndex === customIndex) {
+      setAccent(customAccentId)
+      swatchRefs.current[customIndex]?.focus()
+      return
+    }
     const nextAccent = ACCENTS[nextIndex]
     if (!nextAccent) return
     setAccent(nextAccent.id)
@@ -494,6 +529,56 @@ export function AppearanceCard() {
                   </button>
                 )
               })}
+              <span className="relative inline-flex">
+                <button
+                  ref={(el) => {
+                    swatchRefs.current[customIndex] = el
+                  }}
+                  type="button"
+                  role="radio"
+                  aria-checked={isCustomSelected}
+                  tabIndex={isCustomSelected ? 0 : -1}
+                  onClick={() => {
+                    setAccent(customAccentId)
+                    colorInputRef.current?.click()
+                  }}
+                  onKeyDown={(e) => onSwatchKeyDown(customIndex, e)}
+                  className={cn(
+                    "inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-xs font-medium transition-colors outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                    isCustomSelected
+                      ? "border-primary bg-accent/60 text-foreground ring-2 ring-ring/30"
+                      : "border-border bg-card text-muted-foreground hover:border-foreground/25 hover:text-foreground",
+                  )}
+                >
+                  <span
+                    aria-hidden
+                    className="flex size-4 shrink-0 items-center justify-center rounded-full p-[1.5px] ring-1 ring-black/10 dark:ring-white/15"
+                    style={{ backgroundImage: CUSTOM_SWATCH_GRADIENT }}
+                  >
+                    {isCustomSelected ? (
+                      <span
+                        className="flex size-full items-center justify-center rounded-full"
+                        style={{
+                          backgroundColor: customTokens.primary,
+                          color: customTokens.primaryForeground,
+                        }}
+                      >
+                        <CheckIcon className="size-2.5 stroke-[3]" />
+                      </span>
+                    ) : null}
+                  </span>
+                  <span>Custom</span>
+                </button>
+                <input
+                  ref={colorInputRef}
+                  type="color"
+                  value={customHex}
+                  tabIndex={-1}
+                  aria-label="Choose custom accent color"
+                  onChange={(e) => handleCustomHexChange(e.target.value)}
+                  className="sr-only"
+                />
+              </span>
             </div>
           </Field>
         </FieldGroup>

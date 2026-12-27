@@ -48,7 +48,7 @@ describe("theme and urgency UI surfaces", () => {
     ])
   })
 
-  test("Settings AppearanceCard renders Light/Dark/Auto controls and all curated swatches without em dashes", () => {
+  test("Settings AppearanceCard renders Light/Dark/Auto controls, curated swatches, and Custom picker without em dashes", () => {
     const html = renderToStaticMarkup(
       <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
         <AccentProvider>
@@ -64,6 +64,12 @@ describe("theme and urgency UI surfaces", () => {
     for (const accent of ACCENTS) {
       expect(html).toContain(accent.label)
     }
+    for (const expectedLabel of ["Sunrise", "Red", "Yellow", "Blue", "Pink", "Brown", "Black"]) {
+      expect(html).toContain(`<span>${expectedLabel}</span>`)
+    }
+    expect(html).toContain("<span>Custom</span>")
+    expect(html).toContain('type="color"')
+    expect(html).toContain("conic-gradient")
     expect(html).not.toContain("\u2014")
   })
 })

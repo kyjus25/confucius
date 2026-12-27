@@ -10,15 +10,18 @@ import {
   buildThemeInitScript,
   DEFAULT_ACCENT,
   DEFAULT_THEME_MODE,
+  deriveCustomAccentTokens,
   getAccentCssVars,
   getMetaThemeColor,
   normalizeAccent,
   normalizeThemeMode,
+  parseCustomAccentHex,
   readStoredAccent,
   readStoredThemeMode,
   resolveThemeMode,
   THEME_MODES,
   THEME_STORAGE_KEY,
+  toCustomAccentId,
   writeStoredAccent,
   writeStoredThemeMode,
   type AccentId,
@@ -124,14 +127,24 @@ describe("accent registry and contrast sanity", () => {
         const accentContrast = contrastRatio(tokens.accent, tokens.accentForeground)
         expect(accentContrast).toBeGreaterThanOrEqual(7.0)
 
-        // Saturated accents stay visually distinct in hue from urgent destructive red
+        // Saturated accents stay visually distinct in hue from urgent destructive red.
+        // Exempt only the user-requested "red" preset (deeper crimson hue 18 vs destructive 25/22).
         const [, chroma, hue] = parseOklch(tokens.primary)
-        if (chroma >= 0.08) {
+        if (chroma >= 0.08 && accent.id !== "red") {
           const redHue = mode === "light" ? destructiveLightHue : destructiveDarkHue
           expect(hueDistance(hue, redHue)).toBeGreaterThanOrEqual(20)
         }
       }
     }
+
+    // Yellow uses a dark foreground on yellow in both modes (never white-on-yellow).
+    expect(parseOklch(ACCENT_BY_ID.yellow.light.primaryForeground)[0]).toBeLessThan(0.25)
+    expect(parseOklch(ACCENT_BY_ID.yellow.dark.primaryForeground)[0]).toBeLessThan(0.25)
+
+    // Black flips to a light bone primary with dark foreground in dark mode so it stays visible.
+    expect(parseOklch(ACCENT_BY_ID.black.light.primary)[0]).toBeLessThan(0.25)
+    expect(parseOklch(ACCENT_BY_ID.black.dark.primary)[0]).toBeGreaterThan(0.8)
+    expect(parseOklch(ACCENT_BY_ID.black.dark.primaryForeground)[0]).toBeLessThan(0.25)
   })
 
   test("keeps sunrise tokens in lockstep with src/styles.css defaults", () => {
@@ -161,11 +174,31 @@ describe("theme mode and accent persistence helpers", () => {
     }
   })
 
-  test("normalizeAccent accepts curated accents and falls back to sunrise", () => {
+  test("normalizeAccent accepts curated presets and valid custom hex accents and falls back to sunrise", () => {
     for (const id of ACCENT_IDS) {
       expect(normalizeAccent(id)).toBe(id)
     }
-    for (const bad of [null, undefined, "", "INDIGO", "neon", "__proto__", "constructor", 42]) {
+    expect(normalizeAccent("custom:#3B82F6")).toBe("custom:#3b82f6")
+    expect(normalizeAccent("custom:#000000")).toBe("custom:#000000")
+    expect(parseCustomAccentHex("custom:#AbCdEf")).toBe("#abcdef")
+    expect(parseCustomAccentHex("sunrise")).toBeNull()
+    expect(toCustomAccentId("#FFAA00")).toBe("custom:#ffaa00")
+    expect(toCustomAccentId("#fff")).toBeNull()
+    for (const bad of [
+      null,
+      undefined,
+      "",
+      "INDIGO",
+      "neon",
+      "custom",
+      "custom:",
+      "custom:#fff",
+      "custom:#zzzzzz",
+      "custom:red",
+      "__proto__",
+      "constructor",
+      42,
+    ]) {
       expect(normalizeAccent(bad)).toBe(DEFAULT_ACCENT)
     }
   })
@@ -376,5 +409,51 @@ describe("DOM accent application and no-flash bootstrap script", () => {
     expect(res.classes).toEqual(["light"])
     expect(res.dataset.accent).toBe("sunrise")
     expect(res.metaContent).toBe("#ea7a2a")
+  })
+
+  test("custom accent derivation maintains WCAG contrast across hostile colors and matches init script", () => {
+    const hostileColors = [
+      "#ffff00", // pure yellow
+      "#ffffff", // pure white
+      "#000000", // pure black
+      "#ff0000", // pure red
+      "#0000ff", // pure blue
+      "#ffd1dc", // pastel pink
+      "#c7f9cc", // pastel mint
+      "#39ff14", // neon green
+      "#00ffff", // neon cyan
+      "#ff00ff", // neon magenta
+      "#808080", // mid gray
+    ]
+
+    for (const hex of hostileColors) {
+      const derived = deriveCustomAccentTokens(hex)
+      const accentId = toCustomAccentId(hex)!
+      for (const mode of ["light", "dark"] as const) {
+        const tokens = derived[mode]
+        parseOklch(tokens.primary)
+        parseOklch(tokens.primaryForeground)
+        parseOklch(tokens.accent)
+        parseOklch(tokens.accentForeground)
+        parseOklch(tokens.ring)
+        expect(tokens.metaThemeColor).toMatch(/^#[0-9a-f]{6}$/i)
+
+        const cardSurface = mode === "light" ? "oklch(1 0 0)" : "oklch(0.205 0.025 268)"
+        expect(contrastRatio(tokens.primary, tokens.primaryForeground)).toBeGreaterThanOrEqual(4.5)
+        expect(contrastRatio(tokens.primary, cardSurface)).toBeGreaterThanOrEqual(4.5)
+        expect(contrastRatio(tokens.accent, tokens.accentForeground)).toBeGreaterThanOrEqual(7.0)
+
+        const initRes = runInitScript({ storedTheme: mode, storedAccent: accentId.toUpperCase() })
+        expect(initRes.dataset.accent).toBe(accentId)
+        expect(initRes.cssProps).toEqual(getAccentCssVars(accentId, mode))
+        expect(initRes.metaContent).toBe(getMetaThemeColor(accentId, mode))
+      }
+    }
+
+    // Malformed custom accent falls back cleanly to sunrise in init script and derivation.
+    const invalidInit = runInitScript({ storedTheme: "light", storedAccent: "custom:#nothex" })
+    expect(invalidInit.dataset.accent).toBe("sunrise")
+    expect(invalidInit.cssProps).toEqual(getAccentCssVars("sunrise", "light"))
+    expect(deriveCustomAccentTokens("not-a-color").light).toEqual(ACCENT_BY_ID.sunrise.light)
   })
 })
