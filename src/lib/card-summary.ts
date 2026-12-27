@@ -23,6 +23,7 @@ export const DASHBOARD_FACE_BLOCK_TYPES: ReadonlySet<BlockType> = new Set<BlockT
   "chart",
   "checklist",
   "agenda",
+  "calendar",
 ])
 
 export interface DerivedDisplaySummary {
@@ -202,7 +203,7 @@ export function prepareCardDetail(summary: string, components: Block[]): Prepare
 
 /** Partition a card for the compact DashboardCard face:
  * - Short inline summary (max 2 lines in UI)
- * - Only glanceable blocks (stat_row, metric, badge_row, callout, progress, chart, checklist, agenda)
+ * - Only glanceable blocks (stat_row, metric, badge_row, callout, progress, chart, checklist, agenda, calendar)
  * - Count of detail-only sections (accordion items, heavy blocks, legacy summary overflow). */
 export function partitionDashboardFace(summary: string, components: Block[]): DashboardFaceView {
   const derived = deriveDisplaySummary(summary)

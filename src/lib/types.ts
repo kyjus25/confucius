@@ -24,6 +24,11 @@ export const STEPS_DETAIL_MAX_CHARS = 400
 export const KEY_POINTS_MAX_ITEMS = 12
 export const KEY_POINTS_TITLE_MAX_CHARS = 80
 export const KEY_POINTS_ITEM_MAX_CHARS = 280
+export const CALENDAR_MAX_DAYS = 62
+export const CALENDAR_TITLE_MAX_CHARS = 80
+export const CALENDAR_UNIT_MAX_CHARS = 24
+export const CALENDAR_LABEL_MAX_CHARS = 40
+export const CALENDAR_DETAIL_MAX_CHARS = 1000
 
 export type AgentId = "sage" | "atlas" | "wren" | "pm-check" | "pr-watcher" | "e2e-watcher" | "orin" | (string & {})
 
@@ -52,7 +57,25 @@ export type DeliveryStatus = "recorded" | "pinging" | "delivered" | "acked" | "r
 
 export type Tone = "ok" | "warn" | "bad" | "neutral"
 export type BadgeTone = Tone | "info"
+export type CalendarTone = BadgeTone
 export type StepStatus = "done" | "current" | "todo"
+
+export interface CalendarBlockDay {
+  date: string
+  value?: number
+  label?: string
+  tone?: CalendarTone
+  detail?: string
+  blocks?: ContentBlock[]
+}
+
+export type CalendarBlock = {
+  type: "calendar"
+  month?: string
+  title?: string
+  unit?: string
+  days: CalendarBlockDay[]
+}
 
 export interface BeforeAfterImage {
   src: string
@@ -215,6 +238,7 @@ export type ContentBlock =
   | { type: "metric"; label: string; value: string; delta?: string; tone?: Tone; note?: string }
   | { type: "steps"; items: { title: string; detail?: string; status?: StepStatus }[] }
   | { type: "key_points"; title?: string; items: string[] }
+  | CalendarBlock
 
 export interface AccordionBlockItem {
   title: string

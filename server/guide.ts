@@ -151,7 +151,7 @@ Summary and detail discipline:
   summaries are rejected with 400 on create/patch.
 - Dashboard card faces only render the short summary plus compact
   glanceable blocks (\`stat_row\`, \`metric\`, \`badge_row\`, \`callout\`,
-  \`progress\`, \`chart\`, \`checklist\`, \`agenda\`). Heavy blocks and
+  \`progress\`, \`chart\`, \`checklist\`, \`agenda\`, \`calendar\`). Heavy blocks and
   \`accordion\` sections stay in the detail/drawer view behind a compact
   details count.
 - Put formatted short context in a \`text\` block (over 600 chars
@@ -392,6 +392,51 @@ tags are rendered as escaped text; only \`http:\`, \`https:\`,
 - \`metric\` single prominent stat card (use \`stat_row\` for multiple). \`{"type":"metric","label":"Checkout P95","value":"310ms","delta":"-78%","tone":"ok","note":"Across 5,000 requests"}\` tone: ok|warn|bad|neutral.
 - \`steps\` vertical workflow stepper (1-16 items; \`title\` max 100 chars, \`detail?\` inline markdown max 400 chars, \`status?\`: done|current|todo). \`{"type":"steps","items":[{"title":"Run migration","status":"done"},{"title":"Canary deploy","detail":"10% traffic","status":"current"},{"title":"Full rollout","status":"todo"}]}\`
 - \`key_points\` highlighted takeaways list with check icons, distinct from \`checklist\` (no done state; optional \`title\` max 80 chars; 1-12 inline-markdown strings, max 280 chars each). \`{"type":"key_points","title":"Takeaways","items":["All 48 specs green","Zero errors during canary"]}\`
+- \`calendar\` generic month grid for any daily metric, log, or streak (not tied to any specific domain; use for steps, calories, deploys, spend, sleep, focus hours, or habits). \`month?\` (\`YYYY-MM\`; derived from \`days[0].date\` when omitted, required if \`days\` is empty; up to 62 unique \`YYYY-MM-DD\` entries accepted and out-of-month days are ignored in the grid), \`title?\` (max 80 chars), \`unit?\` (max 24 chars), \`days: [{date, value?, label?, tone?, detail?, blocks?}]\` (\`value\` finite number; \`label\` max 40 chars; \`tone\`: ok|warn|bad|neutral|info, explicit tone wins over value heat tint; \`detail\` max 1000 chars; \`blocks?\` nested \`ContentBlock[]\` shown in the selected-day panel, no nested \`calendar\` or \`accordion\`; composable inside \`accordion\` items). Selecting a day reveals its full date, value+unit, label, detail, and nested blocks below the grid.
+
+Example \`calendar\` block (Dec 2026 steps and calories sample; any daily metric works the same way):
+
+\`\`\`json
+{
+  "type": "calendar",
+  "month": "2026-12",
+  "title": "Daily steps",
+  "unit": "steps",
+  "days": [
+    { "date": "2026-12-08", "value": 8420, "label": "2,180 kcal", "tone": "ok", "detail": "Morning 45m walk plus errands." },
+    { "date": "2026-12-09", "value": 6150, "label": "2,310 kcal", "detail": "Desk day, short evening loop." },
+    { "date": "2026-12-10", "value": 10340, "label": "2,090 kcal", "tone": "ok" },
+    { "date": "2026-12-12", "value": 4120, "label": "2,640 kcal", "tone": "warn", "detail": "Holiday party dinner." },
+    { "date": "2026-12-15", "value": 9870, "label": "2,120 kcal", "tone": "ok" },
+    { "date": "2026-12-18", "value": 7640, "label": "2,240 kcal" },
+    { "date": "2026-12-21", "value": 11250, "label": "2,190 kcal", "tone": "ok" },
+    { "date": "2026-12-24", "value": 5280, "label": "2,720 kcal", "tone": "warn", "detail": "Travel day and family dinner." },
+    {
+      "date": "2026-12-26",
+      "value": 10840,
+      "label": "2,140 kcal",
+      "tone": "ok",
+      "detail": "Long trail walk before lunch; hit both step and calorie targets.",
+      "blocks": [
+        {
+          "type": "stat_row",
+          "stats": [
+            { "label": "Calories", "value": "2,140 kcal", "delta": "-160 vs goal", "tone": "ok" },
+            { "label": "Protein", "value": "148 g", "tone": "ok" }
+          ]
+        },
+        {
+          "type": "key_value",
+          "items": [
+            { "key": "Activity", "value": "Trail walk (6.4 km, 72 min)" },
+            { "key": "Active burn", "value": "610 kcal" }
+          ]
+        }
+      ]
+    }
+  ]
+}
+\`\`\`
 
 ## Worked flow
 

@@ -15,6 +15,11 @@ import {
   BEFORE_AFTER_BODY_MAX_CHARS,
   BEFORE_AFTER_CAPTION_MAX_CHARS,
   BEFORE_AFTER_LABEL_MAX_CHARS,
+  CALENDAR_DETAIL_MAX_CHARS,
+  CALENDAR_LABEL_MAX_CHARS,
+  CALENDAR_MAX_DAYS,
+  CALENDAR_TITLE_MAX_CHARS,
+  CALENDAR_UNIT_MAX_CHARS,
   DIVIDER_LABEL_MAX_CHARS,
   KEY_POINTS_ITEM_MAX_CHARS,
   KEY_POINTS_MAX_ITEMS,
@@ -36,6 +41,9 @@ import {
   type BeforeAfterImage,
   type BeforeAfterSide,
   type Block,
+  type CalendarBlock,
+  type CalendarBlockDay,
+  type CalendarTone,
   type Card,
   type ContentBlock,
   type Question,
@@ -52,6 +60,11 @@ export {
   BEFORE_AFTER_BODY_MAX_CHARS,
   BEFORE_AFTER_CAPTION_MAX_CHARS,
   BEFORE_AFTER_LABEL_MAX_CHARS,
+  CALENDAR_DETAIL_MAX_CHARS,
+  CALENDAR_LABEL_MAX_CHARS,
+  CALENDAR_MAX_DAYS,
+  CALENDAR_TITLE_MAX_CHARS,
+  CALENDAR_UNIT_MAX_CHARS,
   DIVIDER_LABEL_MAX_CHARS,
   KEY_POINTS_ITEM_MAX_CHARS,
   KEY_POINTS_MAX_ITEMS,
@@ -127,7 +140,7 @@ function linkArray(body: Record<string, unknown>, field: string): Card["links"] 
 export const BLOCK_TYPES = [
   "text", "stat_row", "table", "timeline", "checklist", "diff_summary", "quote", "progress",
   "key_value", "image", "link_list", "callout", "chart", "comparison", "code", "results", "agenda", "file",
-  "divider", "badge_row", "before_after", "metric", "steps", "key_points",
+  "divider", "badge_row", "before_after", "metric", "steps", "key_points", "calendar",
   "accordion",
 ] as const
 
@@ -156,6 +169,7 @@ const BLOCK_REQUIRED_KEYS: Record<(typeof BLOCK_TYPES)[number], string[]> = {
   metric: ["label", "value"],
   steps: ["items"],
   key_points: ["items"],
+  calendar: ["days"],
   accordion: ["items"],
 }
 
@@ -351,6 +365,103 @@ function validateKeyPointsBlock(b: Record<string, unknown>, path: string): Extra
   return title !== undefined ? { type: "key_points", title, items } : { type: "key_points", items }
 }
 
+function isValidCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const parsed = new Date(`${value}T12:00:00Z`)
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value
+}
+
+function validateCalendarBlock(b: Record<string, unknown>, path: string): CalendarBlock {
+  const blockPath = `${path} (calendar)`
+  rejectUnknownKeys(b, ["type", "month", "title", "unit", "days"], blockPath)
+
+  let month: string | undefined
+  if (b.month !== undefined && b.month !== null) {
+    if (typeof b.month !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(b.month.trim())) {
+      throw badRequest(`${blockPath}: month must be a YYYY-MM string`)
+    }
+    month = b.month.trim()
+  }
+
+  const title = optBoundedString(b, "title", CALENDAR_TITLE_MAX_CHARS, blockPath)
+  const unit = optBoundedString(b, "unit", CALENDAR_UNIT_MAX_CHARS, blockPath)
+
+  const rawDays = b.days
+  if (!Array.isArray(rawDays)) {
+    throw badRequest(`${blockPath}: days must be an array`)
+  }
+  if (rawDays.length > CALENDAR_MAX_DAYS) {
+    throw badRequest(`${blockPath}: days may have at most ${CALENDAR_MAX_DAYS} entries (got ${rawDays.length})`)
+  }
+  if (rawDays.length === 0 && !month) {
+    throw badRequest(`${blockPath}: month is required when days is empty`)
+  }
+
+  const seenDates = new Set<string>()
+  const days: CalendarBlockDay[] = rawDays.map((raw, j) => {
+    const itemPath = `${blockPath}.days[${j}]`
+    if (!isRecord(raw)) {
+      throw badRequest(`${itemPath} must be an object with date and optional value/label/tone/detail/blocks`)
+    }
+    rejectUnknownKeys(raw, ["date", "value", "label", "tone", "detail", "blocks"], itemPath)
+
+    if (typeof raw.date !== "string" || !isValidCalendarDate(raw.date.trim())) {
+      throw badRequest(`${itemPath}: date must be a valid YYYY-MM-DD calendar date`)
+    }
+    const date = raw.date.trim()
+    if (seenDates.has(date)) {
+      throw badRequest(`${itemPath}: duplicate date "${date}"`)
+    }
+    seenDates.add(date)
+
+    let value: number | undefined
+    if (raw.value !== undefined && raw.value !== null) {
+      if (typeof raw.value !== "number" || !Number.isFinite(raw.value)) {
+        throw badRequest(`${itemPath}: value must be a finite number`)
+      }
+      value = raw.value
+    }
+
+    const label = optBoundedString(raw, "label", CALENDAR_LABEL_MAX_CHARS, itemPath)
+
+    let tone: CalendarTone | undefined
+    if (raw.tone !== undefined && raw.tone !== null) {
+      if (typeof raw.tone !== "string" || !BADGE_TONES.includes(raw.tone as BadgeTone)) {
+        throw badRequest(`${itemPath}: tone must be one of: ${BADGE_TONES.join(", ")}`)
+      }
+      tone = raw.tone as CalendarTone
+    }
+
+    const detail = optBoundedString(raw, "detail", CALENDAR_DETAIL_MAX_CHARS, itemPath)
+
+    let blocks: ContentBlock[] | undefined
+    if (raw.blocks !== undefined && raw.blocks !== null) {
+      if (!Array.isArray(raw.blocks)) throw badRequest(`${itemPath}: blocks must be an array`)
+      if (raw.blocks.length > 0) {
+        blocks = validateBlocksInternal(
+          raw.blocks,
+          { allowAccordion: false, allowCalendar: false },
+          `${itemPath}.blocks`,
+        ) as ContentBlock[]
+      }
+    }
+
+    const day: CalendarBlockDay = { date }
+    if (value !== undefined) day.value = value
+    if (label !== undefined) day.label = label
+    if (tone !== undefined) day.tone = tone
+    if (detail !== undefined) day.detail = detail
+    if (blocks !== undefined) day.blocks = blocks
+    return day
+  })
+
+  const out: CalendarBlock = { type: "calendar", days }
+  if (month !== undefined) out.month = month
+  if (title !== undefined) out.title = title
+  if (unit !== undefined) out.unit = unit
+  return out
+}
+
 const CALLOUT_TONES = ["info", "warn", "risk", "money", "deadline"] as const
 // The generic Tone vocabulary (ok/warn/bad/neutral) collides with callout
 // tones; accept those aliases and store the canonical tone. Anything else
@@ -407,7 +518,11 @@ function validateAccordionBlock(b: Record<string, unknown>, path: string): Accor
     if (raw.blocks !== undefined && raw.blocks !== null) {
       if (!Array.isArray(raw.blocks)) throw badRequest(`${itemPath}: blocks must be an array`)
       if (raw.blocks.length > 0) {
-        blocks = validateBlocksInternal(raw.blocks, false, `${itemPath}.blocks`) as ContentBlock[]
+        blocks = validateBlocksInternal(
+          raw.blocks,
+          { allowAccordion: false, allowCalendar: true },
+          `${itemPath}.blocks`,
+        ) as ContentBlock[]
       }
     }
     if (!body && (!blocks || blocks.length === 0)) {
@@ -421,17 +536,26 @@ function validateAccordionBlock(b: Record<string, unknown>, path: string): Accor
   return { type: "accordion", items }
 }
 
-function validateBlocksInternal(raw: unknown, allowAccordion: boolean, path: string): Block[] {
+function validateBlocksInternal(
+  raw: unknown,
+  opts: { allowAccordion: boolean; allowCalendar: boolean },
+  path: string,
+): Block[] {
   if (raw === undefined || raw === null) return []
   if (!Array.isArray(raw)) throw badRequest(`Field ${path} must be an array`)
   return raw.map((b, i) => {
     const entryPath = `${path}[${i}]`
     if (!isRecord(b) || typeof b.type !== "string") throw badRequest(`${entryPath} must be a block object with a type`)
-    if (b.type === "accordion" && !allowAccordion) {
+    if (b.type === "accordion" && !opts.allowAccordion) {
       throw badRequest(`${entryPath}: nested accordion blocks are not allowed`)
     }
+    if (b.type === "calendar" && !opts.allowCalendar) {
+      throw badRequest(`${entryPath}: nested calendar blocks are not allowed`)
+    }
     if (!(BLOCK_TYPES as readonly string[]).includes(b.type)) {
-      const known = allowAccordion ? BLOCK_TYPES : BLOCK_TYPES.filter((t) => t !== "accordion")
+      const known = BLOCK_TYPES.filter(
+        (t) => (opts.allowAccordion || t !== "accordion") && (opts.allowCalendar || t !== "calendar"),
+      )
       throw badRequest(`${entryPath}: unknown block type "${b.type}". Known types: ${known.join(", ")}`)
     }
     for (const key of BLOCK_REQUIRED_KEYS[b.type as (typeof BLOCK_TYPES)[number]])
@@ -443,13 +567,14 @@ function validateBlocksInternal(raw: unknown, allowAccordion: boolean, path: str
     if (b.type === "metric") return validateMetricBlock(b, entryPath)
     if (b.type === "steps") return validateStepsBlock(b, entryPath)
     if (b.type === "key_points") return validateKeyPointsBlock(b, entryPath)
+    if (b.type === "calendar") return validateCalendarBlock(b, entryPath)
     if (b.type === "callout") return { ...b, tone: normalizeCalloutTone(b.tone, i) } as unknown as Block
     return b as unknown as Block
   })
 }
 
 export function validateBlocks(raw: unknown): Block[] {
-  return validateBlocksInternal(raw, true, "components")
+  return validateBlocksInternal(raw, { allowAccordion: true, allowCalendar: true }, "components")
 }
 
 export function validateQuestions(raw: unknown): Question[] {

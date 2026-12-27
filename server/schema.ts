@@ -34,7 +34,7 @@ export const schemaDocument = {
     },
     notes: [
       "Keep summary <= 280 chars (1-2 lines). Put longer descriptions, root cause, fixes, verification, and run logs in an accordion block: {type:'accordion', items:[{title (<=80 chars), body? (markdown subset, <=8000 chars), blocks? (Block[], no nested accordion)}]} (1-12 items).",
-      "Expanded blocks (all composable inside accordion items): divider {label?}, badge_row {badges:[{label, tone?: ok|warn|bad|neutral|info}]}, before_after {before:{label?, body?, image?}, after:{...}}, metric {label, value, delta?, tone?, note?}, steps {items:[{title, detail?, status?: done|current|todo}]}, key_points {title?, items:[string]}.",
+      "Expanded blocks (all composable inside accordion items): divider {label?}, badge_row {badges:[{label, tone?: ok|warn|bad|neutral|info}]}, before_after {before:{label?, body?, image?}, after:{...}}, metric {label, value, delta?, tone?, note?}, steps {items:[{title, detail?, status?: done|current|todo}]}, key_points {title?, items:[string]}, calendar {month?: YYYY-MM, title?, unit?, days:[{date: YYYY-MM-DD, value?, label?, tone?: ok|warn|bad|neutral|info, detail?, blocks?: ContentBlock[]}]} (<=62 unique days, no nested calendar/accordion; out-of-month days ignored in grid).",
       "UI always offers a Custom free-form answer per question; do not add your own free-text option.",
       "Answering moves a card to responded; the owning agent marks Done or appends follow-up questions.",
       "Done/Resolved/Dismissed cards are frozen; push a new card and link via relates_to.",

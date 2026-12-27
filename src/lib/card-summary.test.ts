@@ -137,10 +137,11 @@ describe("partitionDashboardFace", () => {
     expect(face.hiddenDetailCount).toBe(5)
   })
 
-  test("allows compact metric and badge_row on face while hiding heavier expanded blocks", () => {
+  test("allows compact metric, badge_row, and calendar on face while hiding heavier expanded blocks", () => {
     const components: Block[] = [
       { type: "badge_row", badges: [{ label: "Canary", tone: "info" }] },
       { type: "metric", label: "P95", value: "310ms", delta: "-78%", tone: "ok" },
+      { type: "calendar", month: "2026-12", days: [{ date: "2026-12-26", value: 10840, tone: "ok" }] },
       { type: "divider", label: "Details" },
       { type: "before_after", before: { body: "Old" }, after: { body: "New" } },
       { type: "steps", items: [{ title: "Deploy", status: "done" }] },
@@ -148,7 +149,7 @@ describe("partitionDashboardFace", () => {
     ]
 
     const face = partitionDashboardFace("Rollout healthy.", components)
-    expect(face.faceBlocks.map((b) => b.type)).toEqual(["badge_row", "metric"])
+    expect(face.faceBlocks.map((b) => b.type)).toEqual(["badge_row", "metric", "calendar"])
     expect(face.hiddenDetailCount).toBe(4)
   })
 })

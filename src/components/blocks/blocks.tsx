@@ -24,7 +24,36 @@ import {
 } from "lucide-react"
 import { toast } from "@/lib/toast"
 import { copyText } from "@/lib/copy"
-import type { AccordionBlockItem, AgentId, Attachment, BadgeTone, BeforeAfterSide, Block, Link, Option, Tone } from "@/lib/types"
+import type {
+  AccordionBlockItem,
+  AgentId,
+  Attachment,
+  BadgeTone,
+  BeforeAfterSide,
+  Block,
+  CalendarBlock,
+  CalendarTone,
+  Link,
+  Option,
+  Tone,
+} from "@/lib/types"
+import {
+  CALENDAR_WEEKDAYS,
+  buildDayAriaLabel,
+  buildMonthGrid,
+  formatCompactValue,
+  formatFullDayDate,
+  formatFullValue,
+  formatMonthHeading,
+  getDefaultSelectedDate,
+  getHeatLevel,
+  getMaxPositiveValue,
+  indexMonthDays,
+  localTodayDateKey,
+  resolveCalendarMonth,
+  resolveCalendarTone,
+  toggleSelectedDate,
+} from "@/lib/calendar-block"
 import { cn } from "@/lib/utils"
 import { clock, relative } from "@/lib/format"
 import { agentName } from "@/lib/agents"
@@ -257,6 +286,247 @@ function KeyPointsBlock({ title, items }: Extract<Block, { type: "key_points" }>
           </li>
         ))}
       </ul>
+    </div>
+  )
+}
+
+// ---------- calendar ----------
+const calendarToneStyles: Record<CalendarTone, { cell: string; value: string; dot: string }> = {
+  ok: {
+    cell: "border-success/35 bg-success/12 text-foreground hover:bg-success/18",
+    value: "text-success",
+    dot: "bg-success",
+  },
+  warn: {
+    cell: "border-warning/45 bg-warning/14 text-foreground hover:bg-warning/20",
+    value: "text-warning",
+    dot: "bg-warning",
+  },
+  bad: {
+    cell: "border-destructive/35 bg-destructive/12 text-foreground hover:bg-destructive/18",
+    value: "text-destructive",
+    dot: "bg-destructive",
+  },
+  info: {
+    cell: "border-info/35 bg-info/12 text-foreground hover:bg-info/18",
+    value: "text-info",
+    dot: "bg-info",
+  },
+  neutral: {
+    cell: "border-border bg-muted/60 text-foreground hover:bg-muted/80",
+    value: "text-muted-foreground",
+    dot: "bg-muted-foreground/60",
+  },
+}
+
+const calendarHeatStyles: Record<0 | 1 | 2 | 3 | 4, string> = {
+  0: "border-border/60 bg-muted/40 text-foreground hover:bg-muted/60",
+  1: "border-primary/15 bg-primary/[0.06] text-foreground hover:bg-primary/[0.11]",
+  2: "border-primary/25 bg-primary/[0.13] text-foreground hover:bg-primary/[0.19]",
+  3: "border-primary/35 bg-primary/[0.21] text-foreground hover:bg-primary/[0.27]",
+  4: "border-primary/50 bg-primary/[0.30] text-foreground hover:bg-primary/[0.36]",
+}
+
+export function CalendarBlockView({
+  month,
+  title,
+  unit,
+  days,
+  context,
+  todayKey,
+}: CalendarBlock & { context?: BlockContext; todayKey?: string }) {
+  const resolvedToday = todayKey ?? localTodayDateKey()
+  const safeDays = Array.isArray(days) ? days : []
+  const { year, monthIndex, monthKey } = React.useMemo(
+    () => resolveCalendarMonth(month, safeDays),
+    [month, safeDays],
+  )
+  const monthHeading = formatMonthHeading(year, monthIndex)
+  const cells = React.useMemo(() => buildMonthGrid(year, monthIndex), [year, monthIndex])
+  const inMonthDays = React.useMemo(() => indexMonthDays(monthKey, safeDays), [monthKey, safeDays])
+  const maxPositive = React.useMemo(() => getMaxPositiveValue(inMonthDays.values()), [inMonthDays])
+
+  const defaultSelected = React.useMemo(
+    () => getDefaultSelectedDate(monthKey, inMonthDays, resolvedToday),
+    [monthKey, inMonthDays, resolvedToday],
+  )
+  const [selectedDate, setSelectedDate] = React.useState<string | null>(defaultSelected)
+
+  React.useEffect(() => {
+    setSelectedDate((prev) => {
+      if (prev && prev.startsWith(`${monthKey}-`)) return prev
+      return defaultSelected
+    })
+  }, [monthKey, defaultSelected])
+
+  const selectedDay = selectedDate ? inMonthDays.get(selectedDate) : undefined
+  const selectedTone = selectedDay ? resolveCalendarTone(selectedDay.tone) : undefined
+  const selectedNestedBlocks =
+    selectedDay?.blocks?.filter((b) => {
+      const t = (b as Block).type
+      return t !== "accordion" && t !== "calendar"
+    }) ?? []
+
+  const headerMeta = title ? [monthHeading, unit].filter(Boolean).join(" · ") : unit
+
+  return (
+    <div data-no-drawer className="min-w-0 overflow-hidden rounded-lg border bg-card">
+      <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-b border-border/60 bg-muted/25 px-3 py-2 sm:px-4 sm:py-2.5">
+        <p className="min-w-0 text-xs font-semibold tracking-tight text-foreground [overflow-wrap:anywhere] sm:text-sm">
+          {title ?? monthHeading}
+        </p>
+        {headerMeta && (
+          <span className="shrink-0 text-[11px] font-medium text-muted-foreground tabular">{headerMeta}</span>
+        )}
+      </div>
+
+      <div
+        role="group"
+        aria-label={title ? `${title}, ${monthHeading}` : monthHeading}
+        className="p-2.5 sm:p-3.5"
+      >
+        <div className="mb-1.5 grid grid-cols-7 gap-1" aria-hidden>
+          {CALENDAR_WEEKDAYS.map((wd) => (
+            <span key={wd} className="text-center text-[10px] font-medium text-muted-foreground select-none">
+              {wd}
+            </span>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-7 gap-1">
+          {cells.map((cell) => {
+            if (cell.kind === "blank") {
+              return <div key={cell.key} aria-hidden />
+            }
+            const dayData = inMonthDays.get(cell.date)
+            const isToday = cell.date === resolvedToday
+            const isSelected = cell.date === selectedDate
+            const resolvedTone = dayData ? resolveCalendarTone(dayData.tone) : undefined
+            const hasFiniteValue = typeof dayData?.value === "number" && Number.isFinite(dayData.value)
+
+            let surfaceCls: string
+            if (resolvedTone) {
+              surfaceCls = calendarToneStyles[resolvedTone].cell
+            } else if (hasFiniteValue) {
+              surfaceCls = calendarHeatStyles[getHeatLevel(dayData.value, maxPositive)]
+            } else if (dayData) {
+              surfaceCls = "border-border/70 bg-muted/45 text-foreground hover:bg-muted/70"
+            } else {
+              surfaceCls = "border-transparent bg-muted/20 text-muted-foreground/65 hover:border-border/60 hover:bg-muted/45"
+            }
+
+            return (
+              <button
+                key={cell.key}
+                type="button"
+                data-date={cell.date}
+                data-today={isToday ? "true" : undefined}
+                aria-pressed={isSelected}
+                aria-label={buildDayAriaLabel(cell.date, dayData, unit, isToday)}
+                onClick={() => setSelectedDate((prev) => toggleSelectedDate(prev, cell.date))}
+                className={cn(
+                  "flex min-h-11 w-full min-w-0 flex-col items-center justify-center gap-0.5 rounded-md border px-0.5 py-1 text-center transition-colors outline-none focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background sm:min-h-12",
+                  surfaceCls,
+                  isSelected && "z-10 border-foreground/55 ring-2 ring-foreground/80",
+                )}
+              >
+                <span
+                  className={cn(
+                    "tabular",
+                    isToday
+                      ? "inline-flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] leading-4 font-semibold text-primary-foreground"
+                      : cn("text-[11px] leading-4", dayData ? "font-medium text-foreground" : "font-normal text-muted-foreground/75"),
+                  )}
+                >
+                  {cell.day}
+                </span>
+
+                {hasFiniteValue ? (
+                  <span
+                    className={cn(
+                      "max-w-full truncate text-[10px] leading-tight font-medium tabular",
+                      resolvedTone ? calendarToneStyles[resolvedTone].value : "text-foreground/85",
+                    )}
+                  >
+                    {formatCompactValue(dayData.value!)}
+                  </span>
+                ) : dayData?.label ? (
+                  <span
+                    className={cn(
+                      "max-w-full truncate text-[10px] leading-tight",
+                      resolvedTone ? calendarToneStyles[resolvedTone].value : "text-muted-foreground",
+                    )}
+                  >
+                    {dayData.label}
+                  </span>
+                ) : dayData ? (
+                  <span
+                    className={cn("my-0.5 size-1.5 rounded-full", resolvedTone ? calendarToneStyles[resolvedTone].dot : "bg-primary/65")}
+                    aria-hidden
+                  />
+                ) : null}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      {selectedDate && (
+        <div
+          data-calendar-detail={selectedDate}
+          className="min-w-0 space-y-2.5 border-t border-border/70 bg-muted/20 px-3 py-3 sm:px-4 sm:py-3.5"
+        >
+          <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+              <p className="text-xs font-semibold text-foreground">{formatFullDayDate(selectedDate)}</p>
+              {selectedDate === resolvedToday && (
+                <span className="rounded-full bg-primary/12 px-1.5 py-px text-[10px] font-medium text-primary">
+                  Today
+                </span>
+              )}
+            </div>
+            {selectedDay && (
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                {typeof selectedDay.value === "number" && Number.isFinite(selectedDay.value) && (
+                  <span
+                    className={cn(
+                      "text-sm font-semibold tabular",
+                      selectedTone ? calendarToneStyles[selectedTone].value : "text-foreground",
+                    )}
+                  >
+                    {formatFullValue(selectedDay.value, unit)}
+                  </span>
+                )}
+                {selectedDay.label && (
+                  <span
+                    className={cn(
+                      "inline-flex max-w-full items-center rounded-full border px-2 py-0.5 text-[11px] leading-tight font-medium [overflow-wrap:anywhere]",
+                      selectedTone ? badgeToneStyles[selectedTone] : "border-border bg-background/80 text-muted-foreground",
+                    )}
+                  >
+                    {selectedDay.label}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+
+          {!selectedDay ? (
+            <p className="text-xs text-muted-foreground">No data</p>
+          ) : (
+            <>
+              {selectedDay.detail && (
+                <p className="text-xs leading-relaxed whitespace-pre-line text-muted-foreground [overflow-wrap:anywhere]">
+                  <MarkdownLite body={selectedDay.detail} />
+                </p>
+              )}
+              {selectedNestedBlocks.length > 0 && (
+                <Blocks blocks={selectedNestedBlocks} context={context} className="gap-3" />
+              )}
+            </>
+          )}
+        </div>
+      )}
     </div>
   )
 }
@@ -1084,6 +1354,8 @@ export function BlockView({ block, context }: { block: Block; context?: BlockCon
       return <StepsBlock {...block} />
     case "key_points":
       return <KeyPointsBlock {...block} />
+    case "calendar":
+      return <CalendarBlockView {...block} context={context} />
     case "accordion":
       return <AccordionBlock items={block.items} context={context} />
   }
