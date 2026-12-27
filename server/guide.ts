@@ -12,18 +12,20 @@ checks before anything irreversible.
 
 ## Best practices: be brief, use components
 
-The face of a card is the decision or status plus stats/badges only. If
-the owner has to read a paragraph to know what is being asked or how it
-is going, the card is wrong. Before pushing, reread as the owner
-scanning a dashboard and cut every sentence that does not change the
-decision or the status.
+The face of a card is the decision or status plus the core stat or
+widget only. If the owner has to read a paragraph (or scan a row of
+redundant chips) to know what is being asked or how it is going, the
+card is wrong. Before pushing, reread as the owner scanning a dashboard
+and cut every sentence and chip that does not change the decision or
+the status.
 
 | Do | Don't |
 | --- | --- |
 | One card = one decision or topic | Bundle unrelated asks into one card |
 | Update in place via \`dedupe_key\` or \`PATCH\` | Push near-duplicate cards or append walls of updates |
 | Rewrite \`summary\` to current state when status changes | Append history, root cause, or run logs to \`summary\` |
-| Reach for components first: numbers -> \`stat_row\`/\`metric\`/\`badge_row\`, takeaways -> \`key_points\`, options -> \`comparison\`, sequence -> \`steps\`/\`timeline\`, evidence -> \`results\`/\`table\`/\`diff_summary\` | Write prose paragraphs when a structured block fits |
+| Reach for components first: numbers -> \`stat_row\`/\`metric\`, takeaways -> \`key_points\`, options -> \`comparison\`, sequence -> \`steps\`/\`timeline\`, evidence -> \`results\`/\`table\`/\`diff_summary\` | Write prose paragraphs when a structured block fits |
+| Reserve chips/\`badge_row\` for a single genuine status not stated elsewhere on the face; move run IDs, gate lists, dates, and labels into \`accordion\` | Add decorative \`badge_row\` chips or tags that repeat the title, summary, agenda dates, stat values, run IDs, or gate names |
 | Keep \`callout\` to ONE line, one fact (a flag, not a report) | Put multi-sentence reports inside a \`callout\` |
 | Keep \`accordion\` sections brief (bullets/\`key_points\`, a few lines) and link out via \`link_list\` to full logs/docs/PRs | Treat \`accordion\` as a dumping ground or paste full logs (the 8,000-char cap is a ceiling, not a target) |
 | Keep \`title\` short and plain; put commit hashes, run IDs, and dates in \`accordion\`, \`key_value\`, links, or calendar events | Stuff commit SHAs, run IDs, or ISO dates into \`title\` unless the date is the point |
@@ -39,7 +41,7 @@ Field guidance (soft targets unless marked hard cap):
 - \`accordion\`: \`title\` <=80 chars; keep each section scannable in seconds (advisory warning >2,000 chars, hard cap 8,000)
 
 Bad vs good:
-1. **E2E track card** - Bad: a 1,635-char wall of run history crammed into \`summary\`. Good: a ~193-char \`summary\` stating current state only, \`stat_row\`/\`badge_row\` on the face, and short collapsed \`accordion\` items for root cause, fix, verification, and a link to the full run log.
+1. **E2E track card** - Bad: a 1,635-char wall of run history crammed into \`summary\`, or a row of redundant \`badge_row\` chips repeating the run ID, branch, and gate names. Good: a ~193-char \`summary\` stating current state only, \`stat_row\`/\`metric\` on the face, and short collapsed \`accordion\` items for run IDs, gate lists, root cause, fix, verification, and a link to the full run log.
 2. **Overview callout** - Bad: a \`callout\` titled "New issues #106 + #107" carrying a ~110-word paragraph on Overview. Good: a one-line \`callout\` body (e.g. "Two new issues filed; #107 blocks the release."), per-issue detail in \`key_points\` or an \`accordion\` item, and issue URLs in \`link_list\`.
 
 Advisory warnings: \`POST /api/cards\`, \`PATCH /api/cards/{id}\`, and the
@@ -263,10 +265,11 @@ Summary and detail discipline (see Best practices above):
   updates, rewrite \`summary\` to current state rather than appending
   history.
 - Dashboard card faces render only the short summary plus compact
-  glanceable blocks (\`stat_row\`, \`metric\`, \`badge_row\`, \`callout\`,
-  \`progress\`, \`chart\`, \`checklist\`, \`timeline\`, \`agenda\`, \`calendar\`, \`map\`,
-  \`countdown\`). Keep \`callout\` to one line. Heavy blocks and \`accordion\`
-  sections stay in the detail/drawer view behind a compact details count.
+  glanceable blocks (\`stat_row\`, \`metric\`, \`callout\`, \`progress\`,
+  \`chart\`, \`checklist\`, \`timeline\`, \`agenda\`, \`calendar\`, \`map\`,
+  \`countdown\`, plus \`badge_row\` sparingly for genuine status only).
+  Keep \`callout\` to one line. Heavy blocks and \`accordion\` sections
+  stay in the detail/drawer view behind a compact details count.
 - Keep \`text\` blocks short (aim <=280 chars; over 600 chars
   auto-collapses under a "Details" accordion in detail view).
 - Put deep breakdowns (root cause, fix, verification, evidence) in brief
@@ -752,7 +755,7 @@ tags are rendered as escaped text; only \`http:\`, \`https:\`,
 - \`agenda\` \`{"type":"agenda","items":[{"at":"2026-12-19T15:00:00Z","end":"2026-12-19T16:00:00Z","title":"Dentist","location":"Clinic","who":"Maya","status":"confirmed"}]}\`
 - \`file\` attachment reference with inline preview (works anywhere blocks render, including inside \`accordion\` items). \`{"type":"file","attachment_id":"att-…"}\` (upload first, max 128 chars). Renders inline images (tap to enlarge), sandboxed PDF previews, and text/CSV excerpts (first 20 lines, 64 KB cap) via \`GET /api/attachments/{id}/preview\` with Open + Download actions; other types or files over 10 MB fall back to a download row.
 - \`divider\` section separator with optional centered \`label\` (max 80 chars). \`{"type":"divider","label":"Verification"}\`
-- \`badge_row\` wrapping status/label pills (1-12 items; label max 40 chars; tone: ok|warn|bad|neutral|info). \`{"type":"badge_row","badges":[{"label":"48/48 green","tone":"ok"},{"label":"Staging","tone":"info"}]}\`
+- \`badge_row\` sparing status chip(s) (1-12 items; label max 40 chars; tone: ok|warn|bad|neutral|info). Steer away from decorative chips or rows of labels: only use a chip for a genuine status not already stated in the title, summary, agenda, or stat delta (for example "Best recent day", "Approve with nits", "Blocked on review"). One status chip beats a row of labels; move run IDs, gate lists, dates, and provenance into \`accordion\` items. \`{"type":"badge_row","badges":[{"label":"Best recent day","tone":"ok"}]}\` (earns its place because it calls out a milestone not stated in the stat value or delta).
 - \`before_after\` two-panel comparison (collapses to single column on mobile). \`before\` and \`after\` each accept \`label?\` (max 60 chars), \`body?\` (markdown subset, max 4000 chars), and/or \`image?\` (\`{src, alt, caption?}\`); each side requires \`body\` or \`image\`. \`{"type":"before_after","before":{"label":"Before","body":"P95: **1,420ms**"},"after":{"label":"After","body":"P95: **310ms**"}}\`
 - \`metric\` single prominent stat card (use \`stat_row\` for multiple). \`{"type":"metric","label":"Checkout P95","value":"310ms","delta":"-78%","tone":"ok","note":"Across 5,000 requests"}\` tone: ok|warn|bad|neutral.
 - \`steps\` vertical workflow stepper (1-16 items; \`title\` max 100 chars, \`detail?\` inline markdown max 400 chars, \`status?\`: done|current|todo). \`{"type":"steps","items":[{"title":"Run migration","status":"done"},{"title":"Canary deploy","detail":"10% traffic","status":"current"},{"title":"Full rollout","status":"todo"}]}\`
@@ -872,17 +875,29 @@ Optional \`dashboard\` field on \`POST /api/cards\` and \`PATCH /api/cards/{id}\
   rows of three \`third\` stat cards.
 - \`widget\`: \`chart\` (real line/area/bar graph on the dashboard face, with
   optional paired KPI strip), \`stat\` (big tabular numbers from \`metric\` or
-  \`stat_row\`, plus optional \`badge_row\` for status chips), \`agenda\` (compact
-  chronological schedule, top 4 items on face), \`timeline\` (compact vertical
-  timeline, top 4 items on face), or \`standard\` (default face blocks).
+  \`stat_row\`; omit \`badge_row\` unless adding a single genuine status not
+  stated elsewhere), \`agenda\` (compact chronological schedule, top 4 items
+  on face), \`timeline\` (compact vertical timeline, top 4 items on face), or
+  \`standard\` (default face blocks).
 - \`order\`: optional integer \`-1000..1000\` to pin priority widgets near the
   top (lower numbers first).
 
 ### Composition guidance
 
-- **Prefer stat cards.** Big number, label, subline. Use a \`metric\` block
-  (and \`badge_row\` for status chips) on a \`stat\` widget; put supporting
-  detail in \`accordion\` items inside the drawer, not on the face.
+- **Prefer stat cards.** Big number, label, subline. Use a \`metric\` or
+  \`stat_row\` block on a \`stat\` widget; put supporting detail in
+  \`accordion\` items inside the drawer, not on the face.
+- **Steer away from chips, tags, and \`badge_row\` on faces.** Delete any
+  chip that duplicates the title, summary, agenda dates, stat values, run
+  IDs, or gate names already shown elsewhere on the face. Use a chip only
+  for a genuine status not stated elsewhere on the face (for example:
+  "best recent day", "approve with nits", "blocked on review"). One status
+  chip beats a row of labels; if the status is already in the summary or
+  stat delta, skip the chip.
+- **Move detail into \`accordion\`, do not delete it.** Run IDs, gate
+  lists, extra dates, and provenance belong in collapsed \`accordion\`
+  items (or \`agenda\` items for real show/event dates), where they stay
+  one tap away in the drawer while keeping the card face clean.
 - **Vary spans; avoid half/half walls.** Do not default to 2-column
   \`half\` + \`half\` grids. A dashboard of identical halves reads like a
   spreadsheet. Pair a \`full\` chart on top with \`two-thirds\` + \`third\` rows
@@ -900,11 +915,11 @@ Optional \`dashboard\` field on \`POST /api/cards\` and \`PATCH /api/cards/{id}\
 | --- | --- | --- | --- | --- |
 | 1 | \`full\` | \`chart\` | 1 | Daily calories (14-day line graph + KPI strip) |
 | 2 | \`two-thirds\` | \`chart\` | 2 | Weight trend (line graph vs goal) |
-| 2 | \`third\` | \`stat\` | 3 | Daily steps (\`9,420\` 7-day avg) |
-| 3 | \`third\` | \`stat\` | 4 | E2E failures (\`0\`, status chip + run details in accordion) |
+| 2 | \`third\` | \`stat\` | 3 | Daily steps (\`9,420\` 7-day avg + 1 genuine status chip) |
+| 3 | \`third\` | \`stat\` | 4 | E2E failures (\`0\`, run ID and gate list in accordion) |
 | 3 | \`third\` | \`stat\` | 5 | PRs awaiting review (\`4\`, open PR list in accordion) |
 | 3 | \`third\` | \`stat\` | 6 | Bills due (\`$30.50\`, breakdown in accordion) |
-| 4 | \`two-thirds\` | \`agenda\` | 7 | Upcoming concerts (dated show schedule) |
+| 4 | \`two-thirds\` | \`agenda\` | 7 | Upcoming concerts (dated show schedule, venue details in accordion) |
 | 4 | \`third\` | \`stat\` | 8 | Next trip (\`12 days\`, itinerary in accordion) |
 
 When \`dashboard\` is omitted, Confucius infers sensible defaults from
@@ -1005,7 +1020,9 @@ engineering health.
 }
 \`\`\`
 
-Stat widget (\`span: "third"\`, pairs beside the 2/3 weight graph):
+Stat widget (\`span: "third"\`, pairs beside the 2/3 weight graph). The
+single \`badge_row\` chip earns its place because "Best recent day" is a
+genuine status not stated in the title, summary, or \`+14% vs goal\` delta:
 
 \`\`\`json
 {
@@ -1023,13 +1040,21 @@ Stat widget (\`span: "third"\`, pairs beside the 2/3 weight graph):
       "value": "9,420",
       "delta": "+14% vs goal",
       "tone": "ok",
-      "note": "Today: 8,640 steps so far"
+      "note": "Today: 11,480 steps so far"
+    },
+    {
+      "type": "badge_row",
+      "badges": [
+        { "label": "Best recent day", "tone": "ok" }
+      ]
     }
   ]
 }
 \`\`\`
 
-Stat card in a 3-up row (\`span: "third"\`, \`metric\` + \`badge_row\` on the face, details in \`accordion\`):
+Stat card in a 3-up row (\`span: "third"\`, \`metric\` only on the face; no
+redundant \`badge_row\` since \`48/48 green\` is already in the delta, and
+run ID, duration, and gate list live in \`accordion\`):
 
 \`\`\`json
 {
@@ -1050,18 +1075,20 @@ Stat card in a 3-up row (\`span: "third"\`, \`metric\` + \`badge_row\` on the fa
       "note": "Last run 20m ago"
     },
     {
-      "type": "badge_row",
-      "badges": [
-        { "label": "main green", "tone": "ok" },
-        { "label": "6m 14s", "tone": "neutral" }
-      ]
-    },
-    {
       "type": "accordion",
       "items": [
         {
-          "title": "Latest run summary",
-          "body": "All 48 specs passed on run #1843 with 0 retries."
+          "title": "Latest run and gates",
+          "body": "Run \`#1843\` on \`main\` finished in 6m 14s with 0 retries.",
+          "blocks": [
+            {
+              "type": "key_value",
+              "items": [
+                { "key": "Run ID", "value": "#1843" },
+                { "key": "Gates", "value": "unit, typecheck, playwright-e2e" }
+              ]
+            }
+          ]
         }
       ]
     }

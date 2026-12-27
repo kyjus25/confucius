@@ -221,7 +221,7 @@ describe("dashboard layout persistence, patch, backup, and v12 -> v13 migration"
 })
 
 describe("guide and schema documentation", () => {
-  test("documents dashboard widget layout, composition steering, and today-only Your day rules", () => {
+  test("documents dashboard widget layout, composition steering, chip/tag discipline, and today-only Your day rules", () => {
     const guide = AGENT_GUIDE
     expect(guide).toContain("Dashboard widgets and layout")
     expect(guide).toContain("Your day\" is strictly for today")
@@ -232,6 +232,12 @@ describe("guide and schema documentation", () => {
     expect(guide).toContain("\"span\": \"third\"")
     expect(guide).toContain("Composition guidance")
     expect(guide).toContain("Prefer stat cards")
+    expect(guide).toContain("Steer away from chips, tags, and `badge_row` on faces")
+    expect(guide).toContain("Move detail into `accordion`, do not delete it")
+    expect(guide).toContain("Best recent day")
+    expect(guide).not.toContain('"label": "main green"')
+    expect(guide).not.toContain('"label": "6m 14s"')
+    expect(guide).not.toContain("\u2014")
     expect(guide).toContain("Use timelines sparingly")
     expect(guide).toContain("Agenda only when dates matter")
     expect(guide).toContain("There is no quarter span")
