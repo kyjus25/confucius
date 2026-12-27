@@ -53,6 +53,8 @@ import {
   StatusCheckButton,
 } from "@/components/card/actions"
 import { AttachmentChip, CardChat } from "@/components/card/card-chat"
+import { CardOfflineQueueNotice, CardQueuedBadge } from "@/components/offline-banner"
+import { useCardOfflineQueue } from "@/lib/offline"
 import { LinkIcon } from "@/components/card/link-icon"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -332,8 +334,9 @@ function CardDetailWorkspace({
 }: CardDetailWorkspaceProps) {
   const isDrawer = variant === "drawer"
   const counts = getCardDetailCounts(card)
+  const { items: queuedItems } = useCardOfflineQueue(card.id)
   const hasStatusBanners = Boolean(
-    card.resolution || card.status === "snoozed" || expired || (stale && card.status === "open"),
+    card.resolution || card.status === "snoozed" || expired || (stale && card.status === "open") || queuedItems.length > 0,
   )
 
   return (
@@ -351,6 +354,7 @@ function CardDetailWorkspace({
             <AgentChip id={card.source_agent} />
             <span className="text-xs text-muted-foreground tabular">· {relative(card.created_at)}</span>
             <StatusBadge card={card} className="h-5 text-[11px]" />
+            <CardQueuedBadge cardId={card.id} />
           </div>
         )}
 
@@ -561,6 +565,8 @@ export function CardDetailContent({
 
   const statusBanners = (
     <>
+      <CardOfflineQueueNotice cardId={card.id} />
+
       {card.resolution && (
         <Alert className={deliveryPending ? "border-warning/50 bg-warning/8" : "bg-muted/35"}>
           <LockIcon className="size-4" />
@@ -702,6 +708,7 @@ export function CardDetailContent({
               · {relative(card.created_at)}
             </span>
             <StatusBadge card={card} className="h-5 text-[11px]" />
+            <CardQueuedBadge cardId={card.id} />
           </div>
 
           <div className="flex shrink-0 items-center gap-1">

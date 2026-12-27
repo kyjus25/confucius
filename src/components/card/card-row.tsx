@@ -15,6 +15,8 @@ import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible"
 import { Badge } from "@/components/ui/badge"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { AgentAvatar, BlockedChip, DeadlineChip, EventChip, ExpiredChip, intentMeta, StatusBadge } from "./meta"
+import { CardQueuedBadge } from "@/components/offline-banner"
+import { useCardOfflineQueue } from "@/lib/offline"
 import { preloadCardDrawer } from "./card-drawer"
 
 export { ChangeNote } from "./change-note"
@@ -56,6 +58,7 @@ export function CardRow({
   onFocus?: () => void
 }) {
   const acknowledge = useAcknowledge()
+  const { hasQueued, hasConflict } = useCardOfflineQueue(card.id)
   const isFyi = card.intent === "know"
   const isUrgent = card.urgency === "urgent" && card.status === "open"
   const expired = isExpired(card)
@@ -70,6 +73,8 @@ export function CardRow({
     expired ||
     isBlocked ||
     stale ||
+    hasQueued ||
+    hasConflict ||
     (card.events?.length ?? 0) > 0 ||
     Boolean(card.deadline) ||
     card.status === "responded" ||
@@ -169,6 +174,7 @@ export function CardRow({
                   <EventChip card={card} className="h-5 px-1.5 text-[11px]" />
                   <DeadlineChip card={card} className="h-5 px-1.5 text-[11px]" />
                   <StatusBadge card={card} className="h-5 px-1.5 text-[11px]" />
+                  <CardQueuedBadge cardId={card.id} />
                 </div>
               )}
             </div>

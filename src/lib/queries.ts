@@ -7,6 +7,16 @@ import { buildResponseRound } from "./response"
 import { getSessionMe, type Me } from "./session"
 import { setAgentRegistry, setOwnerName } from "./agents"
 import { cleanupLocalPushSubscription, clearAppBadge } from "./pwa"
+import { ApiError, isNetworkError } from "./api"
+import {
+  clearAllOfflineData,
+  enqueueOfflineAction,
+  fetchClientMe,
+  isCurrentlyOffline,
+  reportNetworkFailure,
+  reportNetworkSuccess,
+} from "./offline"
+import { loadCardsSnapshot, saveCardsSnapshot, type EnqueueInput } from "./offline-queue"
 
 // The API client is a lazy chunk: the shell paints from SSR +
 // skeletons, then this loads alongside the first query. Auth stays
@@ -131,6 +141,7 @@ export function useLiveSync(enabled = true) {
         // 401 attempt must not count as a (re)connect.
         if (typeof ev.responseCode === "number" && (ev.responseCode < 200 || ev.responseCode >= 300)) return
         setLiveStatus("connected")
+        reportNetworkSuccess()
         if (openedOnce) {
           invalidate("cards")
           invalidate("calendar-events")
@@ -145,6 +156,7 @@ export function useLiveSync(enabled = true) {
         if (ev.responseCode === 401) {
           sse.close()
           setLiveStatus("disconnected")
+          void clearAllOfflineData()
           // Drop the cached me: the root beforeLoad gate trusts it, so
           // leaving it in place bounces /login straight back home and
           // the dead session never reaches the login page.
@@ -176,7 +188,9 @@ export function useLiveSync(enabled = true) {
         // onboarding, same as the Settings wipe button does.
         qc.clear()
         clearAppBadge()
-        window.location.href = "/login"
+        void clearAllOfflineData().finally(() => {
+          window.location.href = "/login"
+        })
       })
     })
     return () => {
@@ -192,10 +206,20 @@ export function useMe() {
   return useQuery({
     queryKey: queryKeys.me,
     queryFn: async (): Promise<Me> => {
-      const me = await getSessionMe()
-      if (!me) throw new Error("Missing API key")
-      setOwnerName(me.name)
-      return me
+      if (typeof window === "undefined") {
+        const me = await getSessionMe()
+        if (!me) throw new Error("Missing API key")
+        setOwnerName(me.name)
+        return me
+      }
+      const res = await fetchClientMe()
+      if (res.unauthed) {
+        void clearAllOfflineData()
+        throw new ApiError(401, "Missing API key")
+      }
+      if (!res.me) throw new Error("Offline")
+      setOwnerName(res.me.name)
+      return res.me
     },
     retry: false,
     staleTime: 60_000,
@@ -219,9 +243,9 @@ export function useLogin() {
       })
       if (!res.ok) throw new Error("That key did not work.")
       await res.json().catch(() => undefined)
-      const me = await getSessionMe()
-      if (!me) throw new Error("Missing API key")
-      return me
+      const meRes = await fetchClientMe()
+      if (!meRes.me) throw new Error("Missing API key")
+      return meRes.me
     },
     onSuccess: (me: Me) => {
       if (me.role === "owner") setOwnerName(me.name)
@@ -237,15 +261,49 @@ export function useLogout() {
   return async () => {
     await cleanupLocalPushSubscription({ deleteServer: true }).catch(() => undefined)
     await fetch("/api/session", { method: "DELETE" }).catch(() => undefined)
+    await clearAllOfflineData().catch(() => undefined)
     qc.clear()
     clearAppBadge()
   }
 }
 
+function mergeNewerCards(existing: Card[] | undefined, incoming: Card[]): Card[] {
+  if (!existing || existing.length === 0) return incoming
+  const byId = new Map(existing.map((c) => [c.id, c]))
+  return incoming.map((c) => {
+    const prev = byId.get(c.id)
+    if (!prev) return c
+    return prev.updated_at > c.updated_at ? prev : c
+  })
+}
+
 export function useCards(enabled = true) {
+  const qc = useQueryClient()
   return useQuery({
     queryKey: queryKeys.cards,
-    queryFn: async () => (await loadApi()).listCards(),
+    queryFn: async () => {
+      try {
+        const res = await fetch("/api/cards", { credentials: "same-origin" })
+        if (!res.ok) {
+          reportNetworkSuccess()
+          const body = (await res.json().catch(() => null)) as { error?: string } | null
+          throw new ApiError(res.status, body?.error ?? `Request failed (${res.status})`)
+        }
+        const fromSwCache = res.headers.get("X-Confucius-SW-Cache") === "hit"
+        if (!fromSwCache) reportNetworkSuccess()
+        const cards = (await res.json()) as Card[]
+        const merged = fromSwCache ? mergeNewerCards(qc.getQueryData<Card[]>(queryKeys.cards), cards) : cards
+        saveCardsSnapshot(merged)
+        return merged
+      } catch (err) {
+        if (isNetworkError(err)) {
+          reportNetworkFailure()
+          const snap = loadCardsSnapshot()
+          if (snap) return snap.cards
+        }
+        throw err
+      }
+    },
     enabled: enabled && typeof window !== "undefined",
   })
 }
@@ -269,7 +327,22 @@ export function useCard(id: string) {
   const qc = useQueryClient()
   return useQuery({
     queryKey: queryKeys.card(id),
-    queryFn: async () => (await loadApi()).getCard(id),
+    queryFn: async () => {
+      try {
+        const card = await (await loadApi()).getCard(id)
+        reportNetworkSuccess()
+        return card
+      } catch (err) {
+        if (isNetworkError(err)) {
+          reportNetworkFailure()
+          const cached =
+            qc.getQueryData<Card[]>(queryKeys.cards)?.find((c) => c.id === id) ??
+            loadCardsSnapshot()?.cards.find((c) => c.id === id)
+          if (cached) return cached
+        }
+        throw err
+      }
+    },
     enabled: typeof window !== "undefined",
     initialData: () => qc.getQueryData<Card[]>(queryKeys.cards)?.find((c) => c.id === id),
     initialDataUpdatedAt: () => qc.getQueryState(queryKeys.cards)?.dataUpdatedAt,
@@ -339,40 +412,95 @@ interface CardMutationOptions<V> {
   onSuccess?: (card: Card, vars: V) => void
   onMutate?: (vars: V) => void
   errorMessage?: (error: unknown) => string | undefined
+  /** When set, offline or network-failed mutations queue locally instead of
+   * failing, keeping the card's current state so actions remain visible. */
+  queueable?: (vars: V, card?: Card) => EnqueueInput | null
+  queuedToast?: string
 }
 
+type CardMutationOutcome = { kind: "synced"; card: Card } | { kind: "queued" }
+
 /** Shared card mutation: optimistic patch of list + detail caches,
- * rollback on error, server card written back on success. */
+ * rollback on error, server card written back on success, or queued
+ * locally when offline / network fails. */
 function useCardMutation<V extends { id: string }>(fn: (vars: V) => Promise<Card>, opts: CardMutationOptions<V> = {}) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: fn,
+    mutationFn: async (vars: V): Promise<CardMutationOutcome> => {
+      const lookupCard = () =>
+        qc.getQueryData<Card>(queryKeys.card(vars.id)) ??
+        qc.getQueryData<Card[]>(queryKeys.cards)?.find((c) => c.id === vars.id)
+
+      if (opts.queueable && isCurrentlyOffline()) {
+        const input = opts.queueable(vars, lookupCard())
+        if (input) {
+          enqueueOfflineAction(input)
+          return { kind: "queued" }
+        }
+      }
+
+      try {
+        const card = await fn(vars)
+        reportNetworkSuccess()
+        return { kind: "synced", card }
+      } catch (err) {
+        if (opts.queueable && isNetworkError(err)) {
+          reportNetworkFailure()
+          const input = opts.queueable(vars, lookupCard())
+          if (input) {
+            enqueueOfflineAction(input)
+            return { kind: "queued" }
+          }
+        } else if (err instanceof ApiError) {
+          reportNetworkSuccess()
+        }
+        throw err
+      }
+    },
     onMutate: async (vars) => {
       opts.onMutate?.(vars)
       await qc.cancelQueries({ queryKey: queryKeys.cards })
       const prevList = qc.getQueryData<Card[]>(queryKeys.cards)
       const prevCard = qc.getQueryData<Card>(queryKeys.card(vars.id))
-      if (opts.optimistic) {
+      // Skip optimistic status mutations while offline for queueable actions so
+      // the card stays visible with its actions alongside the Queued state.
+      if (opts.optimistic && !(opts.queueable && isCurrentlyOffline())) {
         const patch = opts.optimistic
         qc.setQueryData<Card[]>(queryKeys.cards, (cs) => cs?.map((c) => (c.id === vars.id ? patch(c, vars) : c)))
         qc.setQueryData<Card>(queryKeys.card(vars.id), (c) => (c ? patch(c, vars) : c))
       }
       return { prevList, prevCard }
     },
-    onError: (e, vars, ctx) => {
+    onError: (err, vars, ctx) => {
       if (ctx?.prevList) qc.setQueryData(queryKeys.cards, ctx.prevList)
       if (ctx?.prevCard) qc.setQueryData(queryKeys.card(vars.id), ctx.prevCard)
-      toast.error(opts.errorMessage?.(e) ?? "Something went wrong")
+      toast.error(
+        opts.errorMessage?.(err) ?? (err instanceof ApiError && err.message ? err.message : "Something went wrong"),
+      )
     },
-    onSuccess: (card, vars) => {
+    onSuccess: (outcome, vars, ctx) => {
+      if (outcome.kind === "queued") {
+        // Restore pre-optimistic card state if we started online and fell back
+        // to queuing after a network failure, so actions stay visible.
+        if (ctx?.prevList) qc.setQueryData(queryKeys.cards, ctx.prevList)
+        if (ctx?.prevCard) qc.setQueryData(queryKeys.card(vars.id), ctx.prevCard)
+        toast(opts.queuedToast ?? "Queued for sync")
+        return
+      }
+      const { card } = outcome
       qc.setQueryData<Card[]>(queryKeys.cards, (cs) => {
         if (!cs) return cs
-        return cs.some((c) => c.id === card.id) ? cs.map((c) => (c.id === card.id ? card : c)) : [card, ...cs]
+        const next = cs.some((c) => c.id === card.id) ? cs.map((c) => (c.id === card.id ? card : c)) : [card, ...cs]
+        saveCardsSnapshot(next)
+        return next
       })
       qc.setQueryData(queryKeys.card(card.id), card)
       opts.onSuccess?.(card, vars)
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.cards }),
+    onSettled: (outcome) => {
+      if (outcome?.kind === "queued" || isCurrentlyOffline()) return
+      void qc.invalidateQueries({ queryKey: queryKeys.cards })
+    },
   })
 }
 
@@ -384,6 +512,14 @@ export function useRespond() {
         const round = buildResponseRound(answers, c.responses.length + 1)
         return { ...c, status: "responded", decision: round, responses: [...c.responses, round] }
       },
+      queueable: ({ id, answers }, card) => ({
+        card_id: id,
+        card_title: card?.title,
+        base_updated_at: card?.updated_at ?? "",
+        action: "decide",
+        payload: { answers },
+      }),
+      queuedToast: "Decision queued for sync",
       onSuccess: (_c, { answers }) => toast.success(answers.length > 1 ? `Sent ${answers.length} answers` : "Answer sent"),
     },
   )
@@ -396,6 +532,14 @@ export function useDismiss() {
       status: "dismissed",
       resolution: { kind: "Dismissed", at: new Date().toISOString(), detail: `“${reason}”` },
     }),
+    queueable: ({ id, reason }, card) => ({
+      card_id: id,
+      card_title: card?.title,
+      base_updated_at: card?.updated_at ?? "",
+      action: "dismiss",
+      payload: { reason },
+    }),
+    queuedToast: "Dismissal queued for sync",
     onSuccess: () => toast("Dismissed"),
   })
 }
@@ -403,6 +547,14 @@ export function useDismiss() {
 export function useSnooze() {
   return useCardMutation(async ({ id, until, label }: { id: string; until: string; label: string }) => (await loadApi()).snooze(id, until, label), {
     optimistic: (c, { until }) => ({ ...c, status: "snoozed", snoozed_until: until }),
+    queueable: ({ id, until, label }, card) => ({
+      card_id: id,
+      card_title: card?.title,
+      base_updated_at: card?.updated_at ?? "",
+      action: "snooze",
+      payload: { until, label },
+    }),
+    queuedToast: "Snooze queued for sync",
     onSuccess: (_c, { label }) => toast(`Snoozed ${label}`),
   })
 }
@@ -434,6 +586,18 @@ export function useSendChat() {
         ...c,
         chat: [...c.chat, { id: `tmp-${Date.now()}`, at: new Date().toISOString(), from: "owner" as const, body, attachments }],
       }),
+      queueable: ({ id, body, attachments }, card) => {
+        if (attachments && attachments.length > 0) return null
+        if (!body.trim()) return null
+        return {
+          card_id: id,
+          card_title: card?.title,
+          base_updated_at: card?.updated_at ?? "",
+          action: "chat",
+          payload: { body: body.trim() },
+        }
+      },
+      queuedToast: "Message queued for sync",
     },
   )
 }

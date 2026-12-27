@@ -1,6 +1,6 @@
 import * as React from "react"
 import { createFileRoute, Link } from "@tanstack/react-router"
-import { ArrowUpRightIcon, BellIcon, CheckIcon, DatabaseIcon, DownloadIcon, KeyboardIcon, MonitorIcon, MoonIcon, ServerIcon, SunIcon } from "lucide-react"
+import { ArrowUpRightIcon, BellIcon, CheckIcon, CloudOffIcon, DatabaseIcon, DownloadIcon, KeyboardIcon, MonitorIcon, MoonIcon, RefreshCwIcon, ServerIcon, SunIcon } from "lucide-react"
 import { useTheme } from "next-themes"
 import { ACCENTS, getAccentTokens, normalizeThemeMode, useAccent } from "@/lib/theme"
 import { cn } from "@/lib/utils"
@@ -14,6 +14,9 @@ import { AgentAvatar, DeliveryBadge } from "@/components/card/meta"
 import { relative } from "@/lib/format"
 import { SCHEMA_VERSION } from "@/lib/types"
 import { cleanupLocalPushSubscription, usePushNotifications } from "@/lib/pwa"
+import { clearAllOfflineData, syncOfflineQueueNow, useOfflineState } from "@/lib/offline"
+import { loadCardsSnapshot } from "@/lib/offline-queue"
+import { OfflineQueueList } from "@/components/offline-banner"
 import { Page, PageTitle } from "@/components/page"
 import { WebhooksCard } from "@/components/settings/webhooks-card"
 import { BackupSection } from "@/components/backup-section"
@@ -246,6 +249,7 @@ function DangerZoneCard() {
     try {
       await apiJson("/api/wipe", { method: "POST" })
       await cleanupLocalPushSubscription({ deleteServer: false }).catch(() => undefined)
+      await clearAllOfflineData().catch(() => undefined)
       // Server cleared the session cookie; full reload lands on onboarding.
       window.location.href = "/login"
     } catch (e) {
@@ -498,6 +502,74 @@ export function AppearanceCard() {
   )
 }
 
+function OfflineSettingsCard() {
+  const qc = useQueryClient()
+  const { isOffline, pendingCount, conflictCount, syncing } = useOfflineState()
+  const [savedCount, setSavedCount] = React.useState<number | null>(null)
+  const [clearing, setClearing] = React.useState(false)
+
+  React.useEffect(() => {
+    const snap = loadCardsSnapshot()
+    setSavedCount(snap ? snap.cards.length : 0)
+  }, [pendingCount, conflictCount])
+
+  const clearOffline = async () => {
+    setClearing(true)
+    try {
+      await clearAllOfflineData()
+      setSavedCount(0)
+      toast("Offline cache and queue cleared")
+    } finally {
+      setClearing(false)
+    }
+  }
+
+  return (
+    <Card className="py-5 shadow-none">
+      <CardHeader className="px-4">
+        <CardTitle className="flex items-center gap-2 text-sm">
+          <CloudOffIcon className="size-4 text-muted-foreground" />
+          Offline & sync
+          <Badge variant="outline" className="ml-auto text-[11px] font-normal">
+            {isOffline ? "Offline" : "Online"}
+          </Badge>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4 px-4">
+        <p className="text-xs text-muted-foreground">
+          Cards are cached on this device so you can read and queue decisions offline. Logging out clears all saved cards, caches, and queued actions on this device.
+        </p>
+
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <span>Saved cards: {savedCount ?? 0}</span>
+          <span>·</span>
+          <span>Queued: {pendingCount}</span>
+          {conflictCount > 0 && (
+            <>
+              <span>·</span>
+              <span className="font-medium text-destructive">Conflicts: {conflictCount}</span>
+            </>
+          )}
+        </div>
+
+        <OfflineQueueList />
+
+        <div className="flex flex-wrap gap-2">
+          {!isOffline && pendingCount > 0 && (
+            <Button size="sm" variant="outline" disabled={syncing} onClick={() => void syncOfflineQueueNow(qc)}>
+              <RefreshCwIcon className={syncing ? "size-3.5 animate-spin" : "size-3.5"} />
+              Sync queue now
+            </Button>
+          )}
+          <Button size="sm" variant="outline" disabled={clearing} onClick={() => void clearOffline()}>
+            Clear offline data
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
 function SettingsPage() {
   const [staleDays, setStaleDays] = React.useState("7")
   const [host, setHost] = React.useState("")
@@ -514,6 +586,7 @@ function SettingsPage() {
         <AgentsCard />
         <DeliveryCard />
         <WebhooksCard />
+        <OfflineSettingsCard />
         <AppearanceCard />
 
         {/* Inbox rules & notifications */}
