@@ -3,602 +3,2162 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Confucius: the decision inbox for your agents</title>
-<meta name="description" content="Agents push cards. Intent decides where a card lives, urgency decides how loud it is. Nothing clears until you answer, snooze, or dismiss it.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%2316232b'/%3E%3Cpath d='M18 72a32 32 0 0 1 64 0z' fill='%23e86a17'/%3E%3Crect y='74' width='100' height='6' fill='%23faf7f1'/%3E%3C/svg%3E">
+<title>Confucius: the self-hosted decision inbox for AI agents</title>
+<meta name="description" content="A self-hosted decision inbox and life dashboard for people who run AI agents. Agents push structured cards instead of text walls. Nothing clears until you answer, snooze, or dismiss it.">
+<meta name="theme-color" content="#f8f9fc">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23232842'/%3E%3Cpath d='M8 20a8 8 0 0 1 16 0' fill='%23ee7d2d'/%3E%3Cpath d='M5 22.5h22' stroke='%23f5efe6' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
+<script>
+  (function () {
+    try {
+      var saved = localStorage.getItem('confucius-pages-theme');
+      var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      var mode = (saved === 'dark' || saved === 'light') ? saved : (prefersDark ? 'dark' : 'light');
+      document.documentElement.dataset.theme = mode;
+    } catch (e) {}
+  })();
+</script>
 <style>
-  :root{
-    --cream:#faf7f1; --paper:#fffdf9; --ink:#1d2521; --muted:#68736c;
-    --sage:#8aa58f; --sage-soft:#e6ede3; --orange:#e86a17; --orange-soft:#fdeee1;
-    --line:#e7e0d2; --shadow:0 30px 80px -30px rgba(60,50,30,.35),0 12px 32px -12px rgba(60,50,30,.18);
+  :root {
+    --bg: #f8f9fc;
+    --surface: #ffffff;
+    --surface-soft: #f1f3f8;
+    --surface-tint: #eef1f7;
+    --ink: #1e233a;
+    --ink-strong: #15192b;
+    --muted: #5a6178;
+    --subtle: #788099;
+    --line: #e3e6f0;
+    --line-strong: #cfd4e3;
+    --accent: #ee7d2d;
+    --accent-fg: #ffffff;
+    --accent-ink: #b8530d;
+    --accent-soft: #fff2e8;
+    --accent-ring: rgba(238, 125, 45, 0.28);
+    --urgent: #cf382b;
+    --urgent-soft: #fef1f0;
+    --urgent-line: #f5c9c4;
+    --ok: #268251;
+    --ok-soft: #edf8f2;
+    --indigo-band: #1c2036;
+    --indigo-card: #242944;
+    --indigo-line: rgba(245, 239, 230, 0.12);
+    --indigo-ink: #f5f6fa;
+    --indigo-muted: #b0b6cc;
+    --shadow-sm: 0 1px 2px rgba(24, 30, 54, 0.05), 0 4px 14px -4px rgba(24, 30, 54, 0.06);
+    --shadow-md: 0 20px 56px -24px rgba(24, 30, 54, 0.22), 0 8px 24px -12px rgba(24, 30, 54, 0.1);
+    --shadow-lg: 0 36px 90px -32px rgba(24, 30, 54, 0.28), 0 14px 32px -16px rgba(24, 30, 54, 0.12);
+    --radius-sm: 8px;
+    --radius-md: 14px;
+    --radius-lg: 20px;
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   }
-  *{box-sizing:border-box;margin:0}
-  html{scroll-behavior:smooth}
-  body{overflow-x:hidden;background:var(--cream);color:var(--ink);font:17px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;-webkit-font-smoothing:antialiased}
-  ::selection{background:var(--orange-soft)}
-  a{color:inherit}
-  .wrap{max-width:1120px;margin:0 auto;padding:0 28px}
-  header{position:sticky;top:0;z-index:10;backdrop-filter:blur(14px);background:rgba(250,247,241,.82);border-bottom:1px solid var(--line)}
-  header .wrap{display:flex;align-items:center;gap:28px;height:64px}
-  .logo{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:-.01em;text-decoration:none}
-  .logo svg{width:30px;height:30px;border-radius:8px}
-  nav{margin-left:auto;display:flex;gap:26px;font-size:15px;color:var(--muted)}
-  nav a{text-decoration:none} nav a:hover{color:var(--ink)}
-  @media(max-width:640px){nav a.hide{display:none}}
 
-  .hero{position:relative;overflow:hidden;padding:96px 0 0;text-align:center}
-  .hero::before{content:"";position:absolute;inset:auto -10% -46% -10%;height:70%;
+  :root[data-theme="dark"] {
+    --bg: #131624;
+    --surface: #1a1e31;
+    --surface-soft: #22273e;
+    --surface-tint: #282e49;
+    --ink: #f2f4fa;
+    --ink-strong: #ffffff;
+    --muted: #a1a8c0;
+    --subtle: #7f87a3;
+    --line: rgba(255, 255, 255, 0.09);
+    --line-strong: rgba(255, 255, 255, 0.16);
+    --accent: #f3934a;
+    --accent-fg: #1c140c;
+    --accent-ink: #f7ab6f;
+    --accent-soft: rgba(243, 147, 74, 0.15);
+    --accent-ring: rgba(243, 147, 74, 0.32);
+    --urgent: #f06a5d;
+    --urgent-soft: rgba(240, 106, 93, 0.14);
+    --urgent-line: rgba(240, 106, 93, 0.34);
+    --ok: #55be84;
+    --ok-soft: rgba(85, 190, 132, 0.14);
+    --indigo-band: #0e101c;
+    --indigo-card: #171b2d;
+    --shadow-sm: 0 2px 12px rgba(0, 0, 0, 0.28);
+    --shadow-md: 0 24px 60px -24px rgba(0, 0, 0, 0.6);
+    --shadow-lg: 0 40px 96px -28px rgba(0, 0, 0, 0.72);
+  }
+
+  /* Live accent overrides matching src/lib/theme.ts */
+  :root[data-accent="indigo"] { --accent: #3d63dd; --accent-ink: #2b4cb8; --accent-soft: #eef2ff; --accent-ring: rgba(61, 99, 221, 0.25); }
+  :root[data-theme="dark"][data-accent="indigo"] { --accent: #7fa2ff; --accent-ink: #9eb8ff; --accent-soft: rgba(127, 162, 255, 0.15); }
+  :root[data-accent="teal"] { --accent: #0d8278; --accent-ink: #0a635b; --accent-soft: #ebfaf8; --accent-ring: rgba(13, 130, 120, 0.24); }
+  :root[data-theme="dark"][data-accent="teal"] { --accent: #4ecdc2; --accent-ink: #72ddd3; --accent-soft: rgba(78, 205, 194, 0.15); }
+  :root[data-accent="green"] { --accent: #1b8347; --accent-ink: #136435; --accent-soft: #edf9f1; --accent-ring: rgba(27, 131, 71, 0.24); }
+  :root[data-theme="dark"][data-accent="green"] { --accent: #58c982; --accent-ink: #7edba0; --accent-soft: rgba(88, 201, 130, 0.15); }
+  :root[data-accent="rose"] { --accent: #c4367d; --accent-ink: #9c2561; --accent-soft: #fdf0f6; --accent-ring: rgba(196, 54, 125, 0.24); }
+  :root[data-theme="dark"][data-accent="rose"] { --accent: #ef7cb5; --accent-ink: #f59ec9; --accent-soft: rgba(239, 124, 181, 0.15); }
+  :root[data-accent="violet"] { --accent: #7b4cce; --accent-ink: #5d34a8; --accent-soft: #f4f0fd; --accent-ring: rgba(123, 76, 206, 0.24); }
+  :root[data-theme="dark"][data-accent="violet"] { --accent: #b38eff; --accent-ink: #cbb0ff; --accent-soft: rgba(179, 142, 255, 0.15); }
+  :root[data-accent="slate"] { --accent: #4c566a; --accent-ink: #343c4c; --accent-soft: #f0f2f5; --accent-ring: rgba(76, 86, 106, 0.24); }
+  :root[data-theme="dark"][data-accent="slate"] { --accent: #a7b1c4; --accent-ink: #c5cddb; --accent-soft: rgba(167, 177, 196, 0.15); }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html {
+    scroll-behavior: smooth;
+    font-feature-settings: "ss01", "cv11";
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 400 16px/1.65 var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    overflow-x: clip;
+  }
+  ::selection { background: var(--accent-soft); color: var(--ink-strong); }
+  a { color: inherit; }
+  img { display: block; max-width: 100%; height: auto; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  button:focus-visible, a:focus-visible, input:focus-visible, summary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  code {
+    font-family: var(--font-mono);
+    font-size: 0.87em;
+    background: var(--surface-soft);
+    border: 1px solid var(--line);
+    padding: 1px 6px;
+    border-radius: 6px;
+    color: var(--ink-strong);
+  }
+  .tabular { font-variant-numeric: tabular-nums; }
+  .wrap {
+    width: 100%;
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 0 24px;
+  }
+
+  /* Header */
+  .site-header {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    background: color-mix(in srgb, var(--bg) 86%, transparent);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--line);
+  }
+  .site-header .wrap {
+    height: 64px;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    text-decoration: none;
+    font-weight: 650;
+    font-size: 16px;
+    letter-spacing: -0.02em;
+    color: var(--ink-strong);
+    flex-shrink: 0;
+  }
+  .brand svg {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    flex-shrink: 0;
+  }
+  .site-nav {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    margin-left: 16px;
+    font-size: 14px;
+    color: var(--muted);
+  }
+  .site-nav a {
+    text-decoration: none;
+    transition: color 0.15s ease;
+  }
+  .site-nav a:hover { color: var(--ink-strong); }
+  .header-actions {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .icon-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+    transition: border-color 0.15s ease, color 0.15s ease;
+  }
+  .icon-btn:hover { border-color: var(--line-strong); color: var(--ink-strong); }
+  .icon-btn svg { width: 16px; height: 16px; }
+  .nav-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 36px;
+    padding: 0 14px;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 550;
+    text-decoration: none;
+    background: var(--ink-strong);
+    color: var(--bg);
+    transition: opacity 0.15s ease;
+  }
+  .nav-pill:hover { opacity: 0.88; }
+  @media (max-width: 780px) {
+    .site-nav { display: none; }
+  }
+
+  /* Hero */
+  .hero {
+    position: relative;
+    padding: 72px 0 88px;
+    overflow: clip;
+  }
+  .hero::before {
+    content: "";
+    position: absolute;
+    inset: -120px -10% auto -10%;
+    height: 540px;
     background:
-      radial-gradient(60% 90% at 78% 20%,rgba(232,106,23,.20),transparent 60%),
-      radial-gradient(70% 100% at 18% 30%,rgba(138,165,143,.30),transparent 65%),
-      linear-gradient(180deg,transparent,rgba(230,237,227,.7));
-    border-radius:50% 50% 0 0;pointer-events:none}
-  .eyebrow{font-size:13px;letter-spacing:.22em;text-transform:uppercase;color:var(--sage);font-weight:600}
-  h1{font-family:Georgia,"Times New Roman",serif;font-weight:500;font-size:clamp(44px,7vw,84px);line-height:1.04;letter-spacing:-.015em;margin:22px auto 0;max-width:14ch}
-  h1 em{font-style:italic;color:var(--orange)}
-  .lede{margin:26px auto 0;max-width:56ch;color:var(--muted);font-size:19px}
-  .cta{margin-top:36px;display:flex;gap:14px;justify-content:center;flex-wrap:wrap;position:relative}
-  .btn{display:inline-block;padding:13px 26px;border-radius:999px;text-decoration:none;font-weight:600;font-size:15px;transition:transform .2s,box-shadow .2s}
-  .btn:hover{transform:translateY(-1px)}
-  .btn.primary{background:var(--ink);color:var(--cream);box-shadow:0 14px 30px -12px rgba(29,37,33,.5)}
-  .btn.ghost{border:1px solid var(--line);background:var(--paper)}
-  .frame{position:relative;margin:64px auto 0;max-width:1020px;background:var(--paper);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);overflow:hidden;text-align:left}
-  .frame .bar{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line);background:#f4efe4}
-  .dot{width:11px;height:11px;border-radius:50%}
-  .url{margin-left:12px;font-size:13px;color:var(--muted);background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:3px 14px}
-  .frame img{display:block;width:100%;height:auto}
-  .hero .frame{margin-bottom:-120px}
-  .hero-pad{height:120px}
+      radial-gradient(46% 62% at 72% 28%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 72%),
+      radial-gradient(50% 60% at 24% 18%, rgba(65, 92, 152, 0.08), transparent 70%);
+    pointer-events: none;
+    z-index: 0;
+  }
+  .hero .wrap { position: relative; z-index: 1; }
+  .hero-intro {
+    max-width: 740px;
+  }
+  .hero h1 {
+    margin: 0;
+    font-size: clamp(38px, 6.2vw, 68px);
+    line-height: 1.04;
+    font-weight: 680;
+    letter-spacing: -0.036em;
+    color: var(--ink-strong);
+    max-width: 15ch;
+  }
+  .hero-lede {
+    margin: 22px 0 0;
+    font-size: clamp(17px, 2vw, 20px);
+    line-height: 1.55;
+    color: var(--muted);
+    max-width: 56ch;
+  }
+  .hero-actions {
+    margin-top: 28px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 44px;
+    padding: 0 22px;
+    border-radius: 999px;
+    font-size: 15px;
+    font-weight: 560;
+    text-decoration: none;
+    border: 1px solid transparent;
+    transition: transform 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
+  }
+  .btn:hover { transform: translateY(-1px); }
+  .btn-primary {
+    background: var(--accent);
+    color: var(--accent-fg);
+    box-shadow: 0 10px 24px -10px var(--accent-ring);
+  }
+  .btn-primary:hover { filter: brightness(0.95); }
+  .btn-secondary {
+    background: var(--surface);
+    color: var(--ink-strong);
+    border-color: var(--line-strong);
+  }
+  .btn-secondary:hover { background: var(--surface-soft); }
+  .hero-note {
+    margin-top: 16px;
+    font-size: 13.5px;
+    color: var(--subtle);
+  }
 
-  section{padding:120px 0 0}
-  .kicker{font-size:13px;letter-spacing:.22em;text-transform:uppercase;color:var(--orange);font-weight:600}
-  h2{font-family:Georgia,"Times New Roman",serif;font-weight:500;font-size:clamp(32px,4.4vw,50px);line-height:1.12;letter-spacing:-.01em;margin-top:16px;max-width:18ch}
-  .sub{margin-top:18px;color:var(--muted);max-width:58ch;font-size:18px}
-  .split>*{min-width:0}
-  .split{display:grid;grid-template-columns:1fr 1.35fr;gap:64px;align-items:center}
-  .split.rev{grid-template-columns:1.35fr 1fr}
-  @media(max-width:860px){.split,.split.rev{grid-template-columns:1fr;gap:40px}}
-  .shot{border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);overflow:hidden;background:var(--paper)}
-  .shot img{display:block;width:100%;height:auto}
-  .shot.tall{max-width:480px;margin:0 auto;width:100%}
-  ul.ticks{list-style:none;margin-top:28px;display:grid;gap:14px;color:var(--muted)}
-  ul.ticks li{padding-left:30px;position:relative}
-  ul.ticks li::before{content:"";position:absolute;left:2px;top:11px;width:8px;height:8px;border-radius:50%;background:var(--sage)}
-  ul.ticks b{color:var(--ink);font-weight:600}
+  /* Product stage inside hero */
+  .stage {
+    margin-top: 52px;
+  }
+  .stage-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+  }
+  .segmented {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 12px;
+    background: var(--surface-soft);
+    border: 1px solid var(--line);
+  }
+  .seg-btn {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 520;
+    padding: 7px 14px;
+    border-radius: 8px;
+    transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  }
+  .seg-btn:hover { color: var(--ink-strong); }
+  .seg-btn[aria-selected="true"] {
+    background: var(--surface);
+    color: var(--ink-strong);
+    box-shadow: 0 1px 3px rgba(24, 30, 54, 0.1);
+  }
+  .stage-caption {
+    font-size: 14px;
+    color: var(--muted);
+  }
+  .browser-frame {
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--line);
+    background: var(--surface);
+    box-shadow: var(--shadow-lg);
+    overflow: hidden;
+  }
+  .browser-viewport {
+    position: relative;
+    background: var(--surface-soft);
+    aspect-ratio: 16 / 10;
+    overflow: hidden;
+  }
+  .browser-viewport img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top left;
+    transition: opacity 0.22s ease;
+  }
+  .stage-panel[hidden] { display: none; }
 
-  .marquee{margin-top:56px;overflow:hidden;mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);-webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
-  .track{display:flex;gap:16px;width:max-content;animation:drift 70s linear infinite;padding:6px 0}
-  .marquee:hover .track{animation-play-state:paused}
-  @keyframes drift{to{transform:translateX(-50%)}}
-  .block-card{flex:0 0 auto;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:18px 22px;min-width:190px}
-  .block-card code{font:600 15px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--orange);background:var(--orange-soft);padding:3px 9px;border-radius:7px}
-  .block-card p{margin-top:10px;font-size:14px;color:var(--muted);line-height:1.45}
+  /* Section cadence */
+  section[id], .stage[id] {
+    scroll-margin-top: 76px;
+  }
+  .section {
+    padding: 96px 0;
+  }
+  .section-tight {
+    padding: 72px 0;
+  }
+  .section + .section {
+    border-top: 1px solid var(--line);
+  }
+  .section-head {
+    max-width: 660px;
+    margin-bottom: 44px;
+  }
+  .section-head h2 {
+    margin: 0;
+    font-size: clamp(28px, 4vw, 42px);
+    line-height: 1.12;
+    font-weight: 660;
+    letter-spacing: -0.028em;
+    color: var(--ink-strong);
+  }
+  .section-head p {
+    margin: 14px 0 0;
+    font-size: 17px;
+    line-height: 1.6;
+    color: var(--muted);
+  }
 
+  /* Interactive Decision Sandbox (the signature centerpiece) */
+  .sandbox-stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+    margin-bottom: 24px;
+  }
+  @media (max-width: 760px) {
+    .sandbox-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    padding: 18px 20px;
+    box-shadow: var(--shadow-sm);
+  }
+  .stat-label {
+    font-size: 13.5px;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .stat-value {
+    margin-top: 10px;
+    font-size: clamp(30px, 4vw, 38px);
+    line-height: 1;
+    font-weight: 680;
+    letter-spacing: -0.03em;
+    color: var(--ink-strong);
+  }
+  .stat-sub {
+    margin-top: 8px;
+    font-size: 13px;
+    color: var(--subtle);
+  }
+  .pill-urgent {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--urgent);
+    background: var(--urgent-soft);
+    border: 1px solid var(--urgent-line);
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+  .pill-ok {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ok);
+    background: var(--ok-soft);
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+  .live-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--ok);
+    display: inline-block;
+  }
 
-  .intents{margin-top:56px;display:grid;grid-template-columns:repeat(5,1fr);gap:18px}
-  @media(max-width:900px){.intents{grid-template-columns:1fr 1fr}}
-  @media(max-width:520px){.intents{grid-template-columns:1fr}}
-  .intent{border-radius:18px;padding:28px 26px;min-height:230px;display:flex;flex-direction:column}
-  .intent .word{font-family:Georgia,serif;font-style:italic;font-size:34px;line-height:1}
-  .intent .where{font-size:12px;letter-spacing:.2em;text-transform:uppercase;font-weight:700;margin:16px 0 10px}
-  .intent p{font-size:15px;line-height:1.55}
-  .intent.decide{background:var(--orange);color:#fff7ec}
-  .intent.act{background:#16232b;color:#f3efe4}
-  .intent.know{background:var(--sage-soft);color:#33473a}
-  .intent.trk{background:var(--paper);border:1.5px dashed #c9cdbd;color:var(--ink)}
-  .intent.trk p,.intent.know p,.intent.note p{color:#55615a}
-  .intent.note{background:#f1ead9;color:#4c4433}
-  .urgency-row{margin-top:26px;display:flex;gap:12px;flex-wrap:wrap;align-items:center;color:var(--muted);font-size:15px}
-  .urgency-row .u{border:1px solid var(--line);background:var(--paper);border-radius:999px;padding:7px 16px;font-weight:600;color:var(--ink)}
-  .urgency-row .u.hot{color:#c33;border-color:#eec9c4}
-  .urgency-row .u.warm{color:#b25b12;border-color:#f0d9bd}
-  .code{background:#16232b;color:#e8e2d2;border-radius:16px;padding:26px 28px;overflow-x:auto;font:14px/1.7 ui-monospace,SFMono-Regular,Menlo,monospace;box-shadow:var(--shadow)}
-  .code .c{color:#8fa598}.code .o{color:#f0a35e}
-  .live-dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#4c9a5f;box-shadow:0 0 0 4px rgba(76,154,95,.18);vertical-align:middle;margin-right:8px}
+  .sandbox-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.85fr);
+    gap: 24px;
+    align-items: start;
+  }
+  @media (max-width: 880px) {
+    .sandbox-grid { grid-template-columns: minmax(0, 1fr); }
+  }
+  .decision-group-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .decision-group-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 16px;
+    font-weight: 640;
+    color: var(--ink-strong);
+  }
+  .count-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    height: 22px;
+    padding: 0 7px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    font-weight: 600;
+    background: var(--surface-soft);
+    color: var(--muted);
+    border: 1px solid var(--line);
+  }
+  .reset-link {
+    border: 0;
+    background: transparent;
+    font-size: 13.5px;
+    color: var(--accent-ink);
+    font-weight: 540;
+    padding: 4px 8px;
+    border-radius: 6px;
+  }
+  .reset-link:hover { background: var(--accent-soft); }
 
-  /* Bottom third: statement bands, loop, ink, day */
-  .band{margin-top:130px;padding:110px 0;position:relative;overflow:hidden}
-  .band.sage{background:
-    radial-gradient(55% 90% at 85% 10%,rgba(232,106,23,.14),transparent 60%),
-    radial-gradient(65% 100% at 8% 90%,rgba(138,165,143,.35),transparent 65%),
-    linear-gradient(180deg,#eef2e8,#e6ede3)}
-  .statement{font-family:Georgia,"Times New Roman",serif;font-weight:500;font-size:clamp(38px,5.6vw,68px);line-height:1.08;letter-spacing:-.015em;text-align:center;max-width:20ch;margin:0 auto}
-  .statement em{font-style:italic;color:var(--orange)}
-  .statement-sub{margin:26px auto 0;max-width:60ch;text-align:center;color:#4c5a51;font-size:18px}
-  .versus{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:64px;align-items:stretch}
-  @media(max-width:820px){.versus{grid-template-columns:1fr}}
-  .versus .vs-label{font-size:13px;letter-spacing:.2em;text-transform:uppercase;font-weight:600;margin-bottom:14px}
-  .chatmock{background:rgba(255,253,249,.55);border:1px dashed #c9cdbd;border-radius:18px;padding:26px;display:grid;gap:12px;align-content:start}
-  .bubble{max-width:82%;background:#fff;border:1px solid var(--line);border-radius:16px 16px 16px 5px;padding:10px 16px;font-size:15px;color:#55615a}
-  .bubble.me{justify-self:end;background:#e9efe6;border-radius:16px 16px 5px 16px}
-  .bubble.f1{opacity:.75}.bubble.f2{opacity:.5}.bubble.f3{opacity:.32}.bubble.f4{opacity:.18}
-  .chatmock .later{font-size:13px;color:var(--muted);text-align:center;letter-spacing:.08em;text-transform:uppercase;margin-top:6px}
-  .cardmock{background:var(--paper);border:1px solid var(--line);border-top:4px solid var(--orange);border-radius:18px;padding:28px;box-shadow:var(--shadow);display:grid;gap:14px;align-content:start}
-  .cardmock .t-head{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted)}
-  .cardmock .urgent{color:#c33;font-weight:700}
-  .cardmock h3{font-family:Georgia,serif;font-weight:500;font-size:26px;line-height:1.2}
-  .cardmock p{color:var(--muted);font-size:15px}
-  .cardmock .opts{display:flex;gap:10px;flex-wrap:wrap;margin-top:4px}
-  .cardmock .opt{border:1px solid var(--line);border-radius:999px;padding:8px 18px;font-size:14px;font-weight:600;background:var(--cream)}
-  .cardmock .opt.rec{background:var(--ink);color:var(--cream);border-color:var(--ink)}
-  .cardmock .src{font-size:13px;color:var(--sage);font-weight:600}
+  .decision-list {
+    display: grid;
+    gap: 12px;
+  }
+  .d-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    padding: 18px 20px;
+    box-shadow: var(--shadow-sm);
+    transition: border-color 0.16s ease, opacity 0.2s ease;
+  }
+  .d-card.is-urgent {
+    border-color: var(--urgent-line);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--urgent-soft) 45%, var(--surface)), var(--surface));
+  }
+  .d-card.is-done {
+    opacity: 0.72;
+    background: var(--surface-soft);
+    border-color: var(--line);
+  }
+  .d-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .d-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 620;
+    line-height: 1.35;
+    color: var(--ink-strong);
+  }
+  .d-summary {
+    margin: 6px 0 0;
+    font-size: 14.5px;
+    line-height: 1.5;
+    color: var(--muted);
+  }
+  .d-meta {
+    margin-top: 10px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    font-size: 12.5px;
+    color: var(--subtle);
+  }
+  .agent-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--ink);
+    font-weight: 540;
+  }
+  .agent-avatar {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    font-size: 10.5px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+  }
+  .relation-tag {
+    font-size: 12px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--surface-soft);
+    border: 1px solid var(--line);
+    color: var(--muted);
+  }
+  .d-details {
+    margin-top: 12px;
+    border-top: 1px solid var(--line);
+    padding-top: 10px;
+  }
+  .d-details summary {
+    font-size: 13.5px;
+    font-weight: 550;
+    color: var(--muted);
+    list-style: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .d-details summary::-webkit-details-marker { display: none; }
+  .d-details summary::before {
+    content: "+";
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 5px;
+    background: var(--surface-soft);
+    border: 1px solid var(--line);
+    font-size: 13px;
+    line-height: 1;
+    color: var(--ink);
+  }
+  .d-details[open] summary::before { content: "-"; }
+  .d-evidence {
+    margin-top: 10px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: var(--surface-soft);
+    font-size: 13.5px;
+    color: var(--muted);
+    display: grid;
+    gap: 8px;
+  }
+  .mini-metrics {
+    display: flex;
+    gap: 18px;
+    flex-wrap: wrap;
+  }
+  .mini-metrics strong {
+    display: block;
+    font-size: 15px;
+    color: var(--ink-strong);
+  }
+  .mini-metrics span {
+    font-size: 12px;
+    color: var(--subtle);
+  }
+  .d-actions {
+    margin-top: 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .act-btn {
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--ink-strong);
+    font-size: 13.5px;
+    font-weight: 550;
+    padding: 7px 13px;
+    border-radius: 9px;
+    transition: background-color 0.14s ease, border-color 0.14s ease;
+  }
+  .act-btn:hover { background: var(--surface-soft); }
+  .act-btn.rec {
+    background: var(--ink-strong);
+    border-color: var(--ink-strong);
+    color: var(--bg);
+  }
+  .act-btn.rec:hover { opacity: 0.9; }
+  .dismiss-row {
+    margin-top: 10px;
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .dismiss-row[hidden] { display: none; }
+  .dismiss-input {
+    flex: 1 1 180px;
+    min-width: 0;
+    height: 36px;
+    padding: 0 12px;
+    border-radius: 9px;
+    border: 1px solid var(--line-strong);
+    background: var(--bg);
+    color: var(--ink-strong);
+    font: inherit;
+    font-size: 13.5px;
+  }
+  .d-result {
+    margin-top: 12px;
+    padding: 10px 12px;
+    border-radius: 9px;
+    background: var(--ok-soft);
+    color: var(--ok);
+    font-size: 13.5px;
+    font-weight: 540;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .d-result[hidden] { display: none; }
 
-  .overlap{position:relative;min-height:520px}
-  .overlap .shot{position:absolute;width:78%;transition:transform .5s ease}
-  .overlap .shot.a{left:0;top:0;transform:rotate(-2.2deg);z-index:1}
-  .overlap .shot.b{right:0;bottom:0;transform:rotate(1.8deg);z-index:2}
-  .overlap:hover .shot.a{transform:rotate(-.6deg) translateY(-4px)}
-  .overlap:hover .shot.b{transform:rotate(.5deg) translateY(4px)}
-  .overlap .shot img{aspect-ratio:4/3;object-fit:cover;object-position:top}
-  @media(max-width:860px){.overlap{min-height:420px}.overlap .shot{width:84%}}
+  /* Contrast side card: Why not chat */
+  .side-panel {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    padding: 22px;
+    box-shadow: var(--shadow-sm);
+  }
+  .side-panel h3 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 640;
+    color: var(--ink-strong);
+  }
+  .side-panel > p {
+    margin: 8px 0 0;
+    font-size: 14.5px;
+    color: var(--muted);
+  }
+  .chat-scroll {
+    margin-top: 18px;
+    padding: 16px;
+    border-radius: 12px;
+    background: var(--surface-soft);
+    border: 1px dashed var(--line-strong);
+    display: grid;
+    gap: 9px;
+  }
+  .chat-msg {
+    max-width: 88%;
+    padding: 8px 12px;
+    border-radius: 12px 12px 12px 4px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    font-size: 13.5px;
+    color: var(--ink);
+  }
+  .chat-msg.me {
+    justify-self: end;
+    border-radius: 12px 12px 4px 12px;
+    background: var(--surface-tint);
+  }
+  .chat-msg.fade-1 { opacity: 0.72; }
+  .chat-msg.fade-2 { opacity: 0.48; }
+  .chat-msg.fade-3 { opacity: 0.28; }
+  .chat-verdict {
+    margin-top: 4px;
+    font-size: 12.5px;
+    color: var(--subtle);
+    text-align: center;
+  }
+  .delivery-feed {
+    margin-top: 18px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+  }
+  .delivery-feed h4 {
+    margin: 0 0 10px;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--ink-strong);
+  }
+  .feed-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 8px;
+    font-size: 13.5px;
+    color: var(--muted);
+  }
+  .feed-list li {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
 
-  .loop{display:grid;grid-template-columns:repeat(5,1fr);gap:36px;margin-top:64px;position:relative}
-  .loop::before{content:"";position:absolute;left:2%;right:2%;top:34px;border-top:2px dashed #cfd8c8}
-  @media(max-width:860px){.loop{grid-template-columns:1fr 1fr}.loop::before{display:none}}
-  @media(max-width:520px){.loop{grid-template-columns:1fr}}
-  .step{position:relative;padding-top:6px}
-  .step .num{font-family:Georgia,serif;font-size:56px;line-height:1;color:transparent;-webkit-text-stroke:1.5px var(--orange);display:block;margin-bottom:18px;background:var(--cream);width:max-content;padding-right:14px;position:relative;z-index:1}
-  .step h3{font-family:Georgia,serif;font-weight:500;font-size:23px;margin-bottom:8px}
-  .step p{color:var(--muted);font-size:15.5px}
+  /* Five intents ledger */
+  .intent-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 14px;
+  }
+  @media (max-width: 960px) {
+    .intent-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 560px) {
+    .intent-grid { grid-template-columns: minmax(0, 1fr); }
+  }
+  .intent-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-top: 3px solid var(--line-strong);
+    border-radius: var(--radius-md);
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .intent-card.is-decide { border-top-color: var(--accent); }
+  .intent-card.is-act { border-top-color: var(--ink-strong); }
+  .intent-card.is-know { border-top-color: var(--ok); }
+  .intent-card.is-track { border-top-color: #3b78b8; }
+  .intent-card.is-note { border-top-color: var(--subtle); }
+  .intent-name {
+    font-size: 20px;
+    font-weight: 680;
+    letter-spacing: -0.02em;
+    color: var(--ink-strong);
+  }
+  .intent-home {
+    font-size: 13px;
+    font-weight: 560;
+    color: var(--accent-ink);
+  }
+  .intent-card p {
+    margin: 2px 0 0;
+    font-size: 14.5px;
+    line-height: 1.55;
+    color: var(--muted);
+  }
+  .lifecycle-strip {
+    margin-top: 24px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+    padding: 22px 24px;
+    border-radius: var(--radius-md);
+    background: var(--surface-soft);
+    border: 1px solid var(--line);
+  }
+  @media (max-width: 780px) {
+    .lifecycle-strip { grid-template-columns: minmax(0, 1fr); }
+  }
+  .lifecycle-item h3 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 630;
+    color: var(--ink-strong);
+  }
+  .lifecycle-item p {
+    margin: 6px 0 0;
+    font-size: 14px;
+    line-height: 1.55;
+    color: var(--muted);
+  }
 
-  .band.ink{background:
-    radial-gradient(50% 80% at 90% 0%,rgba(232,106,23,.22),transparent 60%),
-    radial-gradient(60% 90% at 0% 100%,rgba(138,165,143,.25),transparent 65%),
-    #16232b;color:#f3efe4}
-  .band.ink .kicker{color:#f0a35e}
-  .band.ink h2{color:#faf7f1;max-width:22ch}
-  .band.ink .sub{color:#b9c4bb}
-  .rules{margin-top:64px;border-top:1px solid rgba(250,247,241,.16)}
-  .rule{display:grid;grid-template-columns:1fr 1.4fr;gap:40px;padding:34px 0;border-bottom:1px solid rgba(250,247,241,.16);align-items:baseline}
-  @media(max-width:720px){.rule{grid-template-columns:1fr;gap:8px}}
-  .rule h3{font-family:Georgia,serif;font-weight:500;font-size:clamp(24px,3vw,32px);line-height:1.15}
-  .rule h3 em{font-style:italic;color:#f0a35e}
-  .rule p{color:#b9c4bb;font-size:16.5px;max-width:52ch}
+  /* Blocks & Components section (explanation first, then visuals + categorized palette) */
+  .blocks-explain {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    gap: 44px;
+    align-items: center;
+  }
+  @media (max-width: 880px) {
+    .blocks-explain { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  }
+  .principle-list {
+    list-style: none;
+    margin: 24px 0 0;
+    padding: 0;
+    display: grid;
+    gap: 14px;
+  }
+  .principle-list li {
+    padding-left: 18px;
+    position: relative;
+    font-size: 15.5px;
+    color: var(--muted);
+  }
+  .principle-list li::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 10px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  .principle-list strong { color: var(--ink-strong); font-weight: 620; }
 
-  .day{display:grid;grid-template-columns:1.15fr 1fr;gap:64px;align-items:center}
-  @media(max-width:860px){.day{grid-template-columns:1fr;gap:40px}}
-  .day .shot{aspect-ratio:4/3.1}.day .shot img{transform:translateY(-15%)}
-  .moments{display:grid;margin-top:10px}
-  .moment{display:grid;grid-template-columns:130px 1fr;gap:26px;padding:26px 0;border-bottom:1px solid var(--line);align-items:baseline}
-  .moment:first-child{padding-top:6px}
-  .moment:last-child{border-bottom:none}
-  .moment .when{font-family:Georgia,serif;font-style:italic;font-size:21px;color:var(--orange)}
-  .moment h3{font-size:18px;font-weight:650;margin-bottom:4px}
-  .moment p{color:var(--muted);font-size:15.5px}
-  @media(max-width:520px){.moment{grid-template-columns:1fr;gap:4px}}
+  .shot-card {
+    border-radius: var(--radius-md);
+    border: 1px solid var(--line);
+    background: var(--surface);
+    box-shadow: var(--shadow-md);
+    overflow: hidden;
+  }
+  .shot-tabs {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface-soft);
+    flex-wrap: wrap;
+  }
+  .shot-pane[hidden] { display: none; }
+  .shot-pane img { width: 100%; height: auto; }
+  .shot-pane.is-tall {
+    background: var(--surface-soft);
+    display: flex;
+    justify-content: center;
+    padding: 16px;
+  }
+  .shot-pane.is-tall[hidden] { display: none; }
+  .shot-pane.is-tall img {
+    max-width: 440px;
+    width: 100%;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+  }
 
-  .phrase-band{margin-top:130px;background:var(--orange);color:#fff7ec;overflow:hidden;padding:20px 0;transform:rotate(-1.1deg) scale(1.02)}
-  .phrase-track{display:flex;gap:56px;width:max-content;animation:drift 36s linear infinite;font-family:Georgia,serif;font-style:italic;font-size:24px;white-space:nowrap}
-  .phrase-track span::after{content:"·";margin-left:56px;opacity:.6}
+  .palette-wrap {
+    margin-top: 52px;
+  }
+  .palette-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 18px;
+  }
+  .palette-head h3 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 640;
+    color: var(--ink-strong);
+  }
+  .palette-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+  @media (max-width: 920px) {
+    .palette-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 520px) {
+    .palette-grid { grid-template-columns: minmax(0, 1fr); }
+  }
+  .block-tile {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px 16px;
+  }
+  .block-tile[hidden] { display: none; }
+  .block-tile code {
+    background: var(--accent-soft);
+    border-color: transparent;
+    color: var(--accent-ink);
+    font-weight: 600;
+    font-size: 13px;
+  }
+  .block-tile p {
+    margin: 8px 0 0;
+    font-size: 13.5px;
+    line-height: 1.45;
+    color: var(--muted);
+  }
 
-  .closing{text-align:center;padding:140px 0 60px}
-  .closing img{width:min(680px,100%);border-radius:18px;box-shadow:var(--shadow);margin:0 auto 56px;display:block}
-  .closing h2{margin:0 auto}
+  /* Capabilities spotlight with optional screenshots + graceful fallback */
+  .spotlight-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.15fr);
+    gap: 40px;
+    align-items: start;
+  }
+  @media (max-width: 880px) {
+    .spotlight-grid { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  }
+  .feature-tabs {
+    display: grid;
+    gap: 10px;
+  }
+  .feature-tab {
+    text-align: left;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    padding: 18px 20px;
+    transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  .feature-tab:hover { border-color: var(--line-strong); }
+  .feature-tab[aria-selected="true"] {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent-ring), var(--shadow-sm);
+  }
+  .feature-tab h3 {
+    margin: 0;
+    font-size: 16.5px;
+    font-weight: 640;
+    color: var(--ink-strong);
+  }
+  .feature-tab p {
+    margin: 6px 0 0;
+    font-size: 14.5px;
+    line-height: 1.5;
+    color: var(--muted);
+  }
 
-  footer{border-top:1px solid var(--line);padding:34px 0 44px;color:var(--muted);font-size:14px}
-  footer .wrap{display:flex;gap:24px;flex-wrap:wrap}
-  footer a{text-decoration:none} footer a:hover{color:var(--ink)}
-  footer .right{margin-left:auto}
+  .spotlight-stage {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    padding: 24px;
+    box-shadow: var(--shadow-md);
+    min-width: 0;
+  }
+  .spotlight-panel[hidden] { display: none; }
+  .spotlight-list {
+    list-style: none;
+    margin: 18px 0 0;
+    padding: 0;
+    display: grid;
+    gap: 10px;
+    font-size: 14.5px;
+    color: var(--muted);
+  }
+  .spotlight-list strong { color: var(--ink-strong); font-weight: 610; }
 
-  .reveal{opacity:0;transform:translateY(26px);transition:opacity .9s ease,transform .9s ease}
-  .reveal.in{opacity:1;transform:none}
-  @media(prefers-reduced-motion:reduce){
-    html{scroll-behavior:auto}
-    .track,.phrase-track{animation:none;flex-wrap:wrap;width:auto}
-    .phrase-band{transform:none}
-    .overlap .shot{transition:none}
-    .overlap:hover .shot.a{transform:rotate(-2.2deg)}
-    .overlap:hover .shot.b{transform:rotate(1.8deg)}
-    .reveal{opacity:1;transform:none;transition:none}
-    .btn{transition:none}
+  /* Optional image frame with seamless fallback */
+  .opt-media {
+    position: relative;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    background: var(--surface-soft);
+    overflow: hidden;
+  }
+  .opt-media .opt-img {
+    display: none;
+    width: 100%;
+    height: auto;
+  }
+  .opt-media.has-img .opt-img { display: block; }
+  .opt-media.has-img .opt-fallback { display: none; }
+  .opt-fallback {
+    padding: 20px;
+  }
+
+  /* Crafted fallbacks when optional screenshots are not yet present */
+  .mock-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 11px 14px;
+    border-radius: 10px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    font-size: 13.5px;
+  }
+  .mock-stack { display: grid; gap: 8px; }
+  .mock-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--ink-strong);
+  }
+  .kbd {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--muted);
+  }
+  .swatch-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 14px;
+  }
+  .swatch {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    font-size: 13px;
+    font-weight: 540;
+    color: var(--ink);
+  }
+  .swatch[aria-pressed="true"] {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent-ring);
+  }
+  .swatch-dot {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  /* Mobile screenshots row inside Mobile & offline panel */
+  .mobile-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+  @media (max-width: 520px) {
+    .mobile-pair { grid-template-columns: minmax(0, 1fr); }
+  }
+  .phone-shell {
+    border-radius: 18px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    padding: 10px;
+    box-shadow: var(--shadow-sm);
+  }
+  .phone-shell img {
+    width: 100%;
+    border-radius: 12px;
+  }
+
+  /* Deep Indigo architectural band */
+  .indigo-band {
+    background: var(--indigo-band);
+    color: var(--indigo-ink);
+    padding: 96px 0;
+    position: relative;
+    overflow: clip;
+  }
+  .indigo-band::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(45% 80% at 88% 12%, rgba(238, 125, 45, 0.16), transparent 62%);
+    pointer-events: none;
+  }
+  .indigo-band .wrap { position: relative; z-index: 1; }
+  .indigo-band .section-head h2 { color: var(--indigo-ink); }
+  .indigo-band .section-head p { color: var(--indigo-muted); }
+  .truth-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+  }
+  @media (max-width: 720px) {
+    .truth-grid { grid-template-columns: minmax(0, 1fr); }
+  }
+  .truth-card {
+    background: var(--indigo-card);
+    border: 1px solid var(--indigo-line);
+    border-radius: var(--radius-md);
+    padding: 24px;
+  }
+  .truth-card h3 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 630;
+    color: var(--indigo-ink);
+  }
+  .truth-card p {
+    margin: 8px 0 0;
+    font-size: 15px;
+    line-height: 1.6;
+    color: var(--indigo-muted);
+  }
+
+  /* Bottom section: Plain explanation + Onboarding steps + Docker */
+  .onboard-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    gap: 44px;
+    align-items: start;
+  }
+  @media (max-width: 880px) {
+    .onboard-grid { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  }
+  .steps-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 20px;
+  }
+  .step-item {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+  .step-num {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    font-weight: 700;
+    font-size: 15px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .step-item h3 {
+    margin: 2px 0 0;
+    font-size: 16.5px;
+    font-weight: 640;
+    color: var(--ink-strong);
+  }
+  .step-item p {
+    margin: 5px 0 0;
+    font-size: 14.5px;
+    line-height: 1.55;
+    color: var(--muted);
+  }
+
+  .code-card {
+    background: #171b2d;
+    color: #edf0f7;
+    border-radius: var(--radius-md);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: var(--shadow-md);
+    overflow: hidden;
+    min-width: 0;
+  }
+  .code-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 14px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.03);
+    flex-wrap: wrap;
+  }
+  .code-tabs {
+    display: inline-flex;
+    gap: 4px;
+  }
+  .code-tab {
+    border: 0;
+    background: transparent;
+    color: #9da5bf;
+    font-size: 13px;
+    font-weight: 540;
+    padding: 5px 10px;
+    border-radius: 7px;
+  }
+  .code-tab[aria-selected="true"] {
+    background: rgba(255, 255, 255, 0.11);
+    color: #ffffff;
+  }
+  .copy-btn {
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: transparent;
+    color: #dce1f0;
+    font-size: 12.5px;
+    font-weight: 550;
+    padding: 4px 11px;
+    border-radius: 7px;
+  }
+  .copy-btn:hover { background: rgba(255, 255, 255, 0.08); }
+  .code-card pre {
+    margin: 0;
+    padding: 20px;
+    overflow-x: auto;
+    font: 400 13.5px/1.68 var(--font-mono);
+    max-width: 100%;
+  }
+  .code-card pre[hidden] { display: none; }
+  .tok-c { color: #8c96b8; }
+  .tok-k { color: #9fc2ff; }
+  .tok-s { color: #f6ad6d; }
+
+  .banner-closing {
+    margin-top: 64px;
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--line);
+    background: var(--surface);
+    overflow: hidden;
+    box-shadow: var(--shadow-sm);
+  }
+  .banner-closing img {
+    width: 100%;
+    height: auto;
+  }
+  .banner-foot {
+    padding: 26px 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+  .banner-foot h3 {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 660;
+    letter-spacing: -0.02em;
+    color: var(--ink-strong);
+  }
+  .banner-foot p {
+    margin: 4px 0 0;
+    font-size: 15px;
+    color: var(--muted);
+  }
+
+  /* Footer */
+  .site-footer {
+    border-top: 1px solid var(--line);
+    padding: 32px 0 44px;
+    font-size: 14px;
+    color: var(--muted);
+  }
+  .site-footer .wrap {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    flex-wrap: wrap;
+  }
+  .footer-links {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+  .footer-links a { text-decoration: none; }
+  .footer-links a:hover { color: var(--ink-strong); }
+
+  /* Mobile polish at 390px */
+  @media (max-width: 520px) {
+    .wrap { padding: 0 18px; }
+    .hero { padding: 48px 0 60px; }
+    .section { padding: 64px 0; }
+    .indigo-band { padding: 64px 0; }
+    .spotlight-stage { padding: 18px; }
+    .banner-foot { padding: 20px; }
+    .nav-pill { padding: 0 12px; font-size: 13.5px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 </style>
 </head>
 <body>
 
-<header>
+<header class="site-header">
   <div class="wrap">
-    <a class="logo" href="#">
-      <svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="24" fill="#16232b"/><path d="M18 72a32 32 0 0 1 64 0z" fill="#e86a17"/><rect y="74" width="100" height="6" fill="#faf7f1"/></svg>
-      Confucius
+    <a class="brand" href="#">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="8" fill="#232842"/>
+        <path d="M8 20a8 8 0 0 1 16 0" fill="#ee7d2d"/>
+        <path d="M5 22.5h22" stroke="#f5efe6" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span>Confucius</span>
     </a>
-    <nav>
-      <a class="hide" href="#inbox">Inbox</a>
-      <a class="hide" href="#cards">Cards</a>
-      <a class="hide" href="#calendar">Calendar</a>
-      <a class="hide" href="#blocks">Blocks</a>
-      <a class="hide" href="#why">Why</a>
-      <a href="PRD.md">PRD</a>
-      <a href="https://github.com/kyjus25/confucius">GitHub</a>
+    <nav class="site-nav" aria-label="Primary">
+      <a href="#try">Decision flow</a>
+      <a href="#intents">Intents</a>
+      <a href="#blocks">Blocks</a>
+      <a href="#capabilities">Capabilities</a>
+      <a href="#start">Self-host</a>
     </nav>
+    <div class="header-actions">
+      <button class="icon-btn" id="themeToggle" type="button" aria-label="Switch color theme" title="Switch light or dark theme">
+        <svg id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4"/>
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+        </svg>
+      </button>
+      <a class="nav-pill" href="https://github.com/kyjus25/confucius">GitHub</a>
+    </div>
   </div>
 </header>
 
-<div class="hero">
-  <div class="wrap">
-    <p class="eyebrow">A decision inbox for your agents</p>
-    <h1>Confucius says: <em>decide.</em></h1>
-    <p class="lede">Your agents push cards here instead of dinging you with text you ignore. Nothing clears until you answer it, snooze it, or dismiss it. Visible debt, calmly kept.</p>
-    <div class="cta">
-      <a class="btn primary" href="https://github.com/kyjus25/confucius">View on GitHub</a>
-      <a class="btn ghost" href="PRD.md">Read the PRD</a>
-    </div>
-    <div class="frame reveal">
-      <div class="bar">
-        <span class="dot" style="background:#e5a09a"></span>
-        <span class="dot" style="background:#ecd29a"></span>
-        <span class="dot" style="background:#a9c6a4"></span>
-        <span class="url">confucius.example.com</span>
-      </div>
-      <img src="assets/screenshots/dashboard.webp" alt="Confucius dashboard: greeting, urgent card banner, stat cards, needs your decision list, and your day" width="2200" height="1375">
-    </div>
-  </div>
-</div>
-<div class="hero-pad"></div>
-
-<section id="inbox">
-  <div class="wrap split">
-    <div class="reveal">
-      <p class="kicker">The inbox</p>
-      <h2>Everything waiting on you, in one quiet list.</h2>
-      <p class="sub">Today, needs review, stale, FYI, responded, snoozed. Chronological, grouped, counted. The goal is zero by end of day.</p>
-      <ul class="ticks">
-        <li><b>Agents push, you decide.</b> No connectors to wire up. Your agents already know your life; they just need somewhere to put the question.</li>
-        <li><b>Dismissal asks why.</b> The reason goes back to the agent, so it learns what not to bring you.</li>
-        <li><b>Stale is honest.</b> A week untouched and a card admits it, with a button to ask the agent to recheck.</li>
-      </ul>
-    </div>
-    <div class="shot reveal">
-      <img src="assets/screenshots/inbox.webp" alt="Inbox list grouped by Today and Needs review" width="2200" height="1375" loading="lazy">
-    </div>
-  </div>
-</section>
-
-<section>
-  <div class="wrap split rev">
-    <div class="shot reveal">
-      <img src="assets/screenshots/board.webp" alt="Kanban board: Needs review, Responded, Snoozed, Done" width="2200" height="1375" loading="lazy">
-    </div>
-    <div class="reveal">
-      <p class="kicker">The board</p>
-      <h2>Or see the whole debt at a glance.</h2>
-      <p class="sub">Needs review, Responded, Snoozed, Done. Short titles the agent writes for the board. No dragging: statuses move when you answer and when agents act, not when you tidy.</p>
-      <ul class="ticks">
-        <li><b>Responded is not Done.</b> Answering hands the card back. The agent marks it Done, or returns with more questions on the same card.</li>
-        <li><b>Done encompasses all.</b> Done, resolved, dismissed, acknowledged, withdrawn: one filter, every way a card can finish.</li>
-        <li><b>History keeps every round.</b> Prior answers stay attached, so a follow-up never starts from zero.</li>
-      </ul>
-    </div>
-  </div>
-</section>
-
-<section id="cards">
-  <div class="wrap">
-    <div class="reveal" style="max-width:820px">
-      <p class="kicker">One card, five intents</p>
-      <h2>Everything is a card. Intent says where it lives.</h2>
-      <p class="sub">No separate tickets, notifications, and dashboard widgets to reconcile. A card declares what it wants from you, and the interface routes it. Urgency is a separate dial: how loud, never where.</p>
-    </div>
-    <div class="intents">
-      <div class="intent decide reveal"><span class="word">decide</span><span class="where">Inbox · questions</span><p>A choice is waiting. Options, a recommendation, and a Custom answer on every question.</p></div>
-      <div class="intent act reveal"><span class="word">act</span><span class="where">Inbox · attention</span><p>Something needs your hands, not your opinion. It stays visible until it is handled.</p></div>
-      <div class="intent know reveal"><span class="word">know</span><span class="where">FYI · auto-dismiss</span><p>Worth knowing, nothing owed. Opening it acknowledges it, and it clears itself.</p></div>
-      <div class="intent trk reveal"><span class="word">track</span><span class="where">Dashboard · life</span><p>The standing picture: today, money, health, trips. Agents keep it current; you just glance.</p></div>
-      <div class="intent note reveal"><span class="word">note</span><span class="where">Calendar · provenance</span><p>Exists so a date has a source. Shows on calendar, search, and history, never in your way.</p></div>
-    </div>
-    <div class="urgency-row reveal">
-      <span>Urgency, set by the agent:</span>
-      <span class="u hot">● urgent</span><span class="u warm">● today</span><span class="u">● normal</span>
-      <span>Color follows urgency. Placement follows intent. The two never fight.</span>
-    </div>
-  </div>
-</section>
-
-<section id="answer">
-  <div class="wrap split">
-    <div class="reveal">
-      <p class="kicker">Answering</p>
-      <h2>Questions, stepped through. One confirm at the end.</h2>
-      <p class="sub">A card carries an array of questions. One renders simply; several become a stepper with back and edit. The agent states its recommendation and why. You always get a Custom option to write your own answer.</p>
-      <ul class="ticks">
-        <li><b>Every irreversible action confirms.</b> The dialog says what happens next, in plain words.</li>
-        <li><b>Typed inputs live on options.</b> Hours, dates, amounts, entered exactly, sent as values.</li>
-        <li><b>Files ride along.</b> Attach evidence to a card, or send a file back with your answer.</li>
-        <li><b>Confucius records intent.</b> The agent still runs its own checks before anything irreversible.</li>
-      </ul>
-    </div>
-    <div class="shot tall reveal">
-      <img src="assets/screenshots/stepper.webp" alt="Card drawer: diff summary, recommendation, and step 1 of 3 questions with options" width="1420" height="1800" loading="lazy">
-    </div>
-  </div>
-</section>
-
-<section id="calendar">
-  <div class="wrap split rev">
-    <div class="shot reveal">
-      <img src="assets/screenshots/calendar.webp" alt="Calendar with events and deadlines, each tied to its card" width="2200" height="1375" loading="lazy">
-    </div>
-    <div class="reveal">
-      <p class="kicker">The calendar</p>
-      <h2>Every date belongs to a card.</h2>
-      <p class="sub">Agents add calendar events only for real happenings: appointments, deadlines, installments, renewals, trips, and shows. Timestamps, milestones, and run progress stay in card updates and the unified activity timeline.</p>
-      <ul class="ticks">
-        <li><b>Provenance included.</b> An event requires its card, so clicking a date shows who put it there, why, and the sources behind it.</li>
-        <li><b>Deadline is not event.</b> The deadline is when action is due; the event is when the thing happens. The calendar draws them differently, and chips turn urgent as a deadline nears.</li>
-        <li><b>One card, many dates.</b> The installment, the show, and the hotel night are three events on one card.</li>
-      </ul>
-    </div>
-  </div>
-</section>
-
-<section id="blocks">
-  <div class="wrap">
-    <div class="reveal" style="max-width:760px">
-      <p class="kicker">Blocks</p>
-      <h2>Agents compose cards from typed blocks.</h2>
-      <p class="sub">A block is a small, typed UI component: a comparison, an agenda, a diff, a chart. The agent sends JSON from a versioned schema, never raw HTML, so every card renders consistently and safely. Evidence in the body, questions at the end, sources cited.</p>
-    </div>
-  </div>
-  <div class="marquee reveal" aria-label="Block vocabulary">
-    <div class="track" id="track">
-      <div class="block-card"><code>comparison</code><p>Options side by side, tap to pick</p></div>
-      <div class="block-card"><code>agenda</code><p>The day, timed and placed</p></div>
-      <div class="block-card"><code>results</code><p>Pass and fail rows</p></div>
-      <div class="block-card"><code>chart</code><p>Trends that fill their card</p></div>
-      <div class="block-card"><code>stat_row</code><p>Big numbers, sparklines</p></div>
-      <div class="block-card"><code>diff_summary</code><p>Files changed, plus and minus</p></div>
-      <div class="block-card"><code>timeline</code><p>Dated events, newest first</p></div>
-      <div class="block-card"><code>checklist</code><p>Done and open, honestly</p></div>
-      <div class="block-card"><code>table</code><p>Sortable, with cell tones</p></div>
-      <div class="block-card"><code>code</code><p>Snippets with line numbers</p></div>
-      <div class="block-card"><code>quote</code><p>Words, with their source</p></div>
-      <div class="block-card"><code>progress</code><p>How far along, at a glance</p></div>
-      <div class="block-card"><code>file</code><p>Attachments, previewed</p></div>
-      <div class="block-card"><code>callout</code><p>The one thing to notice</p></div>
-      <div class="block-card"><code>image</code><p>Pictures with captions</p></div>
-      <div class="block-card"><code>text</code><p>Markdown-lite prose</p></div>
-    </div>
-  </div>
-  <div class="wrap" style="margin-top:64px">
-    <div class="shot reveal">
-      <img src="assets/screenshots/components.webp" alt="Component library showing text, stat_row, table, timeline, checklist, and diff_summary blocks" width="2200" height="1270" loading="lazy">
-    </div>
-  </div>
-</section>
-
-<section id="live">
-  <div class="wrap split">
-    <div class="reveal">
-      <p class="kicker">Live, both directions</p>
-      <h2>You see it move. The agent wakes when you answer.</h2>
-      <p class="sub">Server-sent events keep every open view current: a card pushed from anywhere appears in the inbox, board, dashboard, and calendar without a refresh. A small dot on your picture says whether the stream is connected.</p>
-      <ul class="ticks">
-        <li><b><span class="live-dot"></span>Live updates.</b> Answers, dismissals, chat, attachments, and delivery state all stream. Reconnect refetches, so nothing is silently missed.</li>
-        <li><b>Wake pings.</b> Your answer pings the agent that asked, with the card and decision IDs. Offline pile-ups arrive as one digest, not a flood.</li>
-        <li><b>Delivery is a state, not a hope.</b> Decided but undelivered is visible until the agent fetches and acknowledges it.</li>
-        <li><b>Attachments both ways.</b> Invoices, logs, screenshots, and CSVs ride on the card or stand alone, previewed in place.</li>
-      </ul>
-    </div>
-    <div class="shot reveal">
-      <img src="assets/screenshots/inbox.webp" alt="Inbox updating live as cards arrive and clear" width="2200" height="1375" loading="lazy">
-    </div>
-  </div>
-</section>
-
-<div class="band sage" id="why">
-  <div class="wrap">
-    <p class="statement reveal">Agents need context.<br>Your answers <em>do too.</em></p>
-    <p class="statement-sub reveal">Agent work arrives as chat, and questions that need a decision get buried in threads, digests, and status noise. Silence gets misread as a decision. Blocked work sits unfinished until someone asks. Confucius gives the question a place to live, with its evidence attached.</p>
-    <div class="versus">
-      <div class="reveal">
-        <p class="vs-label" style="color:#8a958c">In chat</p>
-        <div class="chatmock" aria-hidden="true">
-          <div class="bubble">Quick one: renew the backup server for $240 before it lapses tonight?</div>
-          <div class="bubble f1">standup moved to 10</div>
-          <div class="bubble f2">CI is green again</div>
-          <div class="bubble me f3">nice</div>
-          <div class="bubble f4">lunch?</div>
-          <p class="later">Three days later, still unanswered</p>
+<main>
+  <section class="hero">
+    <div class="wrap">
+      <div class="hero-intro">
+        <h1>Your agents push cards. You decide.</h1>
+        <p class="hero-lede">A self-hosted decision inbox and life dashboard for people who run AI agents. Agents send typed components instead of chat walls, nothing clears until you answer, snooze, or dismiss it, and your answer wakes the agent back with tracked delivery.</p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="#start">Self-host with Docker</a>
+          <a class="btn btn-secondary" href="https://github.com/kyjus25/confucius">View source on GitHub</a>
         </div>
+        <p class="hero-note">Single Docker container, SQLite in a volume, Bun and TanStack Start, 410 passing tests.</p>
       </div>
-      <div class="reveal">
-        <p class="vs-label" style="color:var(--orange)">In Confucius</p>
-        <div class="cardmock">
-          <div class="t-head"><span class="urgent">● Urgent</span><span>Sage</span><span>opened 2h ago</span></div>
-          <h3>Approve $240 backup server renewal before it lapses tonight</h3>
-          <p>The yearly box that runs the receiver renews at midnight. The card on file expired in November, so auto-renew will fail. Sage recommends renewing: the replacement quote is higher and migration takes a weekend.</p>
-          <div class="opts">
-            <span class="opt rec">Renew it</span>
-            <span class="opt">Let it lapse</span>
-            <span class="opt">Custom</span>
+
+      <div class="stage" id="views">
+        <div class="stage-bar">
+          <div class="segmented" role="tablist" aria-label="Confucius views">
+            <button class="seg-btn" role="tab" aria-selected="true" aria-controls="view-dashboard" id="tab-dashboard" type="button">Dashboard</button>
+            <button class="seg-btn" role="tab" aria-selected="false" aria-controls="view-inbox" id="tab-inbox" type="button">Inbox</button>
+            <button class="seg-btn" role="tab" aria-selected="false" aria-controls="view-board" id="tab-board" type="button">Board</button>
+            <button class="seg-btn" role="tab" aria-selected="false" aria-controls="view-calendar" id="tab-calendar" type="button">Calendar</button>
           </div>
-          <p class="src">Sources cited · invoice attached · history kept</p>
+          <span class="stage-caption" id="stageCaption">Morning digest, urgent banner, stat cards, and grouped decisions.</span>
+        </div>
+
+        <div class="browser-frame">
+          <div class="browser-viewport">
+            <div class="stage-panel" id="view-dashboard" role="tabpanel" aria-labelledby="tab-dashboard">
+              <img src="assets/screenshots/dashboard.webp" alt="Confucius dashboard showing greeting, urgent banner, big-number stat cards, grouped Needs your decision list, and your day" width="2200" height="1375">
+            </div>
+            <div class="stage-panel" id="view-inbox" role="tabpanel" aria-labelledby="tab-inbox" hidden>
+              <img src="assets/screenshots/inbox.webp" alt="Confucius inbox list grouped chronologically by Today and Needs review with filters by intent, agent, and tag" width="2200" height="1375" loading="lazy">
+            </div>
+            <div class="stage-panel" id="view-board" role="tabpanel" aria-labelledby="tab-board" hidden>
+              <img src="assets/screenshots/board.webp" alt="Confucius board view with Needs review, Responded, Snoozed, and Done columns" width="2200" height="1375" loading="lazy">
+            </div>
+            <div class="stage-panel" id="view-calendar" role="tabpanel" aria-labelledby="tab-calendar" hidden>
+              <img src="assets/screenshots/calendar.webp" alt="Confucius calendar showing real events and deadlines, each linked back to its source card" width="2200" height="1375" loading="lazy">
+            </div>
+          </div>
         </div>
       </div>
     </div>
-  </div>
-</div>
+  </section>
 
-<section>
-  <div class="wrap split">
-    <div class="reveal">
-      <p class="kicker">Visible debt</p>
-      <h2>Silence is not a decision.</h2>
-      <p class="sub">A card goes on the list and does not clear until you answer it, snooze it, or dismiss it with a reason the agent hears. Nothing quietly expires. Aging is visible, and the count staring at you is the mechanism.</p>
-      <ul class="ticks">
-        <li><b>Answer once, with context.</b> Evidence travels with the question, so deciding takes seconds, not a thread dig.</li>
-        <li><b>Dismissal teaches.</b> "Not this kind" goes back to the agent, and it stops bringing you that kind.</li>
-        <li><b>Snooze is honest too.</b> Later means a date, and the card returns on it.</li>
-      </ul>
-    </div>
-    <div class="overlap reveal" aria-hidden="true">
-      <div class="shot a"><img src="assets/screenshots/inbox.webp" alt="" loading="lazy"></div>
-      <div class="shot b"><img src="assets/screenshots/board.webp" alt="" loading="lazy"></div>
-    </div>
-  </div>
-</section>
+  <section class="section" id="try">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Try how a decision clears.</h2>
+        <p>Every open card stays counted until you answer it, snooze it, or dismiss it with a reason. Expand a card for evidence, then pick an action to watch the queue and wake delivery update.</p>
+      </div>
 
-<section>
-  <div class="wrap">
-    <div class="reveal" style="max-width:760px">
-      <p class="kicker">The loop</p>
-      <h2>Asked once. Answered once. Done properly.</h2>
-    </div>
-    <div class="loop">
-      <div class="step reveal">
-        <span class="num">1</span>
-        <h3>The agent asks</h3>
-        <p>It pushes a card: what is needed, why, its recommendation, and the options. Blocks carry the evidence.</p>
+      <div class="sandbox-stats" aria-label="Live decision summary">
+        <div class="stat-card">
+          <div class="stat-label">
+            <span>Open decisions</span>
+            <span class="pill-urgent" id="urgentBadge">1 urgent</span>
+          </div>
+          <div class="stat-value tabular" id="statOpen">3</div>
+          <div class="stat-sub" id="statOpenSub">2 waiting today</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label"><span>Answered today</span></div>
+          <div class="stat-value tabular" id="statAnswered">1</div>
+          <div class="stat-sub" id="statAnsweredSub">All wake pings delivered</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label"><span>Snoozed</span></div>
+          <div class="stat-value tabular" id="statSnoozed">1</div>
+          <div class="stat-sub">Returns on its date</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">
+            <span>Delivery</span>
+            <span class="pill-ok"><span class="live-dot"></span>Live</span>
+          </div>
+          <div class="stat-value tabular" id="statDelivered">100%</div>
+          <div class="stat-sub">Signed outbound webhooks</div>
+        </div>
       </div>
-      <div class="step reveal">
-        <span class="num">2</span>
-        <h3>You answer</h3>
-        <p>Pick, type an exact value, or write your own. One confirm says what happens next, in plain words.</p>
-      </div>
-      <div class="step reveal">
-        <span class="num">3</span>
-        <h3>The agent acts</h3>
-        <p>A wake ping carries your answer to it, IDs included. It does the work, or comes back on the same card with a sharper question.</p>
-      </div>
-      <div class="step reveal">
-        <span class="num">4</span>
-        <h3>It marks Done</h3>
-        <p>Responded is not Done. The card closes when the work is finished, and history keeps every round.</p>
-      </div>
-    </div>
-  </div>
-</section>
 
-<div class="band ink">
-  <div class="wrap">
-    <div class="reveal">
-      <p class="kicker">Trust</p>
-      <h2>No LLM in the inbox. The thinking stays with your agents.</h2>
-      <p class="sub">Confucius renders typed components and routes answers back. It records your intent; it does not improvise on it.</p>
-    </div>
-    <div class="rules">
-      <div class="rule reveal">
-        <h3>Agents keep <em>authorization</em></h3>
-        <p>Your answer is intent, not a blank cheque. The agent that asked still runs its own checks before anything irreversible.</p>
-      </div>
-      <div class="rule reveal">
-        <h3>Sources, <em>always</em></h3>
-        <p>Every card carries where its claims came from. A quote without a link does not ship.</p>
-      </div>
-      <div class="rule reveal">
-        <h3>Your words <em>win</em></h3>
-        <p>Custom is always offered, on every question. The agent defines the options; you are never boxed into them.</p>
-      </div>
-      <div class="rule reveal">
-        <h3>Less text, <em>more truth</em></h3>
-        <p>Labels over lectures. The interface shows the state of things and gets out of the way.</p>
-      </div>
-    </div>
-  </div>
-</div>
+      <div class="sandbox-grid">
+        <div>
+          <div class="decision-group-head">
+            <div class="decision-group-title">
+              <span>Needs your decision</span>
+              <span class="count-chip tabular" id="groupCount">3</span>
+            </div>
+            <button class="reset-link" id="resetDemo" type="button" hidden>Reset sample cards</button>
+          </div>
 
-<section>
-  <div class="wrap day">
-    <div class="reveal">
-      <p class="kicker">A day with it</p>
-      <h2>One page for what needs you.</h2>
-      <div class="moments">
-        <div class="moment">
-          <span class="when">Morning</span>
+          <div class="decision-list" id="decisionList">
+            <article class="d-card is-urgent" data-card-id="renewal" data-urgent="true" data-agent="Sage">
+              <div class="d-top">
+                <div>
+                  <h3 class="d-title">Approve $240 backup server renewal before midnight</h3>
+                  <p class="d-summary">The card on file expired in November, so auto-renew will fail tonight. Sage recommends renewing rather than migrating.</p>
+                </div>
+              </div>
+              <div class="d-meta">
+                <span class="agent-tag"><span class="agent-avatar">S</span>Sage</span>
+                <span>2h ago</span>
+                <span class="relation-tag">blocks: Relay failover check</span>
+              </div>
+              <details class="d-details">
+                <summary>Show evidence and invoice</summary>
+                <div class="d-evidence">
+                  <div class="mini-metrics">
+                    <div><strong class="tabular">$240/yr</strong><span>Renewal cost</span></div>
+                    <div><strong class="tabular">11% CPU</strong><span>30-day average</span></div>
+                    <div><strong class="tabular">11:59 PM</strong><span>Cutoff tonight</span></div>
+                  </div>
+                  <div>Attached: <code>hosting-invoice-R0049.pdf</code> (84 KB, previewable in place).</div>
+                </div>
+              </details>
+              <div class="d-actions">
+                <button class="act-btn rec" data-action="answer" data-label="Approved renewal ($240)" type="button">Approve renewal</button>
+                <button class="act-btn" data-action="snooze" data-label="Snoozed until 6:00 PM" type="button">Snooze</button>
+                <button class="act-btn" data-action="dismiss-open" type="button">Dismiss</button>
+              </div>
+              <div class="dismiss-row" hidden>
+                <input class="dismiss-input" type="text" placeholder="Tell Sage why (for example: already moved to home box)" aria-label="Reason for dismissing">
+                <button class="act-btn rec" data-action="dismiss-confirm" type="button">Send reason</button>
+              </div>
+              <div class="d-result" hidden></div>
+            </article>
+
+            <article class="d-card" data-card-id="pr75" data-urgent="false" data-agent="Atlas">
+              <div class="d-top">
+                <div>
+                  <h3 class="d-title">Hold merge on Relay PR #75 while auth test fails</h3>
+                  <p class="d-summary">45 of 46 checks pass. The token rotation test failed twice in a row, so Atlas flagged it as a real regression.</p>
+                </div>
+              </div>
+              <div class="d-meta">
+                <span class="agent-tag"><span class="agent-avatar">A</span>Atlas</span>
+                <span>4h ago</span>
+                <span class="relation-tag">blocked_by: Orin review</span>
+              </div>
+              <details class="d-details">
+                <summary>Show diff summary</summary>
+                <div class="d-evidence">
+                  <div class="mini-metrics">
+                    <div><strong class="tabular">45 / 46</strong><span>Tests passing</span></div>
+                    <div><strong class="tabular">+146 / -40</strong><span>3 files changed</span></div>
+                  </div>
+                  <div>Failing spec: <code>auth/refresh-token.test.ts</code> on second rotation.</div>
+                </div>
+              </details>
+              <div class="d-actions">
+                <button class="act-btn rec" data-action="answer" data-label="Hold merge until fix" type="button">Hold merge</button>
+                <button class="act-btn" data-action="answer" data-label="Revert rotation commit" type="button">Revert commit</button>
+                <button class="act-btn" data-action="snooze" data-label="Snoozed until tomorrow" type="button">Snooze</button>
+              </div>
+              <div class="d-result" hidden></div>
+            </article>
+
+            <article class="d-card" data-card-id="northwind" data-urgent="false" data-agent="Wren">
+              <div class="d-top">
+                <div>
+                  <h3 class="d-title">Log 4.75 hours to Northwind ticket NW-1896</h3>
+                  <p class="d-summary">Commits ran from 9:40 AM to 3:15 PM with a 45-minute lunch on your calendar. Confirm the hours before Wren files the entry.</p>
+                </div>
+              </div>
+              <div class="d-meta">
+                <span class="agent-tag"><span class="agent-avatar">W</span>Wren</span>
+                <span>5h ago</span>
+              </div>
+              <details class="d-details">
+                <summary>Show time breakdown</summary>
+                <div class="d-evidence">
+                  <div>09:40 AM: branch created, webhook backoff patch</div>
+                  <div>12:30 PM: lunch on calendar (45 min excluded)</div>
+                  <div>03:15 PM: final commit, retry on HTTP 429</div>
+                </div>
+              </details>
+              <div class="d-actions">
+                <button class="act-btn rec" data-action="answer" data-label="Confirmed 4.75h to NW-1896" type="button">Confirm 4.75h</button>
+                <button class="act-btn" data-action="snooze" data-label="Snoozed until Friday" type="button">Snooze</button>
+                <button class="act-btn" data-action="dismiss-open" type="button">Dismiss</button>
+              </div>
+              <div class="dismiss-row" hidden>
+                <input class="dismiss-input" type="text" placeholder="Tell Wren why (for example: already logged manually)" aria-label="Reason for dismissing">
+                <button class="act-btn rec" data-action="dismiss-confirm" type="button">Send reason</button>
+              </div>
+              <div class="d-result" hidden></div>
+            </article>
+          </div>
+        </div>
+
+        <aside class="side-panel">
+          <h3>Why chat drops decisions</h3>
+          <p>In a thread, real questions drown under status chatter. Silence gets misread as approval or forgotten for days.</p>
+          <div class="chat-scroll" aria-hidden="true">
+            <div class="chat-msg">Quick one: renew the $240 backup server before midnight?</div>
+            <div class="chat-msg fade-1">Northwind sync moved to 2 PM</div>
+            <div class="chat-msg fade-2">Relay deploy finished green</div>
+            <div class="chat-msg me fade-3">sounds good</div>
+            <div class="chat-verdict">Three days later, still unanswered</div>
+          </div>
+          <div class="delivery-feed">
+            <h4>Activity timeline</h4>
+            <ul class="feed-list" id="activityFeed">
+              <li><span class="live-dot" aria-hidden="true"></span><span>Sage pushed renewal card with invoice attached.</span></li>
+              <li><span class="live-dot" aria-hidden="true"></span><span>Wren linked NW-1896 summary to calendar blocks.</span></li>
+            </ul>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="intents">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Five intents. One honest lifecycle.</h2>
+        <p>Every item in Confucius is a card. Its intent decides where it lives, while urgency decides how loud it appears. The two never fight.</p>
+      </div>
+
+      <div class="intent-grid">
+        <div class="intent-card is-decide">
+          <div class="intent-name">decide</div>
+          <div class="intent-home">Inbox decisions</div>
+          <p>A choice is waiting on you, with options, a recommendation, and a custom answer on every question.</p>
+        </div>
+        <div class="intent-card is-act">
+          <div class="intent-name">act</div>
+          <div class="intent-home">Inbox attention</div>
+          <p>Something needs your hands rather than an opinion. It stays visible until you finish it.</p>
+        </div>
+        <div class="intent-card is-know">
+          <div class="intent-name">know</div>
+          <div class="intent-home">Quiet FYI</div>
+          <p>Worth seeing, nothing owed. Opening it acknowledges it so it clears cleanly out of your way.</p>
+        </div>
+        <div class="intent-card is-track">
+          <div class="intent-name">track</div>
+          <div class="intent-home">Life dashboard</div>
+          <p>Your standing picture for today, projects, trips, and habits. Agents refresh it in place.</p>
+        </div>
+        <div class="intent-card is-note">
+          <div class="intent-name">note</div>
+          <div class="intent-home">Calendar provenance</div>
+          <p>Gives dates and events a source record in search, calendar, and history without cluttering the inbox.</p>
+        </div>
+      </div>
+
+      <div class="lifecycle-strip">
+        <div class="lifecycle-item">
+          <h3>Expiry is marked, never auto-cleared</h3>
+          <p>When a deadline passes, Confucius marks and groups the card as expired instead of silently sweeping it away.</p>
+        </div>
+        <div class="lifecycle-item">
+          <h3>Card relations keep blockers visible</h3>
+          <p>Link cards with <code>blocked_by</code> and <code>blocks</code> so dependent work surfaces automatically with derived backlinks.</p>
+        </div>
+        <div class="lifecycle-item">
+          <h3>Unified activity timeline</h3>
+          <p>Card updates, answers, dismissals, and calendar events merge into one chronological history trail.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="blocks">
+    <div class="wrap">
+      <div class="blocks-explain">
+        <div>
+          <div class="section-head" style="margin-bottom:0">
+            <h2>Typed blocks instead of text walls.</h2>
+            <p>A block is a small, typed UI component rendered from structured JSON rather than raw HTML. Agents lead with a short summary and key numbers on the card face, tucking deeper evidence into collapsed accordions.</p>
+          </div>
+          <ul class="principle-list">
+            <li><strong>Progressive disclosure by default.</strong> Summary and stats appear up front; logs, diffs, and background live inside clean accordions.</li>
+            <li><strong>Brevity baked into <code>/api/guide</code>.</strong> Agents get concrete field targets and advisory warnings when a card turns into a prose essay.</li>
+            <li><strong>Multi-step answers, one confirm.</strong> Cards with several questions become a calm stepper with back, edit, and a final plain-English confirmation.</li>
+          </ul>
+        </div>
+
+        <div class="shot-card">
+          <div class="shot-tabs">
+            <div class="segmented" role="tablist" aria-label="Block views">
+              <button class="seg-btn" role="tab" aria-selected="true" aria-controls="shot-components" id="tab-components" type="button">Component library</button>
+              <button class="seg-btn" role="tab" aria-selected="false" aria-controls="shot-stepper" id="tab-stepper" type="button">Card detail</button>
+            </div>
+            <span class="stage-caption" style="font-size:13px">Versioned JSON schema</span>
+          </div>
+          <div class="shot-pane" id="shot-components" role="tabpanel" aria-labelledby="tab-components">
+            <img src="assets/screenshots/components.webp" alt="Confucius component library displaying stat_row, table, timeline, checklist, and diff blocks" width="2200" height="1270" loading="lazy">
+          </div>
+          <div class="shot-pane is-tall" id="shot-stepper" role="tabpanel" aria-labelledby="tab-stepper" hidden>
+            <img src="assets/screenshots/stepper.webp" alt="Confucius card detail drawer showing summary, attachment preview, agent recommendation, and decision options" width="1420" height="1800" loading="lazy">
+          </div>
+        </div>
+      </div>
+
+      <div class="palette-wrap">
+        <div class="palette-head">
+          <h3>Component palette</h3>
+          <div class="segmented" role="tablist" aria-label="Filter components by category">
+            <button class="seg-btn" role="tab" aria-selected="true" data-cat="all" type="button">All (20)</button>
+            <button class="seg-btn" role="tab" aria-selected="false" data-cat="numbers" type="button">Numbers</button>
+            <button class="seg-btn" role="tab" aria-selected="false" data-cat="evidence" type="button">Evidence</button>
+            <button class="seg-btn" role="tab" aria-selected="false" data-cat="interactive" type="button">Interactive</button>
+            <button class="seg-btn" role="tab" aria-selected="false" data-cat="time" type="button">Time and place</button>
+          </div>
+        </div>
+
+        <div class="palette-grid" id="paletteGrid">
+          <div class="block-tile" data-cat="numbers"><code>stat_row</code><p>Big numbers with optional sparklines across a single calm row.</p></div>
+          <div class="block-tile" data-cat="numbers"><code>metric</code><p>One headline value with delta and tone for quick scans.</p></div>
+          <div class="block-tile" data-cat="numbers"><code>chart</code><p>Compact trend charts that fill their container cleanly.</p></div>
+          <div class="block-tile" data-cat="numbers"><code>badge_row</code><p>Status pills and compact state markers without clutter.</p></div>
+
+          <div class="block-tile" data-cat="evidence"><code>accordion</code><p>Collapsed detail sections that keep the card face quiet and scannable.</p></div>
+          <div class="block-tile" data-cat="evidence"><code>table</code><p>Sortable rows with semantic cell tones for structured comparisons.</p></div>
+          <div class="block-tile" data-cat="evidence"><code>diff</code><p>Side-by-side or unified changes with clear additions and removals.</p></div>
+          <div class="block-tile" data-cat="evidence"><code>before_after</code><p>Direct contrast between prior and proposed state.</p></div>
+          <div class="block-tile" data-cat="evidence"><code>key_points</code><p>Short takeaway bullets that replace long paragraphs.</p></div>
+          <div class="block-tile" data-cat="evidence"><code>quote</code><p>Attributed excerpt linked back to its verified source.</p></div>
+          <div class="block-tile" data-cat="evidence"><code>gallery</code><p>Visual set of screenshots or photos with captions.</p></div>
+          <div class="block-tile" data-cat="evidence"><code>file previews</code><p>Inline previews for attached PDFs, images, logs, and CSV files.</p></div>
+
+          <div class="block-tile" data-cat="interactive"><code>poll</code><p>Quick structured vote right inside the card body.</p></div>
+          <div class="block-tile" data-cat="interactive"><code>form</code><p>Typed inputs submitted cleanly back to the requesting agent.</p></div>
+          <div class="block-tile" data-cat="interactive"><code>checklist</code><p>Open and completed items tracked honestly in place.</p></div>
+          <div class="block-tile" data-cat="interactive"><code>steps</code><p>Ordered progress list showing done, active, and upcoming work.</p></div>
+
+          <div class="block-tile" data-cat="time"><code>timeline</code><p>Dated events ordered cleanly so sequence is unmistakable.</p></div>
+          <div class="block-tile" data-cat="time"><code>calendar</code><p>Month heatmap or day highlights embedded right inside a card.</p></div>
+          <div class="block-tile" data-cat="time"><code>countdown</code><p>Live remaining time toward a renewal, flight, or cutoff.</p></div>
+          <div class="block-tile" data-cat="time"><code>map</code><p>Pinned location with address details and one-tap directions.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="capabilities">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Quietly complete under the hood.</h2>
+        <p>Everything needed to run a personal agent inbox reliably every day, revealed only when you open the panel that matters to you.</p>
+      </div>
+
+      <div class="spotlight-grid">
+        <div class="feature-tabs" role="tablist" aria-label="Platform capabilities">
+          <button class="feature-tab" role="tab" aria-selected="true" aria-controls="cap-agents" id="ftab-agents" type="button">
+            <h3>Agent directory, webhooks, and search</h3>
+            <p>Scoped API keys with revocation, signed wake delivery logs, idempotency keys, and Cmd-K full-text search.</p>
+          </button>
+          <button class="feature-tab" role="tab" aria-selected="false" aria-controls="cap-mobile" id="ftab-mobile" type="button">
+            <h3>PWA, Web Push, and offline queue</h3>
+            <p>Install to your phone, opt in to urgent push alerts, preview attachments, and decide offline with queued sync.</p>
+          </button>
+          <button class="feature-tab" role="tab" aria-selected="false" aria-controls="cap-settings" id="ftab-settings" type="button">
+            <h3>Themes, accents, and safe backups</h3>
+            <p>Light, dark, or auto mode with seven accent palettes, plus export and restore with dry-run and rollback.</p>
+          </button>
+        </div>
+
+        <div class="spotlight-stage">
+          <div class="spotlight-panel" id="cap-agents" role="tabpanel" aria-labelledby="ftab-agents">
+            <div class="opt-media" id="media-agents">
+              <img class="opt-img" src="assets/screenshots/agents.webp" alt="Confucius agent directory showing Sage, Atlas, Wren, and Orin with scopes, card counts, and key revoke controls" loading="lazy" onload="this.parentElement.classList.add('has-img')" onerror="this.remove()">
+              <div class="opt-fallback">
+                <div class="mock-head">
+                  <span>Agent directory and search</span>
+                  <span class="kbd">Cmd K</span>
+                </div>
+                <div class="mock-stack">
+                  <div class="mock-row">
+                    <span><strong>Sage</strong> (cards:write, wake:signed)</span>
+                    <span class="pill-ok">Active</span>
+                  </div>
+                  <div class="mock-row">
+                    <span><strong>Atlas</strong> (cards:write, webhook logged)</span>
+                    <span class="pill-ok">Active</span>
+                  </div>
+                  <div class="mock-row">
+                    <span><strong>Wren</strong> (cards:write, idempotent)</span>
+                    <span class="pill-ok">Active</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="opt-media" id="media-search" style="margin-top:12px" hidden>
+              <img class="opt-img" src="assets/screenshots/search.webp" alt="Cmd-K full-text search dialog filtering cards by query, agent, intent, and status" loading="lazy" onload="this.parentElement.hidden=false;this.parentElement.classList.add('has-img')" onerror="this.parentElement.remove()">
+            </div>
+            <ul class="spotlight-list">
+              <li><strong>Agent directory:</strong> inspect each agent's scopes, card stats, and last activity, or revoke a key in one click.</li>
+              <li><strong>Signed outbound webhooks:</strong> wake pings are HMAC-signed with a full delivery log so undelivered answers are never invisible.</li>
+              <li><strong>Cmd-K full-text search:</strong> jump straight to any card, agent, or historical decision with filters.</li>
+              <li><strong>Idempotency keys:</strong> agent retries never spam duplicate cards or duplicate chat replies.</li>
+            </ul>
+          </div>
+
+          <div class="spotlight-panel" id="cap-mobile" role="tabpanel" aria-labelledby="ftab-mobile" hidden>
+            <div class="mobile-pair">
+              <div class="opt-media">
+                <div class="phone-shell opt-img">
+                  <img src="assets/screenshots/dashboard-mobile.webp" alt="Confucius mobile dashboard on a phone showing big-number stats and grouped decisions" loading="lazy" onload="this.closest('.opt-media').classList.add('has-img')" onerror="this.closest('.phone-shell').remove()">
+                </div>
+                <div class="opt-fallback">
+                  <div class="mock-head"><span>Phone PWA</span><span class="pill-ok">Installed</span></div>
+                  <div class="mock-stack">
+                    <div class="mock-row"><span>Web Push alerts</span><strong>Urgent only</strong></div>
+                    <div class="mock-row"><span>Offline queue</span><strong>2 queued</strong></div>
+                  </div>
+                </div>
+              </div>
+              <div class="opt-media">
+                <div class="phone-shell opt-img">
+                  <img src="assets/screenshots/inbox-mobile.webp" alt="Confucius mobile inbox showing single-column cards ready for quick answers" loading="lazy" onload="this.closest('.opt-media').classList.add('has-img')" onerror="this.closest('.phone-shell').remove()">
+                </div>
+                <div class="opt-fallback">
+                  <div class="mock-head"><span>Attachments</span><span class="kbd">PDF / PNG</span></div>
+                  <div class="mock-stack">
+                    <div class="mock-row"><span>invoice-R0049.pdf</span><span>Preview</span></div>
+                    <div class="mock-row"><span>relay-diff.patch</span><span>Preview</span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <ul class="spotlight-list">
+              <li><strong>Installable PWA + Web Push:</strong> add Confucius to your home screen and opt in to push notifications for time-sensitive cards.</li>
+              <li><strong>Offline mode with queued decisions:</strong> answer or snooze on a flight or weak signal; queued actions sync cleanly once back online.</li>
+              <li><strong>Attachment previews:</strong> review attached invoices, logs, and images right inside the card without leaving the app.</li>
+            </ul>
+          </div>
+
+          <div class="spotlight-panel" id="cap-settings" role="tabpanel" aria-labelledby="ftab-settings" hidden>
+            <div class="opt-media">
+              <img class="opt-img" src="assets/screenshots/settings.webp" alt="Confucius settings showing light, dark, and auto themes, accent palette swatches, and backup export and import controls" loading="lazy" onload="this.parentElement.classList.add('has-img')" onerror="this.remove()">
+              <div class="opt-fallback">
+                <div class="mock-head"><span>Try the Confucius accent palette live</span></div>
+                <div class="swatch-row" role="group" aria-label="Preview accent color">
+                  <button class="swatch" data-accent-pick="sunrise" aria-pressed="true" type="button"><span class="swatch-dot" style="background:#ee7d2d"></span>Sunrise</button>
+                  <button class="swatch" data-accent-pick="indigo" aria-pressed="false" type="button"><span class="swatch-dot" style="background:#3d63dd"></span>Indigo</button>
+                  <button class="swatch" data-accent-pick="teal" aria-pressed="false" type="button"><span class="swatch-dot" style="background:#0d8278"></span>Teal</button>
+                  <button class="swatch" data-accent-pick="green" aria-pressed="false" type="button"><span class="swatch-dot" style="background:#1b8347"></span>Green</button>
+                  <button class="swatch" data-accent-pick="rose" aria-pressed="false" type="button"><span class="swatch-dot" style="background:#c4367d"></span>Rose</button>
+                  <button class="swatch" data-accent-pick="violet" aria-pressed="false" type="button"><span class="swatch-dot" style="background:#7b4cce"></span>Violet</button>
+                  <button class="swatch" data-accent-pick="slate" aria-pressed="false" type="button"><span class="swatch-dot" style="background:#4c566a"></span>Slate</button>
+                </div>
+              </div>
+            </div>
+            <ul class="spotlight-list">
+              <li><strong>Themes and accents:</strong> light, dark, and automatic system mode paired with seven carefully tuned accent palettes.</li>
+              <li><strong>Safe backup export and import:</strong> export your SQLite archive anytime and restore with dry-run validation plus automatic rollback if anything fails.</li>
+              <li><strong>Click a swatch above</strong> (or the theme icon in the top bar) to preview the palette live on this page.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="indigo-band" aria-label="Architecture principles">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>No LLM inside. No connectors to babysit.</h2>
+        <p>Your agents already have access to your repos, calendars, mail, and tools. Confucius stays strictly focused on rendering structured evidence and routing your decisions back.</p>
+      </div>
+      <div class="truth-grid">
+        <div class="truth-card">
+          <h3>Agents summarize, Confucius renders</h3>
+          <p>Zero model keys inside the inbox. No opaque background prompts improvising on your behalf.</p>
+        </div>
+        <div class="truth-card">
+          <h3>Your answer records intent</h3>
+          <p>Agents retain authorization and run their own safety checks before taking any irreversible action.</p>
+        </div>
+        <div class="truth-card">
+          <h3>Silence is never a decision</h3>
+          <p>Cards stay open until you answer, snooze to a date, or dismiss with a reason your agent can learn from.</p>
+        </div>
+        <div class="truth-card">
+          <h3>Built to self-host cleanly</h3>
+          <p>Bun, TanStack Start, and SQLite packed into a single container image with 410 automated tests.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="start">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>What Confucius is, and how onboarding works.</h2>
+        <p>Confucius is a self-hosted web app and PWA you run on your own machine or server as one Docker container backed by SQLite. No hosted accounts, no third-party connectors, and no manual API wiring.</p>
+      </div>
+
+      <div class="onboard-grid">
+        <ol class="steps-list">
+          <li class="step-item">
+            <span class="step-num tabular">1</span>
+            <div>
+              <h3>Start the container</h3>
+              <p>Run <code>ghcr.io/kyjus25/confucius:latest</code> with a mounted <code>/data</code> volume for your SQLite database and attachments.</p>
+            </div>
+          </li>
+          <li class="step-item">
+            <span class="step-num tabular">2</span>
+            <div>
+              <h3>Complete the onboarding wizard</h3>
+              <p>Open the app in your browser to set your name, choose light, dark, or auto theme, and optionally install the PWA with Web Push alerts.</p>
+            </div>
+          </li>
+          <li class="step-item">
+            <span class="step-num tabular">3</span>
+            <div>
+              <h3>Enroll an agent with one prompt</h3>
+              <p>Create a single-use enrollment token and hand your agent the copy-paste prompt. It reads <code>GET /api/guide</code>, enrolls itself, and stores its scoped key.</p>
+            </div>
+          </li>
+          <li class="step-item">
+            <span class="step-num tabular">4</span>
+            <div>
+              <h3>Review cards and wake agents back</h3>
+              <p>Agents push concise, component-driven cards. When you answer, snooze, or dismiss with a reason, signed webhooks wake the agent with tracked delivery.</p>
+            </div>
+          </li>
+        </ol>
+
+        <div class="code-card">
+          <div class="code-bar">
+            <div class="code-tabs" role="tablist" aria-label="Setup snippets">
+              <button class="code-tab" role="tab" aria-selected="true" aria-controls="snippet-compose" id="ctab-compose" type="button">docker-compose.yml</button>
+              <button class="code-tab" role="tab" aria-selected="false" aria-controls="snippet-prompt" id="ctab-prompt" type="button">Enrollment prompt</button>
+            </div>
+            <button class="copy-btn" id="copySnippet" type="button">Copy</button>
+          </div>
+          <pre id="snippet-compose" role="tabpanel" aria-labelledby="ctab-compose"><span class="tok-c"># Run Confucius with SQLite persisted in ./data</span>
+<span class="tok-k">services:</span>
+  <span class="tok-k">confucius:</span>
+    <span class="tok-k">image:</span> <span class="tok-s">ghcr.io/kyjus25/confucius:latest</span>
+    <span class="tok-k">restart:</span> unless-stopped
+    <span class="tok-k">environment:</span>
+      <span class="tok-k">DATA_DIR:</span> /data
+    <span class="tok-k">ports:</span>
+      - <span class="tok-s">"3000:3000"</span>
+    <span class="tok-k">volumes:</span>
+      - <span class="tok-s">./data:/data</span>
+
+<span class="tok-c"># Then open http://localhost:3000 for the wizard</span></pre>
+          <pre id="snippet-prompt" role="tabpanel" aria-labelledby="ctab-prompt" hidden><span class="tok-c"># Paste this to Sage, Atlas, or any agent:</span>
+
+Read <span class="tok-s">https://confucius.example.com/api/guide</span> first.
+Follow its brevity rules and use typed blocks.
+
+Then enroll yourself at:
+POST <span class="tok-s">https://confucius.example.com/api/agents/enroll</span>
+with name <span class="tok-s">"Sage"</span>, your wakeUrl, and this
+single-use token: <span class="tok-s">cnf_enroll_...</span>
+
+Store the returned scoped API key and push cards
+whenever you need a decision from Alex Rivers.</pre>
+        </div>
+      </div>
+
+      <div class="banner-closing">
+        <img src="assets/banner.webp" alt="Illustration of a calm sage at a desk while small robot agents bring structured cards across a sunrise horizon" width="1920" height="800" loading="lazy">
+        <div class="banner-foot">
           <div>
-            <h3>The dashboard is the digest</h3>
-            <p>Your day, your numbers, what is waiting and what cannot wait. Curated by your agents, not another feed to triage.</p>
+            <h3>Zero cards by end of day.</h3>
+            <p>Calm, self-hosted oversight for every agent working on your behalf.</p>
           </div>
-        </div>
-        <div class="moment">
-          <span class="when">Midday</span>
-          <div>
-            <h3>Decisions in seconds</h3>
-            <p>Cards arrive with evidence and a recommendation. Answer between other things; the agent wakes and gets on with it.</p>
-          </div>
-        </div>
-        <div class="moment">
-          <span class="when">Evening</span>
-          <div>
-            <h3>Zero to review</h3>
-            <p>Nothing buried, nothing silently dropped. What remains is snoozed on purpose or waiting on an agent, and it says so.</p>
+          <div class="hero-actions" style="margin-top:0">
+            <a class="btn btn-primary" href="https://github.com/kyjus25/confucius">View on GitHub</a>
+            <a class="btn btn-secondary" href="PRD.md">Read the PRD</a>
           </div>
         </div>
       </div>
     </div>
-    <div class="shot reveal">
-      <img src="assets/screenshots/dashboard.webp" alt="Confucius dashboard: urgent banner, stat cards, and the day at a glance" loading="lazy">
-    </div>
-  </div>
-</section>
+  </section>
+</main>
 
-<div class="phrase-band" aria-hidden="true">
-  <div class="phrase-track">
-    <span>Answer</span><span>Snooze</span><span>Dismiss, with a reason</span><span>Visible debt, calmly kept</span><span>Silence is not a decision</span><span>Zero by end of day</span>
-    <span>Answer</span><span>Snooze</span><span>Dismiss, with a reason</span><span>Visible debt, calmly kept</span><span>Silence is not a decision</span><span>Zero by end of day</span>
-  </div>
-</div>
-
-<section id="start">
-  <div class="wrap split">
-    <div class="reveal">
-      <p class="kicker">Self-hosted in minutes</p>
-      <h2>One container. A wizard. Agents enroll themselves.</h2>
-      <p class="sub">Confucius ships as a Docker image on GHCR. First run opens an onboarding wizard: your name and picture, then your API token. Hand an agent a single-use enrollment token and it registers itself, wake URL and all. No account exists until you make one.</p>
-      <ul class="ticks">
-        <li><b>The guide is the manual.</b> Agents read <code>GET /api/guide</code> first; the OpenAPI spec and Swagger UI describe every endpoint and block.</li>
-        <li><b>Scoped keys per agent.</b> An agent mutates only its own cards. Cross-agent updates arrive as suggestions.</li>
-        <li><b>Wipe means wipe.</b> One button in Settings, one confirm, and the instance is back at onboarding. Your data, your call.</li>
-      </ul>
-    </div>
-    <div class="reveal">
-      <div class="code"><span class="c"># docker-compose.yml</span>
-services:
-  confucius:
-    image: <span class="o">ghcr.io/kyjus25/confucius:latest</span>
-    ports: ["3000:3000"]
-    volumes: ["./data:/data"]
-
-<span class="c"># then open localhost:3000 and meet the wizard</span></div>
-      <div class="code" style="margin-top:18px"><span class="c"># an agent enrolling itself</span>
-curl -X POST $CONFUCIUS/api/agents/enroll \
-  -d '{"name":"Sage",
-       "enrollmentToken":"…",
-       "wakeUrl":"https://…/wake"}'
-<span class="c"># → its scoped API key, shown once</span></div>
-    </div>
-  </div>
-</section>
-
-<div class="closing wrap">
-  <img class="reveal" src="assets/banner.webp" alt="A sage at a desk, robot agents waiting with cards" loading="lazy">
-  <h2 class="reveal">Zero cards by end of day.</h2>
-  <p class="lede reveal">That is the whole ambition.</p>
-  <div class="cta reveal">
-    <a class="btn primary" href="https://github.com/kyjus25/confucius">github.com/kyjus25/confucius</a>
-  </div>
-</div>
-
-<footer>
+<footer class="site-footer">
   <div class="wrap">
-    <span>Confucius says: decide.</span>
-    <a href="PRD.md">PRD</a>
-    <a href="https://github.com/kyjus25/confucius">GitHub</a>
-    <span class="right">Screenshots use neutral demo data.</span>
+    <a class="brand" href="#">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="8" fill="#232842"/>
+        <path d="M8 20a8 8 0 0 1 16 0" fill="#ee7d2d"/>
+        <path d="M5 22.5h22" stroke="#f5efe6" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span>Confucius</span>
+    </a>
+    <div class="footer-links">
+      <a href="https://github.com/kyjus25/confucius">GitHub</a>
+      <a href="PRD.md">PRD</a>
+      <span>Neutral demo data</span>
+    </div>
   </div>
 </footer>
 
 <script>
-  var track = document.getElementById('track');
-  track.innerHTML += track.innerHTML;
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches && 'IntersectionObserver' in window) {
-    var io = new IntersectionObserver(function (es) {
-      es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } });
-    }, { threshold: 0.12 });
-    document.querySelectorAll('.reveal').forEach(function (el) { io.observe(el); });
-  } else {
-    document.querySelectorAll('.reveal').forEach(function (el) { el.classList.add('in'); });
-  }
+  (function () {
+    // 1. Light / Dark theme toggle
+    var themeBtn = document.getElementById('themeToggle');
+    var themeIcon = document.getElementById('themeIcon');
+    function syncThemeIcon() {
+      var isDark = document.documentElement.dataset.theme === 'dark';
+      if (isDark) {
+        themeIcon.innerHTML = '<path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z"/>';
+      } else {
+        themeIcon.innerHTML = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>';
+      }
+      var meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', isDark ? '#131624' : '#f8f9fc');
+    }
+    syncThemeIcon();
+    themeBtn.addEventListener('click', function () {
+      var next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      document.documentElement.dataset.theme = next;
+      try { localStorage.setItem('confucius-pages-theme', next); } catch (e) {}
+      syncThemeIcon();
+    });
+
+    // 2. Reusable tablist controller
+    function wireTabs(containerSelector, onSelect) {
+      document.querySelectorAll(containerSelector).forEach(function (list) {
+        var tabs = Array.prototype.slice.call(list.querySelectorAll('[role="tab"]'));
+        tabs.forEach(function (tab) {
+          tab.addEventListener('click', function () {
+            tabs.forEach(function (t) {
+              var active = t === tab;
+              t.setAttribute('aria-selected', active ? 'true' : 'false');
+              var panelId = t.getAttribute('aria-controls');
+              if (panelId) {
+                var panel = document.getElementById(panelId);
+                if (panel) panel.hidden = !active;
+              }
+            });
+            if (onSelect) onSelect(tab);
+          });
+        });
+      });
+    }
+
+    var stageCaptions = {
+      'tab-dashboard': 'Morning digest, urgent banner, stat cards, and grouped decisions.',
+      'tab-inbox': 'Chronological inbox grouped by Today, Needs review, Stale, and FYI.',
+      'tab-board': 'Statuses move when you answer and when agents act, never by manual dragging.',
+      'tab-calendar': 'Real events and deadlines only, each linked back to its card for provenance.'
+    };
+    wireTabs('#views [role="tablist"]', function (tab) {
+      var caption = document.getElementById('stageCaption');
+      if (caption && stageCaptions[tab.id]) caption.textContent = stageCaptions[tab.id];
+    });
+    wireTabs('#blocks .shot-tabs [role="tablist"]');
+    wireTabs('#capabilities .feature-tabs');
+    wireTabs('#start .code-tabs');
+
+    // 3. Component palette category filter
+    wireTabs('.palette-head [role="tablist"]', function (tab) {
+      var cat = tab.getAttribute('data-cat');
+      document.querySelectorAll('#paletteGrid .block-tile').forEach(function (tile) {
+        tile.hidden = cat !== 'all' && tile.getAttribute('data-cat') !== cat;
+      });
+    });
+
+    // 4. Interactive "Needs your decision" sandbox
+    var statOpen = document.getElementById('statOpen');
+    var statOpenSub = document.getElementById('statOpenSub');
+    var statAnswered = document.getElementById('statAnswered');
+    var statSnoozed = document.getElementById('statSnoozed');
+    var urgentBadge = document.getElementById('urgentBadge');
+    var groupCount = document.getElementById('groupCount');
+    var resetBtn = document.getElementById('resetDemo');
+    var activityFeed = document.getElementById('activityFeed');
+    var initialFeedHTML = activityFeed.innerHTML;
+
+    var state = { open: 3, urgent: 1, answered: 1, snoozed: 1 };
+
+    function renderStats() {
+      statOpen.textContent = String(state.open);
+      groupCount.textContent = String(state.open);
+      statAnswered.textContent = String(state.answered);
+      statSnoozed.textContent = String(state.snoozed);
+      urgentBadge.hidden = state.urgent === 0;
+      urgentBadge.textContent = state.urgent + ' urgent';
+      statOpenSub.textContent = state.open === 0 ? 'Zero waiting on you' : state.open + ' waiting for review';
+      resetBtn.hidden = state.open === 3;
+    }
+
+    function addFeed(text) {
+      var li = document.createElement('li');
+      li.innerHTML = '<span class="live-dot" aria-hidden="true"></span><span></span>';
+      li.lastChild.textContent = text;
+      activityFeed.insertBefore(li, activityFeed.firstChild);
+      while (activityFeed.children.length > 4) activityFeed.removeChild(activityFeed.lastChild);
+    }
+
+    function resolveCard(card, kind, summaryText) {
+      if (card.classList.contains('is-done')) return;
+      card.classList.add('is-done');
+      card.classList.remove('is-urgent');
+      var actions = card.querySelector('.d-actions');
+      var dismissRow = card.querySelector('.dismiss-row');
+      var result = card.querySelector('.d-result');
+      if (actions) actions.hidden = true;
+      if (dismissRow) dismissRow.hidden = true;
+      var agent = card.getAttribute('data-agent') || 'Agent';
+      if (result) {
+        result.hidden = false;
+        result.textContent = summaryText + ' (wake ping delivered to ' + agent + ')';
+      }
+      state.open = Math.max(0, state.open - 1);
+      if (card.getAttribute('data-urgent') === 'true') state.urgent = Math.max(0, state.urgent - 1);
+      if (kind === 'snooze') state.snoozed += 1;
+      else state.answered += 1;
+      renderStats();
+      addFeed(summaryText + '. Delivered to ' + agent + '.');
+    }
+
+    document.getElementById('decisionList').addEventListener('click', function (ev) {
+      var btn = ev.target.closest('button[data-action]');
+      if (!btn) return;
+      var card = btn.closest('.d-card');
+      var action = btn.getAttribute('data-action');
+      if (action === 'answer') {
+        resolveCard(card, 'answer', btn.getAttribute('data-label') || 'Answered');
+      } else if (action === 'snooze') {
+        resolveCard(card, 'snooze', btn.getAttribute('data-label') || 'Snoozed');
+      } else if (action === 'dismiss-open') {
+        var row = card.querySelector('.dismiss-row');
+        if (row) {
+          row.hidden = !row.hidden;
+          var input = row.querySelector('input');
+          if (!row.hidden && input) input.focus();
+        }
+      } else if (action === 'dismiss-confirm') {
+        var inp = card.querySelector('.dismiss-input');
+        var reason = (inp && inp.value.trim()) ? inp.value.trim() : 'Not needed right now';
+        resolveCard(card, 'dismiss', 'Dismissed: ' + reason);
+      }
+    });
+
+    resetBtn.addEventListener('click', function () {
+      state = { open: 3, urgent: 1, answered: 1, snoozed: 1 };
+      document.querySelectorAll('#decisionList .d-card').forEach(function (card) {
+        card.classList.remove('is-done');
+        if (card.getAttribute('data-urgent') === 'true') card.classList.add('is-urgent');
+        var actions = card.querySelector('.d-actions');
+        var dismissRow = card.querySelector('.dismiss-row');
+        var result = card.querySelector('.d-result');
+        var input = card.querySelector('.dismiss-input');
+        if (actions) actions.hidden = false;
+        if (dismissRow) dismissRow.hidden = true;
+        if (result) { result.hidden = true; result.textContent = ''; }
+        if (input) input.value = '';
+      });
+      activityFeed.innerHTML = initialFeedHTML;
+      renderStats();
+    });
+
+    // 5. Live accent palette preview
+    document.querySelectorAll('[data-accent-pick]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var id = btn.getAttribute('data-accent-pick');
+        if (id === 'sunrise') delete document.documentElement.dataset.accent;
+        else document.documentElement.dataset.accent = id;
+        document.querySelectorAll('[data-accent-pick]').forEach(function (b) {
+          b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+        });
+      });
+    });
+
+    // 6. Copy active setup snippet
+    var copyBtn = document.getElementById('copySnippet');
+    copyBtn.addEventListener('click', function () {
+      var activePre = document.querySelector('#start .code-card pre:not([hidden])');
+      if (!activePre || !navigator.clipboard) return;
+      navigator.clipboard.writeText(activePre.innerText).then(function () {
+        copyBtn.textContent = 'Copied';
+        setTimeout(function () { copyBtn.textContent = 'Copy'; }, 1600);
+      }).catch(function () {});
+    });
+  })();
 </script>
 </body>
 </html>
