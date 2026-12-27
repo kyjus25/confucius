@@ -3,22 +3,26 @@ import { createFileRoute } from "@tanstack/react-router"
 import {
   ChevronRightIcon,
   DownloadIcon,
-  FileSpreadsheetIcon,
-  FileTextIcon,
-  ImageIcon,
+  ExternalLinkIcon,
   PaperclipIcon,
 } from "lucide-react"
-import { toast } from "@/lib/toast"
 import { useAttachments, useCards } from "@/lib/queries"
 import type { Attachment, Card } from "@/lib/types"
 import { agentName } from "@/lib/agents"
 import { relative } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import {
+  attachmentDownloadUrl,
+  attachmentPreviewUrl,
+  getAttachmentPreviewKind,
+  isOverPreviewSizeLimit,
+  normalizeMime,
+} from "@/lib/attachment-preview"
+import { attachmentIconMeta } from "@/components/blocks/attachment-preview"
 import { Page, PageTitle } from "@/components/page"
 import { preloadCardDrawer, useCardDrawer } from "@/components/card/card-drawer"
 import { AgentAvatar } from "@/components/card/meta"
 import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
@@ -53,10 +57,7 @@ export function extractAttachments(cards: Card[]): AttachmentRow[] {
 }
 
 function fileIcon(mime: Attachment["mime"]) {
-  if (mime === "text/csv") return { icon: FileSpreadsheetIcon, cls: "bg-success/10 text-success", label: "CSV" }
-  if (mime === "image/png") return { icon: ImageIcon, cls: "bg-info/10 text-info", label: "Image" }
-  if (mime === "application/pdf") return { icon: FileTextIcon, cls: "bg-primary/10 text-primary", label: "PDF" }
-  return { icon: FileTextIcon, cls: "bg-muted text-muted-foreground", label: "Log / Text" }
+  return attachmentIconMeta(mime)
 }
 
 function AttachmentsPage() {
@@ -78,9 +79,12 @@ function AttachmentsPage() {
   }, [cards, standalone])
   const filtered = React.useMemo(() => {
     if (kind === "all") return all
-    if (kind === "csv") return all.filter((r) => r.attachment.mime === "text/csv")
-    if (kind === "image") return all.filter((r) => r.attachment.mime === "image/png")
-    return all.filter((r) => r.attachment.mime === "application/pdf" || r.attachment.mime === "text/plain")
+    if (kind === "csv") return all.filter((r) => normalizeMime(r.attachment.mime) === "text/csv")
+    if (kind === "image") return all.filter((r) => getAttachmentPreviewKind(r.attachment.mime) === "image")
+    return all.filter((r) => {
+      const k = getAttachmentPreviewKind(r.attachment.mime)
+      return k === "pdf" || (k === "text" && normalizeMime(r.attachment.mime) !== "text/csv")
+    })
   }, [all, kind])
 
   return (
@@ -114,14 +118,14 @@ function AttachmentsPage() {
         </Empty>
       ) : (
         <div className="overflow-hidden rounded-xl border bg-card">
-          <Table className="[&_td]:px-3 [&_th]:px-3 [&_td:first-child]:pl-4 [&_th:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:last-child]:pr-4">
+          <Table className="table-fixed [&_td]:px-2.5 [&_th]:px-2.5 sm:[&_td]:px-3 sm:[&_th]:px-3 [&_td:first-child]:pl-3.5 [&_th:first-child]:pl-3.5 sm:[&_td:first-child]:pl-4 sm:[&_th:first-child]:pl-4 [&_td:last-child]:pr-3.5 [&_th:last-child]:pr-3.5 sm:[&_td:last-child]:pr-4 sm:[&_th:last-child]:pr-4">
             <TableHeader className="bg-muted/50">
               <TableRow>
                 <TableHead className="h-9 text-xs">File</TableHead>
-                <TableHead className="hidden h-9 text-xs sm:table-cell">Card</TableHead>
-                <TableHead className="hidden h-9 text-xs sm:table-cell">From</TableHead>
-                <TableHead className="hidden h-9 text-xs md:table-cell">Added</TableHead>
-                <TableHead className="h-9 text-right text-xs">Actions</TableHead>
+                <TableHead className="hidden h-9 text-xs lg:table-cell lg:w-[34%] xl:w-[28%]">Card</TableHead>
+                <TableHead className="hidden h-9 w-[7.5rem] text-xs xl:table-cell">From</TableHead>
+                <TableHead className="hidden h-9 w-[5.5rem] text-xs xl:table-cell">Added</TableHead>
+                <TableHead className="h-9 w-[6.25rem] text-right text-xs sm:w-48">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -129,38 +133,43 @@ function AttachmentsPage() {
                 [0, 1, 2, 3].map((i) => (
                   <TableRow key={i} aria-hidden>
                     <TableCell>
-                      <div className="flex items-center gap-3">
+                      <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
                         <Skeleton className="size-8 shrink-0 rounded-lg" />
-                        <div className="space-y-1.5">
+                        <div className="min-w-0 flex-1 space-y-1.5">
                           <Skeleton className="h-4 w-40 max-w-full" />
-                          <Skeleton className="h-3.5 w-24" />
+                          <Skeleton className="h-3.5 w-24 max-w-full" />
                         </div>
                       </div>
                     </TableCell>
-                    <TableCell className="hidden sm:table-cell">
+                    <TableCell className="hidden lg:table-cell">
                       <Skeleton className="h-4 w-48 max-w-full" />
                     </TableCell>
-                    <TableCell className="hidden sm:table-cell">
-                      <Skeleton className="h-4 w-20" />
+                    <TableCell className="hidden xl:table-cell">
+                      <Skeleton className="h-4 w-20 max-w-full" />
                     </TableCell>
-                    <TableCell className="hidden md:table-cell">
-                      <Skeleton className="h-4 w-16" />
+                    <TableCell className="hidden xl:table-cell">
+                      <Skeleton className="h-4 w-14 max-w-full" />
                     </TableCell>
                     <TableCell />
                   </TableRow>
                 ))}
               {filtered.map((r) => {
                 const f = fileIcon(r.attachment.mime)
+                const canPreview =
+                  getAttachmentPreviewKind(r.attachment.mime) !== "other" &&
+                  !isOverPreviewSizeLimit(r.attachment.size)
                 return (
                   <TableRow key={r.attachment.id}>
-                    <TableCell>
-                      <div className="flex items-center gap-3">
+                    <TableCell className="overflow-hidden">
+                      <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
                         <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-lg", f.cls)}>
                           <f.icon className="size-4" />
                         </span>
-                        <div className="min-w-0">
-                          <p className="max-w-[10.5rem] truncate text-sm font-medium sm:max-w-none">{r.attachment.name}</p>
-                          <p className="text-xs text-muted-foreground">
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium" title={r.attachment.name}>
+                            {r.attachment.name}
+                          </p>
+                          <p className="truncate text-xs text-muted-foreground">
                             {f.label} · {r.attachment.size}
                             {r.source === "thread" ? " · in thread" : r.source === "standalone" ? " · standalone" : ""}
                           </p>
@@ -170,55 +179,79 @@ function AttachmentsPage() {
                               onClick={() => openCard(r.card!.id)}
                               onMouseEnter={preloadCardDrawer}
                               onFocus={preloadCardDrawer}
-                              className="block max-w-[10.5rem] cursor-pointer truncate text-left text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline sm:hidden"
+                              title={r.card.title}
+                              className="block max-w-full cursor-pointer truncate text-left text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline lg:hidden"
                             >
                               {r.card.title}
                             </button>
                           ) : (
-                            <p className="max-w-[10.5rem] truncate text-xs text-muted-foreground sm:hidden">Standalone</p>
+                            <p className="truncate text-xs text-muted-foreground lg:hidden">Standalone</p>
                           )}
                         </div>
                       </div>
                     </TableCell>
-                    <TableCell className="hidden max-w-xs sm:table-cell">
+                    <TableCell className="hidden overflow-hidden lg:table-cell">
                       {r.card ? (
                         <button
                           type="button"
                           onClick={() => openCard(r.card!.id)}
                           onMouseEnter={preloadCardDrawer}
                           onFocus={preloadCardDrawer}
-                          className="inline-flex max-w-full cursor-pointer items-center gap-1 truncate text-left text-sm font-medium underline-offset-4 hover:text-primary hover:underline"
+                          title={r.card.title}
+                          className="inline-flex max-w-full cursor-pointer items-center gap-1 text-left text-sm font-medium underline-offset-4 hover:text-primary hover:underline"
                         >
-                          <span className="truncate">{r.card.title}</span>
+                          <span className="min-w-0 truncate">{r.card.title}</span>
                           <ChevronRightIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
                         </button>
                       ) : (
-                        <span className="text-sm text-muted-foreground">Standalone</span>
+                        <span className="block truncate text-sm text-muted-foreground">Standalone</span>
                       )}
                     </TableCell>
-                    <TableCell className="hidden sm:table-cell">
-                      <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                        <AgentAvatar id={r.attachment.from} className="size-5 text-[9px]" />
-                        {agentName(r.attachment.from)}
+                    <TableCell className="hidden overflow-hidden xl:table-cell">
+                      <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                        <AgentAvatar id={r.attachment.from} className="size-5 shrink-0 text-[9px]" />
+                        <span className="truncate">{agentName(r.attachment.from)}</span>
                       </span>
                     </TableCell>
-                    <TableCell className="hidden text-xs text-muted-foreground tabular md:table-cell">
+                    <TableCell className="hidden truncate text-xs text-muted-foreground tabular xl:table-cell">
                       {relative(r.at)}
                     </TableCell>
                     <TableCell className="text-right">
-                      <div className="inline-flex items-center gap-1">
-                        {r.attachment.mime === "text/csv" && (
-                          <Badge variant="outline" className="hidden text-[10px] font-normal lg:inline-flex">
-                            Editable CSV
-                          </Badge>
+                      <div className="inline-flex items-center justify-end gap-1.5 sm:gap-1">
+                        {canPreview && (
+                          <Button
+                            asChild
+                            size="xs"
+                            variant="ghost"
+                            className="size-8 p-0 has-[>svg]:px-0 [&_svg:not([class*='size-'])]:size-3.5 sm:h-6 sm:w-auto sm:px-2 sm:has-[>svg]:px-1.5 sm:[&_svg:not([class*='size-'])]:size-3"
+                          >
+                            <a
+                              href={attachmentPreviewUrl(r.attachment.id)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              aria-label={`Open ${r.attachment.name}`}
+                              title={`Open ${r.attachment.name}`}
+                            >
+                              <ExternalLinkIcon aria-hidden />
+                              <span className="hidden sm:inline">Open</span>
+                            </a>
+                          </Button>
                         )}
                         <Button
+                          asChild
                           size="xs"
                           variant="outline"
-                          onClick={() => { window.location.href = `/api/attachments/${r.attachment.id}` }}
+                          className="size-8 p-0 has-[>svg]:px-0 [&_svg:not([class*='size-'])]:size-3.5 sm:h-6 sm:w-auto sm:px-2 sm:has-[>svg]:px-1.5 sm:[&_svg:not([class*='size-'])]:size-3"
                         >
-                          <DownloadIcon />
-                          Download
+                          <a
+                            href={attachmentDownloadUrl(r.attachment.id)}
+                            download={r.attachment.name}
+                            aria-label={`Download ${r.attachment.name}`}
+                            title={`Download ${r.attachment.name}`}
+                          >
+                            <DownloadIcon aria-hidden />
+                            <span className="hidden sm:inline">Download</span>
+                          </a>
                         </Button>
                       </div>
                     </TableCell>

@@ -47,6 +47,25 @@ export const GALLERY_MAX_IMAGES = 12
 export const GALLERY_TITLE_MAX_CHARS = 80
 export const GALLERY_ALT_MAX_CHARS = 200
 export const GALLERY_CAPTION_MAX_CHARS = 200
+export const FILE_ATTACHMENT_ID_MAX_CHARS = 128
+
+export const ATTACHMENT_MAX_UPLOAD_BYTES = 25 * 1024 * 1024 // 25 MB
+export const ATTACHMENT_PREVIEW_MAX_BYTES = 10 * 1024 * 1024 // 10 MB
+export const ATTACHMENT_TEXT_PREVIEW_MAX_BYTES = 64 * 1024 // 64 KB
+export const ATTACHMENT_TEXT_PREVIEW_MAX_LINES = 20
+
+export const PREVIEW_SAFE_MIMES = [
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+  "application/pdf",
+  "text/plain",
+  "text/csv",
+] as const
+
+export type PreviewSafeMime = (typeof PREVIEW_SAFE_MIMES)[number]
+export type AttachmentMime = PreviewSafeMime | (string & {})
 
 export const BLOCK_ID_MAX_CHARS = 64
 export const BLOCK_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/
@@ -539,7 +558,7 @@ export interface Attachment {
   id: string
   name: string
   size: string
-  mime: "text/csv" | "image/png" | "application/pdf" | "text/plain"
+  mime: AttachmentMime
   from: "owner" | AgentId
   /** Card this file belongs to; null/absent for standalone uploads. */
   card_id?: string | null

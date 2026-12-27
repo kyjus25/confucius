@@ -1,5 +1,5 @@
 import * as React from "react"
-import { ArrowUpIcon, DownloadIcon, FileSpreadsheetIcon, FileTextIcon, ImageIcon, LightbulbIcon, PaperclipIcon, XIcon } from "lucide-react"
+import { ArrowUpIcon, DownloadIcon, ExternalLinkIcon, LightbulbIcon, PaperclipIcon, XIcon } from "lucide-react"
 import type { Attachment, Card } from "@/lib/types"
 import { useMe, useSendChat } from "@/lib/queries"
 import { cancelOfflineAction, discardOfflineConflict, isCurrentlyOffline, useCardOfflineQueue } from "@/lib/offline"
@@ -7,45 +7,129 @@ import { toast } from "@/lib/toast"
 import { agentName } from "@/lib/agents"
 import { clock, relative } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import {
+  attachmentDownloadUrl,
+  attachmentPreviewUrl,
+  getAttachmentPreviewKind,
+  isOverPreviewSizeLimit,
+} from "@/lib/attachment-preview"
+import { attachmentIconMeta, ImagePreviewDialog } from "@/components/blocks/attachment-preview"
 import { MarkdownLite } from "@/components/blocks/markdown-lite"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from "@/components/ui/input-group"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { AgentAvatar } from "./meta"
 
-export function AttachmentChip({ a, onRemove, onDownload }: { a: Attachment; onRemove?: () => void; onDownload?: () => void }) {
-  const Icon = a.mime === "text/csv" ? FileSpreadsheetIcon : a.mime === "image/png" ? ImageIcon : FileTextIcon
-  const inner = (
-    <>
-      <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-md", a.mime === "text/csv" ? "bg-success/10 text-success" : "bg-muted text-muted-foreground")}>
+export function AttachmentChip({
+  a,
+  onRemove,
+  saved,
+}: {
+  a: Attachment
+  onRemove?: () => void
+  /** When true, attachment exists on the server and gets preview/download actions. */
+  saved?: boolean
+}) {
+  const safeName = a.name || "Untitled attachment"
+  const meta = attachmentIconMeta(a.mime)
+  const Icon = meta.icon
+  const kind = getAttachmentPreviewKind(a.mime)
+  const sizeExceeded = isOverPreviewSizeLimit(a.size)
+  const previewUrl = attachmentPreviewUrl(a.id)
+  const downloadUrl = attachmentDownloadUrl(a.id)
+  const [thumbFailed, setThumbFailed] = React.useState(false)
+  const [lightboxOpen, setLightboxOpen] = React.useState(false)
+
+  const showThumb = Boolean(saved && kind === "image" && !sizeExceeded && !thumbFailed)
+  const canOpenInline = Boolean(saved && kind !== "other" && !sizeExceeded)
+
+  if (saved) {
+    return (
+      <>
+        <div className="inline-flex max-w-full items-center gap-2 rounded-lg border bg-background py-1.5 pr-2 pl-2 text-xs">
+          {showThumb ? (
+            <button
+              type="button"
+              onClick={() => setLightboxOpen(true)}
+              aria-label={`Preview ${safeName}`}
+              className="size-7 shrink-0 cursor-zoom-in overflow-hidden rounded-md border bg-muted/30 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <img
+                src={previewUrl}
+                alt={safeName}
+                loading="lazy"
+                decoding="async"
+                onError={() => setThumbFailed(true)}
+                className="size-full object-cover"
+              />
+            </button>
+          ) : (
+            <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-md", meta.cls)}>
+              <Icon className="size-3.5" />
+            </span>
+          )}
+          {showThumb ? (
+            <button
+              type="button"
+              onClick={() => setLightboxOpen(true)}
+              className="min-w-0 flex-1 cursor-pointer text-left outline-none hover:underline"
+            >
+              <span className="block truncate font-medium">{safeName}</span>
+              {a.size && <span className="block text-[11px] text-muted-foreground tabular">{a.size}</span>}
+            </button>
+          ) : (
+            <span className="min-w-0 flex-1 text-left">
+              <span className="block truncate font-medium">{safeName}</span>
+              {a.size && <span className="block text-[11px] text-muted-foreground tabular">{a.size}</span>}
+            </span>
+          )}
+          {canOpenInline && !showThumb && (
+            <a
+              href={previewUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`Open ${safeName}`}
+              className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <ExternalLinkIcon className="size-3.5" />
+            </a>
+          )}
+          <a
+            href={downloadUrl}
+            download={safeName}
+            aria-label={`Download ${safeName}`}
+            className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
+            <DownloadIcon className="size-3.5" />
+          </a>
+        </div>
+        {showThumb && (
+          <ImagePreviewDialog
+            open={lightboxOpen}
+            onOpenChange={setLightboxOpen}
+            name={safeName}
+            previewUrl={previewUrl}
+            downloadUrl={downloadUrl}
+            size={a.size}
+          />
+        )}
+      </>
+    )
+  }
+
+  return (
+    <span className="inline-flex max-w-full items-center gap-2 rounded-lg border bg-background py-1.5 pr-2 pl-2 text-xs">
+      <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-md", meta.cls)}>
         <Icon className="size-3.5" />
       </span>
       <span className="min-w-0 flex-1 text-left">
-        <span className="block truncate font-medium">{a.name}</span>
-        <span className="text-muted-foreground">{a.size}</span>
+        <span className="block truncate font-medium">{safeName}</span>
+        {a.size && <span className="text-muted-foreground tabular">{a.size}</span>}
       </span>
-      {onDownload && <DownloadIcon className="ml-1 size-3.5 shrink-0 text-muted-foreground group-hover/att:text-foreground" />}
       {onRemove && (
-        <button onClick={onRemove} className="ml-1 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Remove">
+        <button type="button" onClick={onRemove} className="ml-1 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Remove">
           <XIcon className="size-3" />
         </button>
       )}
-    </>
-  )
-  if (onDownload) {
-    return (
-      <button
-        type="button"
-        onClick={onDownload}
-        aria-label={`Download ${a.name}`}
-        className="group/att flex w-full items-center gap-2.5 rounded-lg border bg-background py-1.5 pr-2.5 pl-2 text-xs transition-colors hover:bg-muted/50"
-      >
-        {inner}
-      </button>
-    )
-  }
-  return (
-    <span className="inline-flex max-w-full items-center gap-2 rounded-lg border bg-background py-1.5 pr-2 pl-2 text-xs">
-      {inner}
     </span>
   )
 }
@@ -147,7 +231,7 @@ export function CardChat({ card }: { card: Card }) {
                   </div>
                   {m.attachments?.map((a) => (
                     <div key={a.id}>
-                      <AttachmentChip a={a} onDownload={() => { window.location.href = `/api/attachments/${a.id}` }} />
+                      <AttachmentChip a={a} saved />
                     </div>
                   ))}
                 </div>
@@ -200,7 +284,7 @@ export function CardChat({ card }: { card: Card }) {
           {files.length > 0 && (
             <div className="flex flex-wrap gap-2">
               {files.map((f, i) => (
-                <AttachmentChip key={`${f.name}-${i}`} a={{ id: String(i), name: f.name, size: `${Math.max(1, Math.round(f.size / 1024))} KB`, mime: (f.type || "text/plain") as Attachment["mime"], from: "owner" }} onRemove={() => setFiles((fs) => fs.filter((_, j) => j !== i))} />
+                <AttachmentChip key={`${f.name}-${i}`} a={{ id: String(i), name: f.name, size: `${Math.max(1, Math.round(f.size / 1024))} KB`, mime: (f.type || "application/octet-stream") as Attachment["mime"], from: "owner" }} onRemove={() => setFiles((fs) => fs.filter((_, j) => j !== i))} />
               ))}
             </div>
           )}

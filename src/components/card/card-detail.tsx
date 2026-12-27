@@ -17,7 +17,6 @@ import {
   XIcon,
   ZapIcon,
 } from "lucide-react"
-import { toast } from "@/lib/toast"
 import { useAcknowledge, useCards, useRetryDelivery, useSubmitBlock, useUnsnooze } from "@/lib/queries"
 import type { Card } from "@/lib/types"
 import { agentName } from "@/lib/agents"
@@ -27,6 +26,7 @@ import { prepareCardDetail } from "@/lib/card-summary"
 import { isCardBlocked, isTerminalStatus } from "@/lib/relations"
 import { cn } from "@/lib/utils"
 import { AccordionBlock, Blocks } from "@/components/blocks/blocks"
+import { AttachmentDetailRow } from "@/components/blocks/attachment-preview"
 import { Markdown, MarkdownLite } from "@/components/blocks/markdown-lite"
 import { ActivityTimeline } from "@/components/card/activity-timeline"
 import { ChangeNote } from "@/components/card/change-note"
@@ -52,7 +52,7 @@ import {
   SnoozeMenu,
   StatusCheckButton,
 } from "@/components/card/actions"
-import { AttachmentChip, CardChat } from "@/components/card/card-chat"
+import { CardChat } from "@/components/card/card-chat"
 import { CardOfflineQueueNotice, CardQueuedBadge } from "@/components/offline-banner"
 import { useCardOfflineQueue } from "@/lib/offline"
 import { LinkIcon } from "@/components/card/link-icon"
@@ -190,7 +190,7 @@ function CardInspectorSections({
             </h3>
             <div className="space-y-1.5">
               {card.attachments.map((a) => (
-                <AttachmentChip key={a.id} a={a} onDownload={() => toast.success(`Downloaded ${a.name}`)} />
+                <AttachmentDetailRow key={a.id} attachment={a} />
               ))}
             </div>
           </section>

@@ -31,6 +31,7 @@ import { ago, daysAgo, fromNow, hoursAgo } from "@/lib/format"
 import { Page, PageTitle, SectionHeading } from "@/components/page"
 import { BlockView, type BlockContext } from "@/components/blocks/blocks"
 import { ActivityTimeline } from "@/components/card/activity-timeline"
+import type { AttachmentPreviewOverride } from "@/components/blocks/attachment-preview"
 import { DashboardCard } from "@/components/card/dashboard-card"
 import { BlockedChip, DeliveryBadge, ExpiredChip, IntentBadge, ResolutionBadge, deliveryMeta } from "@/components/card/meta"
 import { CardRelationsSection } from "@/components/card/card-relations"
@@ -280,7 +281,7 @@ const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
   },
   {
     name: "file",
-    purpose: "Inline attachment preview.",
+    purpose: "Inline attachment preview for images, PDFs, and text/CSV.",
     block: { type: "file", attachment_id: "demo-csv" },
   },
   {
@@ -546,15 +547,36 @@ const BLOCK_SAMPLES: { name: string; purpose: string; block: Block }[] = [
             },
           ],
         },
+        {
+          title: "Screenshot",
+          blocks: [{ type: "file", attachment_id: "demo-shot" }],
+        },
       ],
     },
   },
 ]
 
+const DEMO_CSV_TEXT = [
+  "ticket,owner,status,hours",
+  "NW-1880,Alex Rivers,done,6.0",
+  "NW-1896,Sage,review,3.5",
+  "NW-1902,Atlas,in_progress,8.5",
+  "NW-1910,Wren,done,2.0",
+].join("\n")
+
+const DEMO_CSV_URL = `data:text/csv;charset=utf-8,${encodeURIComponent(DEMO_CSV_TEXT)}`
+const DEMO_SHOT_URL = exampleShot("Checkout · 390px", 155, "ui")
+
 const DEMO_ATTACHMENTS: Attachment[] = [
   { id: "demo-csv", name: "northwind-week-50.csv", size: "3 KB", mime: "text/csv", from: "pm-check" },
+  { id: "demo-shot", name: "checkout-mobile-390.png", size: "48 KB", mime: "image/png", from: "wren" },
   { id: "demo-pdf", name: "hosting-invoice-R0049-221.pdf", size: "84 KB", mime: "application/pdf", from: "sage" },
 ]
+
+const DEMO_ATTACHMENT_PREVIEWS: Record<string, AttachmentPreviewOverride> = {
+  "demo-csv": { inlineText: DEMO_CSV_TEXT, previewUrl: DEMO_CSV_URL, downloadUrl: DEMO_CSV_URL },
+  "demo-shot": { previewUrl: DEMO_SHOT_URL, downloadUrl: DEMO_SHOT_URL },
+}
 
 const DEMO_OPTIONS: Option[] = [
   { id: "a", label: "A · Stacked", detail: "Slowest, most focused" },
@@ -568,6 +590,7 @@ function demoContext(): BlockContext {
   return {
     sourceAgent: "sage",
     attachments: DEMO_ATTACHMENTS,
+    attachmentPreviews: DEMO_ATTACHMENT_PREVIEWS,
     options: DEMO_OPTIONS,
     onPickOption: (optionId, value) => {
       const label = DEMO_OPTIONS.find((o) => o.id === optionId)?.label ?? optionId

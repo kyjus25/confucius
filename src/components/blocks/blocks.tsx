@@ -11,12 +11,8 @@ import {
   ChevronRightIcon,
   ClockIcon,
   CopyIcon,
-  DownloadIcon,
   ExternalLinkIcon,
   FileDiffIcon,
-  FileSpreadsheetIcon,
-  FileTextIcon,
-  ImageIcon,
   ImageOffIcon,
   InfoIcon,
   MapPinIcon,
@@ -87,6 +83,7 @@ import {
   parseIsoDateMs,
   type CountdownState,
 } from "./block-helpers"
+import { AttachmentPreview, type AttachmentPreviewOverride } from "./attachment-preview"
 
 export {
   COUNTDOWN_BAD_MS,
@@ -107,6 +104,8 @@ export interface BlockContext {
   cardId?: string
   sourceAgent?: AgentId
   attachments?: Attachment[]
+  /** Optional preview overrides for documentation/showcase demo attachments. */
+  attachmentPreviews?: Record<string, AttachmentPreviewOverride>
   options?: Option[]
   /** Commit callback. For single-question cards it fires only after the
    * block's confirm dialog passes; on multi-question cards confirmPicks is
@@ -1875,43 +1874,10 @@ function FileBlock({ attachment_id, context }: Extract<Block, { type: "file" }> 
     return (
       <div className="flex items-center gap-2 rounded-lg border border-dashed px-3 py-2.5 text-xs text-muted-foreground">
         <PaperclipIcon className="size-3.5 shrink-0" />
-        <span className="truncate">Attachment <code className="font-mono">{safeAttachmentId}</code> not found</span>
+        <span className="truncate">Attachment <code className="font-mono">{safeAttachmentId || "unknown"}</code> not found</span>
       </div>
     )
-  const safeMime = typeof a.mime === "string" ? a.mime : ""
-  const Icon = safeMime === "text/csv" ? FileSpreadsheetIcon : safeMime === "image/png" ? ImageIcon : FileTextIcon
-  const previewLabel =
-    safeMime === "application/pdf" ? "PDF preview" : safeMime === "text/csv" ? "CSV preview" : safeMime.startsWith("image/") ? "Image preview" : "Text preview"
-  return (
-    <div className="overflow-hidden rounded-lg border">
-      <div className="flex h-28 flex-col items-center justify-center gap-2 border-b bg-muted/40 px-4">
-        <Icon className="size-7 text-muted-foreground/60" />
-        <span className="text-xs text-muted-foreground">{previewLabel}</span>
-        <span className="w-44 space-y-1.5" aria-hidden>
-          <span className="block h-1.5 rounded-full bg-muted-foreground/15" />
-          <span className="block h-1.5 w-4/5 rounded-full bg-muted-foreground/15" />
-          <span className="block h-1.5 w-3/5 rounded-full bg-muted-foreground/15" />
-        </span>
-      </div>
-      <div className="flex flex-wrap items-center gap-3 px-4 py-2.5">
-        <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-md", safeMime === "text/csv" ? "bg-success/10 text-success" : "bg-muted text-muted-foreground")}>
-          <Icon className="size-4" />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-medium">{displayText(a.name)}</span>
-          <span className="block text-xs text-muted-foreground tabular">{displayText(a.size)} · {safeMime} · from {typeof a.from === "string" ? agentName(a.from) : ""}</span>
-        </span>
-        <Button size="xs" variant="ghost" className="shrink-0" onClick={() => toast(`Opened ${displayText(a.name)}`)}>
-          <ExternalLinkIcon />
-          Open
-        </Button>
-        <Button size="xs" variant="outline" className="shrink-0" onClick={() => toast.success(`Downloaded ${displayText(a.name)}`)}>
-          <DownloadIcon />
-          Download
-        </Button>
-      </div>
-    </div>
-  )
+  return <AttachmentPreview attachment={a} override={context?.attachmentPreviews?.[a.id]} />
 }
 
 // ---------- chart ----------

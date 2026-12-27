@@ -18,6 +18,9 @@ import {
   ACCORDION_BODY_MAX_CHARS,
   ACCORDION_MAX_ITEMS,
   ACCORDION_TITLE_MAX_CHARS,
+  ATTACHMENT_MAX_UPLOAD_BYTES,
+  ATTACHMENT_PREVIEW_MAX_BYTES,
+  ATTACHMENT_TEXT_PREVIEW_MAX_BYTES,
   BADGE_LABEL_MAX_CHARS,
   BADGE_ROW_MAX_ITEMS,
   BEFORE_AFTER_BODY_MAX_CHARS,
@@ -37,6 +40,7 @@ import {
   DIFF_MAX_LINES,
   DIFF_TITLE_MAX_CHARS,
   DIVIDER_LABEL_MAX_CHARS,
+  FILE_ATTACHMENT_ID_MAX_CHARS,
   FORM_FIELD_LABEL_MAX_CHARS,
   FORM_MAX_FIELDS,
   FORM_MIN_FIELDS,
@@ -67,6 +71,7 @@ import {
   POLL_OPTION_DETAIL_MAX_CHARS,
   POLL_OPTION_LABEL_MAX_CHARS,
   POLL_QUESTION_MAX_CHARS,
+  PREVIEW_SAFE_MIMES,
   QUOTE_AUTHOR_MAX_CHARS,
   QUOTE_BODY_MAX_CHARS,
   QUOTE_SOURCE_HREF_MAX_CHARS,
@@ -120,6 +125,9 @@ export {
   ACCORDION_BODY_MAX_CHARS,
   ACCORDION_MAX_ITEMS,
   ACCORDION_TITLE_MAX_CHARS,
+  ATTACHMENT_MAX_UPLOAD_BYTES,
+  ATTACHMENT_PREVIEW_MAX_BYTES,
+  ATTACHMENT_TEXT_PREVIEW_MAX_BYTES,
   BADGE_LABEL_MAX_CHARS,
   BADGE_ROW_MAX_ITEMS,
   BEFORE_AFTER_BODY_MAX_CHARS,
@@ -139,6 +147,7 @@ export {
   DIFF_MAX_LINES,
   DIFF_TITLE_MAX_CHARS,
   DIVIDER_LABEL_MAX_CHARS,
+  FILE_ATTACHMENT_ID_MAX_CHARS,
   FORM_FIELD_LABEL_MAX_CHARS,
   FORM_MAX_FIELDS,
   FORM_MIN_FIELDS,
@@ -171,6 +180,7 @@ export {
   POLL_OPTION_DETAIL_MAX_CHARS,
   POLL_OPTION_LABEL_MAX_CHARS,
   POLL_QUESTION_MAX_CHARS,
+  PREVIEW_SAFE_MIMES,
   QUOTE_AUTHOR_MAX_CHARS,
   QUOTE_BODY_MAX_CHARS,
   QUOTE_SOURCE_HREF_MAX_CHARS,
@@ -380,6 +390,13 @@ function optBoundedString(obj: Record<string, unknown>, field: string, maxChars:
     throw badRequest(`${path}: ${field} must be at most ${maxChars} characters (got ${trimmed.length})`)
   }
   return trimmed
+}
+
+function validateFileBlock(b: Record<string, unknown>, path: string): Extract<ContentBlock, { type: "file" }> {
+  const blockPath = `${path} (file)`
+  rejectUnknownKeys(b, ["type", "attachment_id"], blockPath)
+  const attachment_id = reqBoundedString(b, "attachment_id", FILE_ATTACHMENT_ID_MAX_CHARS, blockPath)
+  return { type: "file", attachment_id }
 }
 
 function validateDividerBlock(b: Record<string, unknown>, path: string): Extract<ContentBlock, { type: "divider" }> {
@@ -1093,6 +1110,7 @@ function validateBlocksInternal(
     for (const key of BLOCK_REQUIRED_KEYS[b.type as (typeof BLOCK_TYPES)[number]])
       if (!(key in b)) throw badRequest(`${entryPath} (${b.type}): missing required field "${key}"`)
     if (b.type === "accordion") return validateAccordionBlock(b, entryPath, seenInteractiveIds)
+    if (b.type === "file") return validateFileBlock(b, entryPath)
     if (b.type === "divider") return validateDividerBlock(b, entryPath)
     if (b.type === "badge_row") return validateBadgeRowBlock(b, entryPath)
     if (b.type === "before_after") return validateBeforeAfterBlock(b, entryPath)
@@ -1239,21 +1257,22 @@ export function validateQuestions(raw: unknown): Question[] {
   })
 }
 
-const ATTACHMENT_MIMES = ["text/csv", "image/png", "application/pdf", "text/plain"]
+const MIME_PATTERN = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/i
 
 export function validateAttachments(raw: unknown, from: string): Attachment[] {
   if (raw === undefined || raw === null) return []
   if (!Array.isArray(raw)) throw badRequest("Field attachments must be an array")
   return raw.map((a, i) => {
-    if (!isRecord(a) || typeof a.name !== "string" || typeof a.mime !== "string")
+    if (!isRecord(a) || typeof a.name !== "string" || !a.name.trim() || typeof a.mime !== "string")
       throw badRequest(`attachments[${i}] must have name and mime strings`)
-    if (!ATTACHMENT_MIMES.includes(a.mime))
-      throw badRequest(`attachments[${i}]: unsupported mime "${a.mime}". Allowed: ${ATTACHMENT_MIMES.join(", ")}`)
+    const baseMime = a.mime.split(";")[0].trim().toLowerCase()
+    if (!MIME_PATTERN.test(baseMime))
+      throw badRequest(`attachments[${i}]: invalid mime "${a.mime}"`)
     return {
       id: typeof a.id === "string" && a.id ? a.id : `att-${Math.random().toString(36).slice(2, 10)}`,
       name: a.name,
       size: typeof a.size === "string" ? a.size : "",
-      mime: a.mime as Attachment["mime"],
+      mime: baseMime as Attachment["mime"],
       from: (typeof a.from === "string" ? a.from : from) as Attachment["from"],
     }
   })
