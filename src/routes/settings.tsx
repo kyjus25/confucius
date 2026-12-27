@@ -13,6 +13,7 @@ import { relative } from "@/lib/format"
 import { SCHEMA_VERSION } from "@/lib/types"
 import { cleanupLocalPushSubscription, usePushNotifications } from "@/lib/pwa"
 import { Page, PageTitle } from "@/components/page"
+import { WebhooksCard } from "@/components/settings/webhooks-card"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
@@ -50,6 +51,7 @@ const ENDPOINTS = [
   ["GET", "/api/decisions?since=...", "Poll for decisions on own cards"],
   ["POST", "/api/cards/:id/decide", "Record answers, wake agent"],
   ["POST", "/api/cards/:id/snooze", "Defer card"],
+  ["GET", "/api/webhooks", "Signed outbound webhooks (owner only)"],
   ["GET", "/api/schema", `Versioned component + card schema (v${SCHEMA_VERSION})`],
   ["GET", "/health", "Liveness + SQLite WAL status"],
 ] as const
@@ -399,6 +401,7 @@ function SettingsPage() {
         <ProfileCard />
         <AgentsCard />
         <DeliveryCard />
+        <WebhooksCard />
         {/* Appearance */}
         <Card className="py-5 shadow-none">
           <CardHeader className="px-4">

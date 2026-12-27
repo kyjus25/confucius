@@ -34,6 +34,7 @@ import {
   type CardFilters,
 } from "./store"
 import { scheduleWake } from "./wake"
+import { emitWebhookEvent } from "./webhooks"
 import {
   scheduleCardPush,
   scheduleChatPush,
@@ -400,6 +401,7 @@ export function respond(p: Principal, id: string, answersRaw: unknown): Card {
   }
   const saved = persistCard(log(next, "owner", "responded", `Round ${round}: ${answerSummary(answers)}`))
   scheduleWake(saved, "decide")
+  void emitWebhookEvent(saved, "confucius.decide")
   return saved
 }
 
@@ -430,6 +432,7 @@ export function dismiss(p: Principal, id: string, reason: string): Card {
   }
   const saved = persistCard(log(next, "owner", "dismissed", reason.trim()))
   scheduleWake(saved, "dismissed")
+  void emitWebhookEvent(saved, "confucius.dismissed")
   return saved
 }
 
@@ -572,8 +575,10 @@ export function postChat(p: Principal, id: string, body: string, attachmentsRaw?
   // messages are ordinary chat. (No simulated agent replies: the owning
   // agent answers by POSTing chat with its own key.)
   const saved = persistCard(next)
-  if (p.role === "owner") scheduleWake(saved, "chat")
-  else if (shouldNotifyChat(saved, p.role)) {
+  if (p.role === "owner") {
+    scheduleWake(saved, "chat")
+    void emitWebhookEvent(saved, "confucius.chat")
+  } else if (shouldNotifyChat(saved, p.role)) {
     scheduleChatPush(saved)
   }
   return saved

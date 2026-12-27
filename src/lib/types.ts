@@ -65,6 +65,62 @@ export const FORM_SELECT_OPTION_MAX_CHARS = 80
 export const FORM_PLACEHOLDER_MAX_CHARS = 120
 export const FORM_TEXT_ANSWER_MAX_CHARS = 2000
 
+export const WEBHOOK_LABEL_MAX_CHARS = 80
+export const WEBHOOK_URL_MAX_CHARS = 2048
+export const WEBHOOK_MAX_EVENTS = 20
+export const WEBHOOK_EVENT_MAX_CHARS = 64
+
+/** Known outbound webhook events emitted on this build. Subscriptions store
+ * arbitrary event strings so future event types can be added seamlessly. */
+export const WEBHOOK_EVENTS = [
+  "confucius.decide",
+  "confucius.dismissed",
+  "confucius.chat",
+] as const
+
+export type KnownWebhookEvent = (typeof WEBHOOK_EVENTS)[number]
+export type WebhookDeliveryStatus = "pending" | "delivered" | "failed"
+
+export interface WebhookEventPayload {
+  id: string
+  type: string
+  created_at: string
+  card_id: string | null
+  source_agent: string | null
+  intent: CardIntent | null
+  urgency: Urgency | null
+  status: CardStatus | null
+  title: string | null
+}
+
+export interface Webhook {
+  id: string
+  label: string
+  url: string
+  events: string[]
+  enabled: boolean
+  created_at: string
+}
+
+export interface WebhookWithSecret extends Webhook {
+  secret: string
+}
+
+export interface WebhookDelivery {
+  id: string
+  webhook_id: string
+  event_type: string
+  card_id: string | null
+  payload: WebhookEventPayload
+  status: WebhookDeliveryStatus
+  attempts: number
+  last_status_code: number | null
+  last_error: string | null
+  next_retry_at: string | null
+  created_at: string
+  updated_at: string
+}
+
 export type AgentId = "sage" | "atlas" | "wren" | "pm-check" | "pr-watcher" | "e2e-watcher" | "orin" | (string & {})
 
 /** Intent drives placement: decide/act land in the inbox (needs

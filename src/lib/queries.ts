@@ -23,6 +23,8 @@ export const queryKeys = {
   calendarEvents: ["calendar-events"] as const,
   calendarEventsFor: (cardId: string) => ["calendar-events", cardId] as const,
   attachments: ["attachments"] as const,
+  webhooks: ["webhooks"] as const,
+  webhookDeliveries: (id: string) => ["webhooks", id, "deliveries"] as const,
 }
 
 export function createQueryClient() {
@@ -436,5 +438,73 @@ export function useSubmitBlock() {
       errorMessage: (e) => (e instanceof Error && e.message ? e.message : undefined),
     },
   )
+}
+
+export function useWebhooks(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.webhooks,
+    queryFn: async () => (await loadApi()).listWebhooks(),
+    enabled: enabled && typeof window !== "undefined",
+  })
+}
+
+export function useWebhookDeliveries(id: string, enabled = false) {
+  return useQuery({
+    queryKey: queryKeys.webhookDeliveries(id),
+    queryFn: async () => (await loadApi()).listWebhookDeliveries(id),
+    enabled: enabled && typeof window !== "undefined",
+  })
+}
+
+export function useCreateWebhook() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (input: { label?: string; url: string; events: string[]; enabled?: boolean }) =>
+      (await loadApi()).createWebhook(input),
+    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.webhooks }),
+  })
+}
+
+export function useUpdateWebhook() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({
+      id,
+      patch,
+    }: {
+      id: string
+      patch: Partial<{ label: string; url: string; events: string[]; enabled: boolean }>
+    }) => (await loadApi()).updateWebhook(id, patch),
+    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.webhooks }),
+  })
+}
+
+export function useRotateWebhookSecret() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => (await loadApi()).rotateWebhookSecret(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.webhooks }),
+  })
+}
+
+export function useDeleteWebhook() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => (await loadApi()).deleteWebhook(id),
+    onSuccess: (_data, id) => {
+      qc.invalidateQueries({ queryKey: queryKeys.webhooks })
+      qc.removeQueries({ queryKey: queryKeys.webhookDeliveries(id) })
+    },
+  })
+}
+
+export function useTestWebhook() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => (await loadApi()).testWebhook(id),
+    onSettled: (_data, _err, id) => {
+      qc.invalidateQueries({ queryKey: queryKeys.webhookDeliveries(id) })
+    },
+  })
 }
 
