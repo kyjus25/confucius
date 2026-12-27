@@ -123,7 +123,7 @@ function AgentsPage() {
       >
         {isOwner && (
           <Button size="sm" variant="outline" asChild>
-            <Link to="/settings">
+            <Link to="/settings" search={{ section: "agents" }}>
               <SettingsIcon className="size-3.5" />
               Manage in Settings
             </Link>
@@ -132,7 +132,7 @@ function AgentsPage() {
       </PageTitle>
 
       {mePending ? (
-        <div className="max-w-4xl space-y-4">
+        <div className="space-y-4">
           <AgentCardSkeleton />
           <AgentCardSkeleton />
         </div>
@@ -149,7 +149,7 @@ function AgentsPage() {
           </EmptyHeader>
         </Empty>
       ) : (
-        <div className="max-w-4xl space-y-4">
+        <div className="space-y-4">
           {revealedToken && (
             <TokenReveal
               label={revealedToken.label}
@@ -176,7 +176,7 @@ function AgentsPage() {
               </EmptyHeader>
               <EmptyContent>
                 <Button size="sm" asChild>
-                  <Link to="/settings">Open Settings</Link>
+                  <Link to="/settings" search={{ section: "agents" }}>Open Settings</Link>
                 </Button>
               </EmptyContent>
             </Empty>

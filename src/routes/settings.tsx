@@ -1,6 +1,6 @@
 import * as React from "react"
-import { createFileRoute, Link } from "@tanstack/react-router"
-import { ArrowUpRightIcon, BellIcon, CheckIcon, CloudOffIcon, DatabaseIcon, DownloadIcon, KeyboardIcon, MonitorIcon, MoonIcon, RefreshCwIcon, ServerIcon, SunIcon } from "lucide-react"
+import { createFileRoute, Link, useNavigate, useRouterState } from "@tanstack/react-router"
+import { ArrowUpRightIcon, BellIcon, BotIcon, CheckIcon, CloudOffIcon, DatabaseIcon, DownloadIcon, KeyboardIcon, MonitorIcon, MoonIcon, PaletteIcon, PlugIcon, RefreshCwIcon, ServerIcon, SunIcon, UserIcon } from "lucide-react"
 import { useTheme } from "next-themes"
 import {
   ACCENTS,
@@ -40,7 +40,70 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 
+export type SettingsSectionId =
+  | "profile"
+  | "appearance"
+  | "notifications"
+  | "agents"
+  | "integrations"
+  | "keyboard"
+  | "data"
+
+export const DEFAULT_SETTINGS_SECTION: SettingsSectionId = "profile"
+
+export const SETTINGS_SECTIONS: readonly {
+  id: SettingsSectionId
+  label: string
+}[] = [
+  { id: "profile", label: "Profile" },
+  { id: "appearance", label: "Appearance" },
+  { id: "notifications", label: "Notifications" },
+  { id: "agents", label: "Agents & keys" },
+  { id: "integrations", label: "Integrations" },
+  { id: "keyboard", label: "Keyboard" },
+  { id: "data", label: "Data" },
+]
+
+const SETTINGS_SECTION_IDS = new Set<string>(SETTINGS_SECTIONS.map((s) => s.id))
+
+export function isSettingsSection(value: unknown): value is SettingsSectionId {
+  return typeof value === "string" && SETTINGS_SECTION_IDS.has(value)
+}
+
+export function normalizeSettingsSection(value: unknown): SettingsSectionId | undefined {
+  if (typeof value !== "string") return undefined
+  const normalized = value.trim().replace(/^#/, "").toLowerCase()
+  return isSettingsSection(normalized) ? normalized : undefined
+}
+
+export function validateSettingsSearch(search: Record<string, unknown>): { section?: SettingsSectionId } {
+  const section = normalizeSettingsSection(search.section)
+  return section ? { section } : {}
+}
+
+export function resolveSettingsSection(
+  sectionParam?: string | null,
+  hash?: string | null,
+): SettingsSectionId {
+  return (
+    normalizeSettingsSection(sectionParam) ??
+    normalizeSettingsSection(hash) ??
+    DEFAULT_SETTINGS_SECTION
+  )
+}
+
+const SECTION_ICONS: Record<SettingsSectionId, typeof UserIcon> = {
+  profile: UserIcon,
+  appearance: PaletteIcon,
+  notifications: BellIcon,
+  agents: BotIcon,
+  integrations: PlugIcon,
+  keyboard: KeyboardIcon,
+  data: DatabaseIcon,
+}
+
 export const Route = createFileRoute("/settings")({
+  validateSearch: validateSettingsSearch,
   component: SettingsPage,
 })
 
@@ -655,146 +718,296 @@ function OfflineSettingsCard() {
   )
 }
 
-function SettingsPage() {
+export function SettingsWorkspace({
+  activeSection,
+  onSelectSection,
+}: {
+  activeSection: SettingsSectionId
+  onSelectSection: (section: SettingsSectionId) => void
+}) {
   const [staleDays, setStaleDays] = React.useState("7")
   const [host, setHost] = React.useState("")
+  const tabRefs = React.useRef<Array<HTMLButtonElement | null>>([])
+
   React.useEffect(() => {
     setHost(window.location.host)
   }, [])
 
+  const onTabKeyDown = (index: number, e: React.KeyboardEvent<HTMLButtonElement>) => {
+    let nextIndex: number | null = null
+    if (e.key === "ArrowDown" || e.key === "ArrowRight") {
+      nextIndex = (index + 1) % SETTINGS_SECTIONS.length
+    } else if (e.key === "ArrowUp" || e.key === "ArrowLeft") {
+      nextIndex = (index - 1 + SETTINGS_SECTIONS.length) % SETTINGS_SECTIONS.length
+    } else if (e.key === "Home") {
+      nextIndex = 0
+    } else if (e.key === "End") {
+      nextIndex = SETTINGS_SECTIONS.length - 1
+    }
+    if (nextIndex === null) return
+    e.preventDefault()
+    const nextSection = SETTINGS_SECTIONS[nextIndex]
+    if (!nextSection) return
+    onSelectSection(nextSection.id)
+    tabRefs.current[nextIndex]?.focus()
+  }
+
+  return (
+    <div
+      data-slot="settings-workspace"
+      className="flex min-w-0 flex-col gap-6 md:grid md:grid-cols-[13rem_minmax(0,1fr)] md:items-start lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-8"
+    >
+      <nav aria-label="Settings sections" className="min-w-0 md:sticky md:top-20">
+        <div
+          role="tablist"
+          aria-label="Settings sections"
+          className="flex gap-1 overflow-x-auto border-b pb-2.5 md:flex-col md:overflow-visible md:border-b-0 md:pb-0"
+        >
+          {SETTINGS_SECTIONS.map((sec, index) => {
+            const Icon = SECTION_ICONS[sec.id]
+            const active = activeSection === sec.id
+            return (
+              <button
+                key={sec.id}
+                ref={(el) => {
+                  tabRefs.current[index] = el
+                }}
+                id={`settings-tab-${sec.id}`}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                aria-controls={`settings-panel-${sec.id}`}
+                tabIndex={active ? 0 : -1}
+                onClick={() => onSelectSection(sec.id)}
+                onKeyDown={(e) => onTabKeyDown(index, e)}
+                className={cn(
+                  "inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50 md:w-full md:justify-start",
+                  active
+                    ? "bg-accent text-foreground"
+                    : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                )}
+              >
+                <Icon className="size-4 shrink-0" />
+                <span>{sec.label}</span>
+              </button>
+            )
+          })}
+        </div>
+      </nav>
+
+      {/* Keep section panels mounted while hidden so in-progress form edits and token reveals survive switching tabs. */}
+      <div className="min-w-0">
+        <section
+          id="settings-panel-profile"
+          role="tabpanel"
+          aria-labelledby="settings-tab-profile"
+          hidden={activeSection !== "profile"}
+          className="space-y-6"
+        >
+          <ProfileCard />
+        </section>
+
+        <section
+          id="settings-panel-appearance"
+          role="tabpanel"
+          aria-labelledby="settings-tab-appearance"
+          hidden={activeSection !== "appearance"}
+          className="space-y-6"
+        >
+          <AppearanceCard />
+        </section>
+
+        <section
+          id="settings-panel-notifications"
+          role="tabpanel"
+          aria-labelledby="settings-tab-notifications"
+          hidden={activeSection !== "notifications"}
+          className="space-y-6"
+        >
+          <Card className="py-5 shadow-none">
+            <CardHeader className="px-4">
+              <CardTitle className="flex items-center gap-2 text-sm">
+                <BellIcon className="size-4 text-muted-foreground" />
+                Inbox & notifications
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="px-4">
+              <FieldGroup>
+                <NotificationsSection />
+                <FieldSeparator />
+                <Field orientation="horizontal">
+                  <FieldContent>
+                    <FieldLabel>Staleness threshold</FieldLabel>
+                    <FieldDescription>Flag older cards as Stale.</FieldDescription>
+                  </FieldContent>
+                  <Select value={staleDays} onValueChange={setStaleDays}>
+                    <SelectTrigger size="sm" className="w-40 shrink-0">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="3">3 days</SelectItem>
+                      <SelectItem value="7">7 days (default)</SelectItem>
+                      <SelectItem value="14">14 days</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </Field>
+              </FieldGroup>
+            </CardContent>
+          </Card>
+
+          <OfflineSettingsCard />
+        </section>
+
+        <section
+          id="settings-panel-agents"
+          role="tabpanel"
+          aria-labelledby="settings-tab-agents"
+          hidden={activeSection !== "agents"}
+          className="space-y-6"
+        >
+          <AgentsCard />
+          <DeliveryCard />
+        </section>
+
+        <section
+          id="settings-panel-integrations"
+          role="tabpanel"
+          aria-labelledby="settings-tab-integrations"
+          hidden={activeSection !== "integrations"}
+          className="space-y-6"
+        >
+          <WebhooksCard />
+
+          <Card className="py-5 shadow-none">
+            <CardHeader className="px-4">
+              <CardTitle className="flex items-center gap-2 text-sm">
+                <ServerIcon className="size-4 text-muted-foreground" />
+                Instance & wake receiver
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="px-4">
+              <dl className="grid grid-cols-1 gap-y-2.5 text-sm sm:grid-cols-[minmax(8rem,auto)_minmax(0,1fr)] sm:gap-x-4">
+                <div className="min-w-0 space-y-0.5 sm:contents">
+                  <dt className="text-xs text-muted-foreground sm:text-sm">Host</dt>
+                  <dd className="min-w-0 font-mono text-xs break-all">{host || "-"}</dd>
+                </div>
+                <div className="min-w-0 space-y-0.5 sm:contents">
+                  <dt className="text-xs text-muted-foreground sm:text-sm">Storage</dt>
+                  <dd className="inline-flex min-w-0 flex-wrap items-center gap-1.5 text-xs break-all">
+                    <DatabaseIcon className="size-3.5 text-muted-foreground" />
+                    SQLite (WAL) · <span className="font-mono">/data/confucius.db</span>
+                  </dd>
+                </div>
+                <div className="min-w-0 space-y-0.5 sm:contents">
+                  <dt className="text-xs text-muted-foreground sm:text-sm">Wake receiver</dt>
+                  <dd className="min-w-0 text-xs">Per agent, set in Agents & keys</dd>
+                </div>
+                <div className="min-w-0 space-y-0.5 sm:contents">
+                  <dt className="text-xs text-muted-foreground sm:text-sm">Schema version</dt>
+                  <dd>
+                    <Badge variant="outline" className="font-mono text-[11px]">
+                      v{SCHEMA_VERSION} (accepts N / N-1)
+                    </Badge>
+                  </dd>
+                </div>
+              </dl>
+            </CardContent>
+          </Card>
+
+          <Card className="py-5 shadow-none">
+            <CardHeader className="px-4">
+              <CardTitle className="text-sm">HTTP API contract</CardTitle>
+            </CardHeader>
+            <CardContent className="px-4">
+              <ul className="divide-y text-xs">
+                {ENDPOINTS.map(([method, path, desc]) => (
+                  <li key={path} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2">
+                    <span className="w-12 font-mono font-semibold text-primary">{method}</span>
+                    <code className="font-mono text-foreground">{path}</code>
+                    <span className="text-muted-foreground sm:ml-auto">{desc}</span>
+                  </li>
+                ))}
+              </ul>
+            </CardContent>
+          </Card>
+        </section>
+
+        <section
+          id="settings-panel-keyboard"
+          role="tabpanel"
+          aria-labelledby="settings-tab-keyboard"
+          hidden={activeSection !== "keyboard"}
+          className="space-y-6"
+        >
+          <Card className="py-5 shadow-none">
+            <CardHeader className="px-4">
+              <CardTitle className="flex items-center gap-2 text-sm">
+                <KeyboardIcon className="size-4 text-muted-foreground" />
+                Keyboard navigation
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="px-4">
+              <ul className="grid grid-cols-[minmax(0,1fr)] gap-x-8 divide-y text-xs sm:grid-cols-2">
+                {SHORTCUTS.map(([label, keys]) => (
+                  <li key={label} className="flex items-center justify-between gap-2 py-2">
+                    <span className="text-muted-foreground">{label}</span>
+                    <KbdGroup>
+                      {keys.map((k) =>
+                        k === "…" ? (
+                          <span key={k} className="text-muted-foreground">
+                            –
+                          </span>
+                        ) : (
+                          <Kbd key={k}>{k}</Kbd>
+                        ),
+                      )}
+                    </KbdGroup>
+                  </li>
+                ))}
+              </ul>
+            </CardContent>
+          </Card>
+        </section>
+
+        <section
+          id="settings-panel-data"
+          role="tabpanel"
+          aria-labelledby="settings-tab-data"
+          hidden={activeSection !== "data"}
+          className="space-y-6"
+        >
+          <BackupSection />
+          <div className="border-t pt-6">
+            <DangerZoneCard />
+          </div>
+        </section>
+      </div>
+    </div>
+  )
+}
+
+function SettingsPage() {
+  const { section: searchSection } = Route.useSearch()
+  const hash = useRouterState({ select: (s) => s.location.hash })
+  const navigate = useNavigate()
+  const activeSection = resolveSettingsSection(searchSection, hash)
+
+  const handleSelectSection = React.useCallback(
+    (next: SettingsSectionId) => {
+      void navigate({
+        to: "/settings",
+        search: next === DEFAULT_SETTINGS_SECTION ? {} : { section: next },
+        hash: "",
+        replace: true,
+      })
+    },
+    [navigate],
+  )
+
   return (
     <Page crumbs={[{ label: "Settings" }]}>
       <PageTitle title="Settings" />
-
-      <div className="max-w-3xl space-y-6">
-        <ProfileCard />
-        <AgentsCard />
-        <DeliveryCard />
-        <WebhooksCard />
-        <OfflineSettingsCard />
-        <AppearanceCard />
-
-        {/* Inbox rules & notifications */}
-        <Card className="py-5 shadow-none">
-          <CardHeader className="px-4">
-            <CardTitle className="flex items-center gap-2 text-sm">
-              <BellIcon className="size-4 text-muted-foreground" />
-              Inbox & notifications
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="px-4">
-            <FieldGroup>
-              <NotificationsSection />
-              <FieldSeparator />
-              <Field orientation="horizontal">
-                <FieldContent>
-                  <FieldLabel>Staleness threshold</FieldLabel>
-                  <FieldDescription>Flag older cards as Stale.</FieldDescription>
-                </FieldContent>
-                <Select value={staleDays} onValueChange={setStaleDays}>
-                  <SelectTrigger size="sm" className="w-40 shrink-0">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="3">3 days</SelectItem>
-                    <SelectItem value="7">7 days (default)</SelectItem>
-                    <SelectItem value="14">14 days</SelectItem>
-                  </SelectContent>
-                </Select>
-              </Field>
-            </FieldGroup>
-          </CardContent>
-        </Card>
-
-        {/* Keyboard navigation */}
-        <Card className="py-5 shadow-none">
-          <CardHeader className="px-4">
-            <CardTitle className="flex items-center gap-2 text-sm">
-              <KeyboardIcon className="size-4 text-muted-foreground" />
-              Keyboard navigation
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="px-4">
-            <ul className="grid grid-cols-[minmax(0,1fr)] gap-x-8 divide-y text-xs sm:grid-cols-2">
-              {SHORTCUTS.map(([label, keys]) => (
-                <li key={label} className="flex items-center justify-between gap-2 py-2">
-                  <span className="text-muted-foreground">{label}</span>
-                  <KbdGroup>
-                    {keys.map((k) =>
-                      k === "…" ? (
-                        <span key={k} className="text-muted-foreground">
-                          –
-                        </span>
-                      ) : (
-                        <Kbd key={k}>{k}</Kbd>
-                      ),
-                    )}
-                  </KbdGroup>
-                </li>
-              ))}
-            </ul>
-          </CardContent>
-        </Card>
-
-        {/* Hosting & wake receiver */}
-        <Card className="py-5 shadow-none">
-          <CardHeader className="px-4">
-            <CardTitle className="flex items-center gap-2 text-sm">
-              <ServerIcon className="size-4 text-muted-foreground" />
-              Instance & wake receiver
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="px-4">
-            <dl className="grid grid-cols-1 gap-y-2.5 text-sm sm:grid-cols-[minmax(8rem,auto)_minmax(0,1fr)] sm:gap-x-4">
-              <div className="min-w-0 space-y-0.5 sm:contents">
-                <dt className="text-xs text-muted-foreground sm:text-sm">Host</dt>
-                <dd className="min-w-0 font-mono text-xs break-all">{host || "-"}</dd>
-              </div>
-              <div className="min-w-0 space-y-0.5 sm:contents">
-                <dt className="text-xs text-muted-foreground sm:text-sm">Storage</dt>
-                <dd className="inline-flex min-w-0 flex-wrap items-center gap-1.5 text-xs break-all">
-                  <DatabaseIcon className="size-3.5 text-muted-foreground" />
-                  SQLite (WAL) · <span className="font-mono">/data/confucius.db</span>
-                </dd>
-              </div>
-              <div className="min-w-0 space-y-0.5 sm:contents">
-                <dt className="text-xs text-muted-foreground sm:text-sm">Wake receiver</dt>
-                <dd className="min-w-0 text-xs">Per agent, set in Agents</dd>
-              </div>
-              <div className="min-w-0 space-y-0.5 sm:contents">
-                <dt className="text-xs text-muted-foreground sm:text-sm">Schema version</dt>
-                <dd>
-                  <Badge variant="outline" className="font-mono text-[11px]">
-                    v{SCHEMA_VERSION} (accepts N / N-1)
-                  </Badge>
-                </dd>
-              </div>
-            </dl>
-          </CardContent>
-        </Card>
-
-        {/* API sketch */}
-        <Card className="py-5 shadow-none">
-          <CardHeader className="px-4">
-            <CardTitle className="text-sm">HTTP API contract</CardTitle>
-          </CardHeader>
-          <CardContent className="px-4">
-            <ul className="divide-y text-xs">
-              {ENDPOINTS.map(([method, path, desc]) => (
-                <li key={path} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2">
-                  <span className="w-12 font-mono font-semibold text-primary">{method}</span>
-                  <code className="font-mono text-foreground">{path}</code>
-                  <span className="text-muted-foreground sm:ml-auto">{desc}</span>
-                </li>
-              ))}
-            </ul>
-          </CardContent>
-        </Card>
-
-        <BackupSection />
-
-        <DangerZoneCard />
-      </div>
+      <SettingsWorkspace activeSection={activeSection} onSelectSection={handleSelectSection} />
     </Page>
   )
 }
