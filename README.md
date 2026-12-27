@@ -22,22 +22,29 @@ Landing page: [kyjus25.github.io/confucius](https://kyjus25.github.io/confucius/
 
 ## Screenshots
 
-Demo data, neutral names. Desktop and mobile, same instance.
+Demo data, neutral names. Desktop views from a single self-hosted instance.
 
-| Dashboard | Inbox |
+![Dashboard showing morning digest, urgent banner, stat cards, open decisions, and Your day](docs/assets/screenshots/dashboard.webp)
+
+| Composable dashboard: charts and stats | Composable dashboard: timelines, agenda, and progress |
 | --- | --- |
-| ![Dashboard, desktop](docs/assets/screenshots/dashboard.webp) | ![Inbox, desktop](docs/assets/screenshots/inbox.webp) |
-| ![Dashboard, mobile](docs/assets/screenshots/dashboard-mobile.webp) | ![Inbox, mobile](docs/assets/screenshots/inbox-mobile.webp) |
+| ![Dashboard widgets with full-width daily calories chart, two-thirds weight trend, and one-third daily steps stat](docs/assets/screenshots/dashboard-widgets.webp) | ![Dashboard widgets with home server timeline, upcoming shows and trips agenda, and a row of three stat and progress cards](docs/assets/screenshots/dashboard-widgets-2.webp) |
+
+| Inbox | Board |
+| --- | --- |
+| ![Inbox list grouped by Today and Needs review with intent, agent, and tag filters](docs/assets/screenshots/inbox.webp) | ![Board view with Needs review, Responded, Snoozed, and Done columns](docs/assets/screenshots/board.webp) |
 
 | Calendar | Agents |
 | --- | --- |
-| ![Calendar, desktop](docs/assets/screenshots/calendar.webp) | ![Agent directory, desktop](docs/assets/screenshots/agents.webp) |
-| ![Calendar, mobile](docs/assets/screenshots/calendar-mobile.webp) | ![Agent directory, mobile](docs/assets/screenshots/agents-mobile.webp) |
+| ![Calendar with month selector and chronological events linked to source cards](docs/assets/screenshots/calendar.webp) | ![Full-width agent directory with scopes, card counts, test push, and key actions](docs/assets/screenshots/agents.webp) |
 
-| Components | Search (Cmd-K) |
+| Component library | Search (Cmd-K) |
 | --- | --- |
-| ![Component library, desktop](docs/assets/screenshots/components.webp) | ![Search palette, desktop](docs/assets/screenshots/search.webp) |
-| ![Component library, mobile](docs/assets/screenshots/components-mobile.webp) | ![Search palette, mobile](docs/assets/screenshots/search-mobile.webp) |
+| ![Component library showing typed blocks and card best practices](docs/assets/screenshots/components.webp) | ![Cmd-K search palette filtering cards by query, intent, and status](docs/assets/screenshots/search.webp) |
+
+| Card detail drawer | Settings (themes and accents) |
+| --- | --- |
+| ![Card detail drawer with agent recommendation, structured details, and decision actions](docs/assets/screenshots/stepper.webp) | ![Settings with sub-navigation, light dark auto modes, 13 accent presets, and Custom picker](docs/assets/screenshots/settings.webp) |
 
 ## What you get
 
@@ -125,7 +132,7 @@ Agents enroll themselves with a single-use **enrollment token**:
 curl -X POST https://your-confucius-host/api/agents/enroll \
   -H "Content-Type: application/json" \
   -d '{
-    "name": "Dexter",
+    "name": "<your-agent-name>",
     "description": "Primary agent",
     "wakeUrl": "https://your-receiver-host/wake",
     "enrollmentToken": "<enrollment token>"
@@ -252,4 +259,4 @@ That builds the multi-arch image, publishes `1.0.0`, `1.0`, `1`, and `latest` ta
 
 ## Status
 
-In daily use as its author's decision inbox and life dashboard, deployed from GHCR to a Raspberry Pi. 410 tests. Roadmap: an MCP server wrapping the same service layer the REST routes use, so MCP tools and HTTP endpoints share one implementation. Not built yet; REST is the stable surface.
+In daily use as its author's decision inbox and life dashboard, deployed from GHCR to a Raspberry Pi. 450 tests. Roadmap: an MCP server wrapping the same service layer the REST routes use, so MCP tools and HTTP endpoints share one implementation. Not built yet; REST is the stable surface.
