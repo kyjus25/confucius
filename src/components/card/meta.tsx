@@ -1,5 +1,6 @@
 import {
   AlertCircleIcon,
+  BanIcon,
   CheckCheckIcon,
   CheckIcon,
   CircleDashedIcon,
@@ -18,10 +19,11 @@ import {
   XIcon,
   ZapIcon,
 } from "lucide-react"
-import type { AgentId, Card, CardIntent, DeliveryStatus, Resolution, Urgency } from "@/lib/types"
+import type { AgentId, Card, CardIntent, CardStatus, DeliveryStatus, Resolution, Urgency } from "@/lib/types"
 import { agentInitials, agentName, initialsOf } from "@/lib/agents"
 import { deadlineLabel, deadlineTone, eventLabel, nextCalendarEvent } from "@/lib/format"
 import { expiredLabel, isExpired } from "@/lib/expiry"
+import { getOpenBlockers, isTerminalStatus } from "@/lib/relations"
 import { cn } from "@/lib/utils"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { useAgents, useLiveStatus, useMe, type LiveStatus } from "@/lib/queries"
@@ -227,6 +229,56 @@ export function DeadlineChip({ card, className }: { card: Card; className?: stri
     >
       <AlarmClockIcon className="size-3" />
       {deadlineLabel(card.deadline)}
+    </Badge>
+  )
+}
+
+export function BlockedChip({
+  card,
+  cardsById,
+  className,
+}: {
+  card: Pick<Card, "status" | "relations" | "relation_targets">
+  cardsById?: ReadonlyMap<string, Pick<Card, "id" | "title" | "status" | "intent" | "urgency">>
+  className?: string
+}) {
+  if (isTerminalStatus(card.status)) return null
+  const blockers = getOpenBlockers(card, cardsById)
+  if (blockers.length === 0) return null
+  return (
+    <Badge
+      variant="outline"
+      title={`Blocked by: ${blockers.map((b) => b.title).join(", ")}`}
+      className={cn(
+        "gap-1 border-warning/40 bg-warning/10 font-medium text-warning",
+        className,
+      )}
+    >
+      <BanIcon className="size-3" />
+      Blocked
+    </Badge>
+  )
+}
+
+const cardStatusMeta: Record<CardStatus, { label: string; cls: string }> = {
+  open: { label: "Open", cls: "border-primary/25 bg-primary/8 text-primary" },
+  responded: { label: "Responded", cls: "border-success/30 bg-success/10 text-success" },
+  snoozed: { label: "Snoozed", cls: "border-border bg-muted/60 text-muted-foreground" },
+  done: { label: "Done", cls: "border-success/25 bg-success/10 text-success" },
+  resolved: { label: "Resolved", cls: "border-info/25 bg-info/10 text-info" },
+  dismissed: { label: "Dismissed", cls: "border-border bg-muted/60 text-muted-foreground" },
+  acknowledged: { label: "Acknowledged", cls: "border-border bg-muted/60 text-muted-foreground" },
+  withdrawn: { label: "Withdrawn", cls: "border-border bg-muted/60 text-muted-foreground" },
+}
+
+export function CardStatusChip({ status, className }: { status: CardStatus | string; className?: string }) {
+  const m = (cardStatusMeta as Record<string, { label: string; cls: string }>)[status] ?? {
+    label: typeof status === "string" && status ? status : "Unknown",
+    cls: "border-border bg-muted/60 text-muted-foreground",
+  }
+  return (
+    <Badge variant="outline" className={cn("h-5 shrink-0 px-1.5 text-[10px] font-medium", m.cls, className)}>
+      {m.label}
     </Badge>
   )
 }

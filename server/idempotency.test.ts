@@ -131,8 +131,8 @@ describe("canonicalJson and hashIdempotencyPayload", () => {
 })
 
 describe("schema migration & cleanup", () => {
-  test("schema v11 creates idempotency_keys, upgrades v10 databases in place, and is idempotent on re-run", () => {
-    expect(DB_SCHEMA_VERSION).toBe(11)
+  test("schema v11+ creates idempotency_keys, upgrades v10 databases in place, and is idempotent on re-run", () => {
+    expect(DB_SCHEMA_VERSION).toBeGreaterThanOrEqual(11)
     const upgradePath = join(tempDir, "upgrade-v10.db")
     resetDbForTest()
     process.env.CONFUCIUS_DB_PATH = upgradePath
@@ -156,7 +156,7 @@ describe("schema migration & cleanup", () => {
     const index = migrated
       .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_idempotency_keys_created'")
       .get() as { name: string } | null
-    expect(version.value).toBe("11")
+    expect(version.value).toBe(String(DB_SCHEMA_VERSION))
     expect(table?.name).toBe("idempotency_keys")
     expect(index?.name).toBe("idx_idempotency_keys_created")
     const agentCount = (migrated.prepare("SELECT COUNT(*) AS n FROM agents").get() as { n: number }).n
@@ -178,7 +178,7 @@ describe("schema migration & cleanup", () => {
     const keptRow = rerun.prepare("SELECT key FROM idempotency_keys WHERE key = 'idem-rerun-key'").get() as {
       key: string
     } | null
-    expect(versionAfterRerun.value).toBe("11")
+    expect(versionAfterRerun.value).toBe(String(DB_SCHEMA_VERSION))
     expect(keptRow?.key).toBe("idem-rerun-key")
 
     // Legacy v6 -> v11 upgrade also succeeds cleanly
@@ -196,7 +196,7 @@ describe("schema migration & cleanup", () => {
     const legacyTable = legacyMigrated
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'idempotency_keys'")
       .get() as { name: string } | null
-    expect(legacyVersion.value).toBe("11")
+    expect(legacyVersion.value).toBe(String(DB_SCHEMA_VERSION))
     expect(legacyTable?.name).toBe("idempotency_keys")
 
     // Restore main test DB

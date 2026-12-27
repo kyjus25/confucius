@@ -65,6 +65,7 @@ function sampleCard(overrides: Partial<Card> = {}): Card {
     dedupe_key: "deploy-2-4",
     links: [],
     relates_to: [],
+    relations: [],
     components: [],
     questions: [],
     responses: [],

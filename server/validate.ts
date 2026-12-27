@@ -71,6 +71,9 @@ import {
   QUOTE_BODY_MAX_CHARS,
   QUOTE_SOURCE_HREF_MAX_CHARS,
   QUOTE_SOURCE_LABEL_MAX_CHARS,
+  RELATION_CARD_ID_MAX_CHARS,
+  RELATION_KINDS,
+  RELATIONS_MAX_ITEMS,
   SCHEMA_VERSION,
   STEPS_DETAIL_MAX_CHARS,
   STEPS_MAX_ITEMS,
@@ -92,6 +95,7 @@ import {
   type CalendarBlockDay,
   type CalendarTone,
   type Card,
+  type CardRelationInput,
   type ContentBlock,
   type DiffLine,
   type DiffLineKind,
@@ -106,6 +110,7 @@ import {
   type PollOption,
   type PollSubmissionPayload,
   type Question,
+  type RelationKind,
   type StepStatus,
   type Tone,
 } from "../src/lib/types"
@@ -170,6 +175,9 @@ export {
   QUOTE_BODY_MAX_CHARS,
   QUOTE_SOURCE_HREF_MAX_CHARS,
   QUOTE_SOURCE_LABEL_MAX_CHARS,
+  RELATION_CARD_ID_MAX_CHARS,
+  RELATION_KINDS,
+  RELATIONS_MAX_ITEMS,
   STEPS_DETAIL_MAX_CHARS,
   STEPS_MAX_ITEMS,
   STEPS_TITLE_MAX_CHARS,
@@ -223,6 +231,50 @@ function stringArray(body: Record<string, unknown>, field: string): string[] {
   if (v === undefined || v === null) return []
   if (!Array.isArray(v) || v.some((x) => typeof x !== "string")) throw badRequest(`Field ${field} must be an array of strings`)
   return v as string[]
+}
+
+export function assertNoSelfRelations(cardId: string, relations: readonly CardRelationInput[]): void {
+  const id = cardId.trim()
+  if (!id) return
+  for (let i = 0; i < relations.length; i++) {
+    if (relations[i].card_id === id) {
+      throw badRequest(`relations[${i}]: card cannot relate to itself ("${id}")`)
+    }
+  }
+}
+
+/** Validate declared card-to-card relations. Unknown target card_ids are
+ * allowed (agents may push cards before targets exist; UI renders missing
+ * targets gracefully). Self-relations are rejected, duplicates are deduped,
+ * unknown keys are rejected, and entries are capped at RELATIONS_MAX_ITEMS. */
+export function validateRelations(raw: unknown, opts?: { selfCardId?: string }): CardRelationInput[] {
+  if (raw === undefined || raw === null) return []
+  if (!Array.isArray(raw)) throw badRequest("Field relations must be an array")
+  if (raw.length > RELATIONS_MAX_ITEMS) {
+    throw badRequest(`Field relations may have at most ${RELATIONS_MAX_ITEMS} entries (got ${raw.length})`)
+  }
+  const selfId = opts?.selfCardId?.trim() || undefined
+  const seen = new Set<string>()
+  const out: CardRelationInput[] = []
+  for (let i = 0; i < raw.length; i++) {
+    const item = raw[i]
+    const itemPath = `relations[${i}]`
+    if (!isRecord(item)) throw badRequest(`${itemPath} must be an object with card_id and kind`)
+    rejectUnknownKeys(item, ["card_id", "kind"], itemPath)
+    const card_id = reqBoundedString(item, "card_id", RELATION_CARD_ID_MAX_CHARS, itemPath)
+    if (typeof item.kind !== "string" || !(RELATION_KINDS as readonly string[]).includes(item.kind)) {
+      throw badRequest(`${itemPath}: kind must be one of: ${RELATION_KINDS.join(", ")}`)
+    }
+    const kind = item.kind as RelationKind
+    if (selfId && card_id === selfId) {
+      throw badRequest(`${itemPath}: card cannot relate to itself ("${selfId}")`)
+    }
+    const key = `${card_id}:${kind}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push({ card_id, kind })
+  }
+  return out
 }
 
 function linkArray(body: Record<string, unknown>, field: string): Card["links"] {
@@ -1380,6 +1432,7 @@ export interface PushPayload {
   change_note?: string
   links: Card["links"]
   relates_to: Card["relates_to"]
+  relations: CardRelationInput[]
   components: Block[]
   questions: Question[]
   provenance?: Card["provenance"]
@@ -1429,6 +1482,7 @@ export function validatePush(body: Record<string, unknown>): PushPayload {
     change_note: optString(body, "change_note"),
     links: linkArray(body, "links"),
     relates_to: linkArray(body, "relates_to"),
+    relations: validateRelations(body.relations),
     components: validateBlocks(body.components),
     questions: validateQuestionsForSeverity(body),
     provenance,
@@ -1438,7 +1492,7 @@ export function validatePush(body: Record<string, unknown>): PushPayload {
 }
 
 /** PATCH /api/cards/:id body: subset of push fields + change_note. */
-export function validatePatch(body: Record<string, unknown>): Partial<PushPayload> & { change_note?: string } {
+export function validatePatch(body: Record<string, unknown>, cardId?: string): Partial<PushPayload> & { change_note?: string } {
   const patch: Partial<PushPayload> & { change_note?: string } = {}
   const maybe = <K extends keyof PushPayload>(key: K, value: PushPayload[K] | undefined) => {
     if (value !== undefined) patch[key] = value
@@ -1452,6 +1506,7 @@ export function validatePatch(body: Record<string, unknown>): Partial<PushPayloa
   if (body.questions !== undefined) maybe("questions", validateQuestions(body.questions))
   if (body.links !== undefined) maybe("links", linkArray(body, "links"))
   if (body.relates_to !== undefined) maybe("relates_to", linkArray(body, "relates_to"))
+  if (body.relations !== undefined) maybe("relations", validateRelations(body.relations, { selfCardId: cardId }))
   for (const f of ["short_title", "recommendation", "waiting_on"] as const)
     if (body[f] !== undefined) maybe(f, optString(body, f))
   for (const f of ["expires_at", "deadline", "event_at", "event_end"] as const)

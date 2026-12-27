@@ -89,6 +89,7 @@ describe("command-menu search helpers and rendering", () => {
       dedupe_key: "nw-quota",
       links: [],
       relates_to: [],
+      relations: [],
       components: [],
       questions: [],
       responses: [],

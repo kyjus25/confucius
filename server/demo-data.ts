@@ -39,6 +39,7 @@ function card(seed: Seed): Card {
     dedupe_key: seed.id,
     links: [],
     relates_to: [],
+    relations: [],
     components: [],
     questions: [],
     responses: [],

@@ -48,6 +48,8 @@ import {
   QUOTE_AUTHOR_MAX_CHARS,
   QUOTE_BODY_MAX_CHARS,
   QUOTE_SOURCE_LABEL_MAX_CHARS,
+  RELATION_CARD_ID_MAX_CHARS,
+  RELATIONS_MAX_ITEMS,
   STEPS_DETAIL_MAX_CHARS,
   STEPS_MAX_ITEMS,
   STEPS_TITLE_MAX_CHARS,
@@ -55,6 +57,7 @@ import {
   WEBHOOK_LABEL_MAX_CHARS,
   WEBHOOK_MAX_EVENTS,
   WEBHOOK_URL_MAX_CHARS,
+  assertNoSelfRelations,
   extractIdempotencyKey,
   findInteractiveBlock,
   isValidIsoDateOnly,
@@ -65,6 +68,7 @@ import {
   validatePatch,
   validatePollSubmission,
   validatePush,
+  validateRelations,
   validateWebhookCreate,
   validateWebhookPatch,
   validateWebhookUrl,
@@ -1817,5 +1821,82 @@ describe("idempotency key validation", () => {
     })
     expect(pushed.provided).not.toContain("idempotency_key")
     expect(pushed.provided).toContain("title")
+  })
+})
+
+describe("validateRelations", () => {
+  test("accepts valid kinds, trims card_id, allows unknown target ids, and dedupes duplicates", () => {
+    const out = validateRelations([
+      { card_id: "  card-b  ", kind: "blocked_by" },
+      { card_id: "card-b", kind: "blocked_by" },
+      { card_id: "card-c", kind: "blocks" },
+      { card_id: "future-unpushed-id", kind: "related" },
+      { card_id: "card-b", kind: "related" },
+    ])
+    expect(out).toEqual([
+      { card_id: "card-b", kind: "blocked_by" },
+      { card_id: "card-c", kind: "blocks" },
+      { card_id: "future-unpushed-id", kind: "related" },
+      { card_id: "card-b", kind: "related" },
+    ])
+    expect(validateRelations(undefined)).toEqual([])
+    expect(validateRelations(null)).toEqual([])
+  })
+
+  test("rejects self-relations on validateRelations, assertNoSelfRelations, and validatePatch", () => {
+    expect(() =>
+      validateRelations([{ card_id: "card-a", kind: "blocked_by" }], { selfCardId: "card-a" }),
+    ).toThrow(/cannot relate to itself/i)
+    expect(() =>
+      assertNoSelfRelations("card-a", [{ card_id: "card-a", kind: "related" }]),
+    ).toThrow(/cannot relate to itself/i)
+    expect(() =>
+      validatePatch({ relations: [{ card_id: "card-a", kind: "blocks" }] }, "card-a"),
+    ).toThrow(/cannot relate to itself/i)
+  })
+
+  test("enforces cap of 20 relations", () => {
+    const atCap = Array.from({ length: RELATIONS_MAX_ITEMS }, (_, i) => ({
+      card_id: `card-${i}`,
+      kind: "related",
+    }))
+    expect(validateRelations(atCap)).toHaveLength(RELATIONS_MAX_ITEMS)
+
+    const overCap = [...atCap, { card_id: "card-overflow", kind: "related" }]
+    expect(() => validateRelations(overCap)).toThrow(/at most 20/i)
+  })
+
+  test("rejects bad kind, unknown keys, missing/overlong card_id, and non-array payloads", () => {
+    expect(() => validateRelations("card-b")).toThrow(/must be an array/i)
+    expect(() => validateRelations(["card-b"])).toThrow(/must be an object/i)
+    expect(() => validateRelations([{ card_id: "card-b", kind: "depends_on" }])).toThrow(
+      /kind must be one of: blocked_by, blocks, related/i,
+    )
+    expect(() => validateRelations([{ card_id: "card-b", kind: "related", derived: true }])).toThrow(
+      /unknown field/i,
+    )
+    expect(() => validateRelations([{ card_id: "   ", kind: "related" }])).toThrow(/card_id/i)
+    expect(() =>
+      validateRelations([{ card_id: "x".repeat(RELATION_CARD_ID_MAX_CHARS + 1), kind: "related" }]),
+    ).toThrow(/at most/i)
+  })
+
+  test("integrates with validatePush and validatePatch", () => {
+    const pushed = validatePush({
+      dedupe_key: "rel-push",
+      title: "Deploy Northwind API",
+      summary: "Waiting on schema migration.",
+      relations: [
+        { card_id: "card-mig", kind: "blocked_by" },
+        { card_id: "card-mig", kind: "blocked_by" },
+      ],
+    })
+    expect(pushed.relations).toEqual([{ card_id: "card-mig", kind: "blocked_by" }])
+
+    const patched = validatePatch({ relations: [{ card_id: "card-other", kind: "blocks" }] }, "card-self")
+    expect(patched.relations).toEqual([{ card_id: "card-other", kind: "blocks" }])
+
+    const untouched = validatePatch({ title: "Renamed" }, "card-self")
+    expect(untouched.relations).toBeUndefined()
   })
 })

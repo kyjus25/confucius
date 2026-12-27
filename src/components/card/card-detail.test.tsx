@@ -53,6 +53,7 @@ function makeCard(overrides: Partial<Card> = {}): Card {
     ],
     links: [{ label: "Clinic portal", href: "https://example.com/clinic", kind: "doc" }],
     relates_to: [{ label: "Insurance check", href: "/cards/card-ins-2", kind: "ticket" }],
+    relations: [],
     chat: [
       { id: "m-1", from: "aria", at: "2026-12-26T10:05:00.000Z", body: "Should I book this slot?" },
       { id: "m-2", from: "owner", at: "2026-12-26T10:06:00.000Z", body: "Checking my afternoon." },
@@ -117,11 +118,25 @@ describe("getCardDetailCounts", () => {
       attachments: [],
       links: [],
       relates_to: [],
+      relations: [],
       events: [],
     })
     expect(getCardDetailCounts(card)).toEqual({
       thread: 0,
       details: 0,
+    })
+  })
+
+  test("includes card relations in details tab count", () => {
+    const card = makeCard({
+      relations: [
+        { card_id: "card-b", kind: "blocked_by" },
+        { card_id: "card-c", kind: "related" },
+      ],
+    })
+    expect(getCardDetailCounts(card)).toEqual({
+      thread: 2,
+      details: 6,
     })
   })
 })
@@ -211,5 +226,40 @@ describe("CardDetailContent shared tabbed workspace", () => {
     const corruptHtml = await renderCardDetail(corruptExpired, "page")
     expect(corruptHtml).toContain(corruptExpired.title)
     expect(corruptHtml).not.toContain("Decision window lapsed")
+  })
+
+  test("shows Blocked chip in detail header when an open blocker exists and hides it once resolved", async () => {
+    const blockedCard = makeCard({
+      relations: [{ card_id: "card-blocker", kind: "blocked_by" }],
+      relation_targets: {
+        "card-blocker": {
+          id: "card-blocker",
+          title: "Run Northwind DB migration",
+          status: "open",
+          intent: "act",
+          urgency: "today",
+        },
+      },
+    })
+    const unblockedCard = makeCard({
+      relations: [{ card_id: "card-blocker", kind: "blocked_by" }],
+      relation_targets: {
+        "card-blocker": {
+          id: "card-blocker",
+          title: "Run Northwind DB migration",
+          status: "done",
+          intent: "act",
+          urgency: "today",
+        },
+      },
+    })
+
+    const [blockedHtml, unblockedHtml] = await Promise.all([
+      renderCardDetail(blockedCard, "drawer"),
+      renderCardDetail(unblockedCard, "drawer"),
+    ])
+
+    expect(blockedHtml).toContain("Blocked")
+    expect(unblockedHtml).not.toContain(">Blocked<")
   })
 })

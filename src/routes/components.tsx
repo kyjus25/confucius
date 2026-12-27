@@ -31,7 +31,8 @@ import { ago, daysAgo, fromNow, hoursAgo } from "@/lib/format"
 import { Page, PageTitle, SectionHeading } from "@/components/page"
 import { BlockView, type BlockContext } from "@/components/blocks/blocks"
 import { DashboardCard } from "@/components/card/dashboard-card"
-import { DeliveryBadge, ExpiredChip, IntentBadge, ResolutionBadge, deliveryMeta } from "@/components/card/meta"
+import { BlockedChip, DeliveryBadge, ExpiredChip, IntentBadge, ResolutionBadge, deliveryMeta } from "@/components/card/meta"
+import { CardRelationsSection } from "@/components/card/card-relations"
 import { DismissButton, OptionButtons, SnoozeMenu, StatusCheckButton } from "@/components/card/actions"
 import { Card as UiCard, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -589,6 +590,7 @@ const SAMPLE_OPTION_CARD: Card = {
   dedupe_key: "demo-options",
   links: [],
   relates_to: [],
+  relations: [],
   components: [],
   questions: [
     {
@@ -662,6 +664,93 @@ const SAMPLE_STEPPER_CARD: Card = {
       ],
     },
   ],
+}
+
+const SAMPLE_RELATION_CARDS: Card[] = [
+  {
+    ...SAMPLE_OPTION_CARD,
+    id: "demo-rel-root",
+    dedupe_key: "demo-rel-root",
+    source_agent: "sage",
+    intent: "act",
+    status: "open",
+    title: "Provision Northwind read replica",
+    summary: "Replica must be online before running migration.",
+    relations: [],
+  },
+  {
+    ...SAMPLE_OPTION_CARD,
+    id: "demo-rel-mid",
+    dedupe_key: "demo-rel-mid",
+    source_agent: "atlas",
+    intent: "decide",
+    status: "responded",
+    title: "Run Northwind schema migration",
+    summary: "Waiting for replica provisioning to complete.",
+    relations: [{ card_id: "demo-rel-root", kind: "blocked_by" }],
+  },
+  {
+    ...SAMPLE_OPTION_CARD,
+    id: "demo-rel-down",
+    dedupe_key: "demo-rel-down",
+    source_agent: "wren",
+    intent: "act",
+    status: "open",
+    title: "Enable Relay webhook consumer",
+    summary: "Turns on webhook traffic after API deploy.",
+    relations: [],
+  },
+  {
+    ...SAMPLE_OPTION_CARD,
+    id: "demo-rel-peer",
+    dedupe_key: "demo-rel-peer",
+    source_agent: "orin",
+    intent: "track",
+    status: "done",
+    title: "Northwind rollout checklist",
+    summary: "Pre-flight checks complete.",
+    relations: [],
+  },
+]
+
+const SAMPLE_RELATION_CARD: Card = {
+  ...SAMPLE_OPTION_CARD,
+  id: "demo-rel-focus",
+  dedupe_key: "demo-rel-focus",
+  source_agent: "sage",
+  intent: "decide",
+  status: "open",
+  title: "Deploy Northwind API v2",
+  summary: "Blocked on schema migration and replica readiness.",
+  relations: [
+    { card_id: "demo-rel-mid", kind: "blocked_by" },
+    { card_id: "demo-rel-down", kind: "blocks" },
+    { card_id: "demo-rel-peer", kind: "related" },
+    { card_id: "demo-rel-pending", kind: "related" },
+  ],
+  relation_targets: {
+    "demo-rel-mid": {
+      id: "demo-rel-mid",
+      title: "Run Northwind schema migration",
+      status: "responded",
+      intent: "decide",
+      urgency: "today",
+    },
+    "demo-rel-down": {
+      id: "demo-rel-down",
+      title: "Enable Relay webhook consumer",
+      status: "open",
+      intent: "act",
+      urgency: "today",
+    },
+    "demo-rel-peer": {
+      id: "demo-rel-peer",
+      title: "Northwind rollout checklist",
+      status: "done",
+      intent: "track",
+      urgency: "normal",
+    },
+  },
 }
 
 function BlockShowcase({ name, purpose, block }: { name: string; purpose: string; block: Block }) {
@@ -843,6 +932,7 @@ function ComponentsPage() {
               <IntentBadge intent="know" />
               <IntentBadge intent="track" />
               <span className="text-muted-foreground">·</span>
+              <BlockedChip card={SAMPLE_RELATION_CARD} />
               <Badge variant="outline" className="gap-1 border-warning/40 text-warning">
                 <HourglassIcon className="size-3" />
                 Stale (&gt;7d)
@@ -852,6 +942,22 @@ function ComponentsPage() {
                 <EyeIcon className="size-3" />
                 FYI
               </Badge>
+            </CardContent>
+          </UiCard>
+
+          <UiCard className="py-5 shadow-none">
+            <CardHeader className="px-4">
+              <CardTitle className="text-sm">Card relations & dependency chain</CardTitle>
+              <CardDescription className="text-xs">
+                <code>relations: [...]</code> with grouped links, indented blocker chains, and missing-target fallback.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="px-4">
+              <CardRelationsSection
+                card={SAMPLE_RELATION_CARD}
+                allCards={[SAMPLE_RELATION_CARD, ...SAMPLE_RELATION_CARDS]}
+                onOpenCard={(id) => toast(`Open card ${id}`)}
+              />
             </CardContent>
           </UiCard>
         </TabsContent>

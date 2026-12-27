@@ -285,7 +285,7 @@ export function exportJsonBackup(opts: ExportJsonOptions = {}): BackupJsonEnvelo
       `SELECT id, schema_version, created_at, updated_at, expires_at, deadline,
               source_agent, intent, title, short_title, summary, recommendation,
               waiting_on, urgency, tags, status, snoozed_until, dedupe_key,
-              change_note, links, relates_to, components, questions, provenance,
+              change_note, links, relates_to, relations, components, questions, provenance,
               history_summary, resolution
          FROM cards ORDER BY created_at, id`,
     )
@@ -1471,9 +1471,9 @@ function executeJsonRestore(bytes: Uint8Array, hooks?: BackupImportHooks): Backu
           id, schema_version, created_at, updated_at, expires_at, deadline,
           source_agent, intent, title, short_title, summary, recommendation,
           waiting_on, urgency, tags, status, snoozed_until, dedupe_key,
-          change_note, links, relates_to, components, questions, provenance,
+          change_note, links, relates_to, relations, components, questions, provenance,
           history_summary, resolution
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       for (let i = 0; i < tables.cards.length; i++) {
         const c = tables.cards[i] as unknown
@@ -1502,6 +1502,7 @@ function executeJsonRestore(bytes: Uint8Array, hooks?: BackupImportHooks): Backu
           optStr(c.change_note, `cards[${i}].change_note`),
           jsonTextCol(c.links, "[]", `cards[${i}].links`),
           jsonTextCol(c.relates_to, "[]", `cards[${i}].relates_to`),
+          jsonTextCol(c.relations, "[]", `cards[${i}].relations`),
           jsonTextCol(c.components, "[]", `cards[${i}].components`),
           jsonTextCol(c.questions, "[]", `cards[${i}].questions`),
           jsonTextCol(c.provenance, "{}", `cards[${i}].provenance`),

@@ -19,6 +19,7 @@ import {
   ZapIcon,
 } from "lucide-react"
 import { groupInbox, inboxViewMeta, isExpired, isInboxView, isOpen, isSnoozeOverdue, type InboxView } from "@/lib/selectors"
+import { isCardBlocked, isTerminalStatus } from "@/lib/relations"
 import { useAgents, useCards, useCheckStatus, useSnooze, useUnsnooze } from "@/lib/queries"
 import type { AgentId, Card, CardIntent, Urgency } from "@/lib/types"
 import { agentName } from "@/lib/agents"
@@ -28,7 +29,7 @@ import { Page, PageTitle, SectionHeading } from "@/components/page"
 import { CardList, CardRow } from "@/components/card/card-row"
 import { preloadCardDrawer, useCardDrawer } from "@/components/card/card-drawer"
 import { BoardCardSkeleton, CardRowsSkeleton } from "@/components/skeletons"
-import { AgentAvatar, DeadlineChip, EventChip, ExpiredChip, intentMeta, StatusBadge, Tag, UrgencyDot } from "@/components/card/meta"
+import { AgentAvatar, BlockedChip, DeadlineChip, EventChip, ExpiredChip, intentMeta, StatusBadge, Tag, UrgencyDot } from "@/components/card/meta"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
@@ -344,6 +345,7 @@ function InboxPage() {
   const renderBoardCard = (c: Card) => {
     const KindIcon = intentMeta[c.intent].icon
     const isUrgent = c.urgency === "urgent" && c.status === "open"
+    const isBlocked = !isTerminalStatus(c.status) && isCardBlocked(c)
     return (
       <button
         key={c.id}
@@ -369,7 +371,7 @@ function InboxPage() {
           </span>
           <span className="min-w-0 flex-1 text-[13.5px] leading-snug font-medium text-foreground">{boardTitle(c)}</span>
         </span>
-        {(c.tags.length > 0 || isUrgent || isExpired(c) || c.deadline || (c.events?.length ?? 0) > 0) && (
+        {(c.tags.length > 0 || isUrgent || isExpired(c) || isBlocked || c.deadline || (c.events?.length ?? 0) > 0) && (
           <span className="mt-2 flex flex-wrap items-center gap-1 pl-4">
             {isUrgent && (
               <Badge variant="outline" className="h-4.5 gap-0.5 border-destructive/30 bg-destructive/10 px-1.5 text-[10px] font-medium text-destructive">
@@ -378,6 +380,7 @@ function InboxPage() {
               </Badge>
             )}
             <ExpiredChip card={c} className="h-4.5 px-1.5 text-[10px]" />
+            <BlockedChip card={c} className="h-4.5 px-1.5 text-[10px]" />
             <EventChip card={c} className="h-4.5 px-1.5 text-[10px]" />
             <DeadlineChip card={c} className="h-4.5 px-1.5 text-[10px]" />
             {c.tags.slice(0, 2).map((t) => (

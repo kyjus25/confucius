@@ -32,6 +32,7 @@ function makeCard(overrides: Partial<Card> = {}): Card {
     dedupe_key: "northwind-quote",
     links: [],
     relates_to: [],
+    relations: [],
     components: [],
     questions: [],
     responses: [],

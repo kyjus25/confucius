@@ -32,6 +32,7 @@ const payload = (title: string, dedupe_key: string, extra: Record<string, unknow
     tags: [],
     links: [],
     relates_to: [],
+    relations: [],
     components: [],
     questions: [
       {
