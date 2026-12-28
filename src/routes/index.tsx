@@ -66,7 +66,7 @@ function Home() {
   const dashboardTabs = React.useMemo(() => groupDashboardSections(otherDash), [otherDash])
   const pending = cards.filter((c) => c.decision && ["retrying", "failed"].includes(c.decision.delivery))
 
-  // If the URL points at a section that disappeared (e.g. closed via SSE), clear ?tab back to Overview.
+  // If the URL points at a section that disappeared (e.g. closed via SSE), clear ?tab back to Work.
   React.useEffect(() => {
     if (isPending || !search.tab) return
     const target = search.tab.toLowerCase()

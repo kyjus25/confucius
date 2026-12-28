@@ -889,7 +889,7 @@ Optional \`dashboard\` field on \`POST /api/cards\` and \`PATCH /api/cards/{id}\
 - \`section\`: optional single-line string (trimmed, max 24 chars) naming a
   broad Dashboard tab (for example \`Money\`, \`Health\`, \`Trips\`, \`People\`,
   \`Home\`, \`Goals\`). Omit \`section\` to place the card on the default
-  **Overview** view.
+  **Work** view.
 - \`span\`: \`full\` (6/6), \`two-thirds\` (4/6), \`half\` (3/6), \`third\` (2/6).
   There is no quarter span; stat rows are three \`third\` cards across (the
   top summary strip is built-in app chrome, not an agent span). Mix spans
@@ -908,8 +908,8 @@ Optional \`dashboard\` field on \`POST /api/cards\` and \`PATCH /api/cards/{id}\
 
 Tabbing is **optional**: you choose whether to use sections at all.
 
-- **No section = Overview.** Cards without \`dashboard.section\` land on the
-  default **Overview** view. If no open \`track\` card declares a \`section\`,
+- **No section = Work.** Cards without \`dashboard.section\` land on the
+  default **Work** view. If no open \`track\` card declares a \`section\`,
   the Dashboard renders as a single untabbed grid with no tab bar.
 - **Keep tabs broad, never per-card or per-topic.** If you use tabs, group
   cards into wide life areas like \`Money\`, \`Health\`, \`Trips\`, \`People\`,
@@ -919,10 +919,10 @@ Tabbing is **optional**: you choose whether to use sections at all.
   section tab as you want, using the exact same \`span\`, \`widget\`, and
   \`order\` composition as an untabbed dashboard.
 - **Only create a section when there is enough to fill it.** A single card
-  does not need its own tab; keep it on Overview until a broad area has
+  does not need its own tab; keep it on Work until a broad area has
   multiple related trackers. Empty sections never appear because tabs are
   derived from open track cards.
-- **Ordering:** Overview comes first (whenever unsectioned cards exist),
+- **Ordering:** Work comes first (whenever unsectioned cards exist),
   followed by named sections sorted by the lowest \`dashboard.order\` in
   each section, then alphabetically by section name.
 

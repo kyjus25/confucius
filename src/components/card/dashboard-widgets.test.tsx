@@ -295,7 +295,7 @@ describe("DashboardSection tab bar rendering", () => {
     expect(html).not.toContain("—")
   })
 
-  test("renders Overview + ordered section tabs with horizontal mobile scroll and switches visible cards cleanly", async () => {
+  test("renders Work + ordered section tabs with horizontal mobile scroll and switches visible cards cleanly", async () => {
     const cards = [
       makeCard({ id: "ov-1", title: "Reading list", dashboard: { span: "third", order: 5 } }),
       makeCard({ id: "h-1", title: "Daily calories", dashboard: { section: "Health", span: "full", order: 1 } }),
@@ -310,14 +310,14 @@ describe("DashboardSection tab bar rendering", () => {
     expect(overviewHtml).toContain('data-dashboard-tab="__overview__"')
     expect(overviewHtml).toContain('data-dashboard-tab="health"')
     expect(overviewHtml).toContain('data-dashboard-tab="money"')
-    // Tab order: Overview -> Health -> Money
+    // Tab order: Work -> Health -> Money
     expect(overviewHtml.indexOf('data-dashboard-tab="__overview__"')).toBeLessThan(
       overviewHtml.indexOf('data-dashboard-tab="health"'),
     )
     expect(overviewHtml.indexOf('data-dashboard-tab="health"')).toBeLessThan(
       overviewHtml.indexOf('data-dashboard-tab="money"'),
     )
-    // Default active tab is Overview: renders Reading list, not Health/Money cards.
+    // Default active tab is Work: renders Reading list, not Health/Money cards.
     expect(overviewHtml).toContain("Reading list")
     expect(overviewHtml).not.toContain("Daily calories")
     expect(overviewHtml).not.toContain("Bills due")
@@ -332,7 +332,7 @@ describe("DashboardSection tab bar rendering", () => {
     expect(moneyHtml).not.toContain("Reading list")
     expect(moneyHtml).not.toContain("Daily calories")
 
-    // Selecting a disappeared section falls back to Overview cleanly.
+    // Selecting a disappeared section falls back to Work cleanly.
     const fallbackHtml = await renderInProviders(
       <DashboardSection cards={cards} selectedTab="Trips" onOpenCard={() => {}} />,
     )

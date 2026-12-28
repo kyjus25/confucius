@@ -260,7 +260,7 @@ describe("guide and schema documentation", () => {
     expect(guide).toContain("There is no quarter span")
     expect(guide).not.toContain("`half` + `half` timelines")
     expect(guide).toContain("Dashboard section tabs (optional)")
-    expect(guide).toContain("No section = Overview")
+    expect(guide).toContain("No section = Work")
     expect(guide).toContain("Keep tabs broad, never per-card or per-topic")
     expect(guide).toContain("Only create a section when there is enough to fill it")
     expect(guide).toContain('"section": "Money"')

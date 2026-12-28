@@ -11,7 +11,7 @@ import type {
 } from "./types"
 
 export const DASHBOARD_OVERVIEW_TAB_ID = "__overview__"
-export const DASHBOARD_OVERVIEW_LABEL = "Overview"
+export const DASHBOARD_OVERVIEW_LABEL = "Work"
 
 export interface ResolvedDashboardLayout {
   section?: string
@@ -25,12 +25,12 @@ export interface ResolvedDashboardLayout {
 }
 
 export interface DashboardTab {
-  /** Stable tab key: DASHBOARD_OVERVIEW_TAB_ID for unsectioned Overview,
+  /** Stable tab key: DASHBOARD_OVERVIEW_TAB_ID for unsectioned Work,
    * or the lowercase normalized section key for named sections. */
   id: string
   /** Display label rendered in the tab bar. */
   label: string
-  /** True only for the default unsectioned Overview tab. */
+  /** True only for the default unsectioned Work tab. */
   isOverview: boolean
   /** Cards in this tab, sorted by sortDashboardCards. */
   cards: Card[]
@@ -41,7 +41,7 @@ export interface DashboardTabsModel {
   hasSections: boolean
   /** Ordered tabs to render; empty sections never appear. */
   tabs: DashboardTab[]
-  /** Default / fallback tab id (Overview whenever unsectioned cards exist). */
+  /** Default / fallback tab id (Work whenever unsectioned cards exist). */
   defaultTabId: string
 }
 
@@ -139,13 +139,14 @@ function inferSpan(widget: DashboardWidgetKind, blocks: readonly ContentBlock[])
 }
 
 /** Normalize an optional dashboard.section string. Empty strings and the
- * reserved default label "Overview" (case-insensitive) map to undefined so
- * they land in the default Overview view without duplicating tabs. */
+ * reserved default labels "Work" / legacy "Overview" (case-insensitive) map to undefined so
+ * they land in the default Work view without duplicating tabs. */
 export function normalizeDashboardSection(raw: unknown): string | undefined {
   if (typeof raw !== "string") return undefined
   const trimmed = raw.trim()
   if (!trimmed) return undefined
-  if (trimmed.toLowerCase() === DASHBOARD_OVERVIEW_LABEL.toLowerCase()) return undefined
+  const lower = trimmed.toLowerCase()
+  if (lower === DASHBOARD_OVERVIEW_LABEL.toLowerCase() || lower === "overview") return undefined
   return trimmed
 }
 
@@ -288,8 +289,8 @@ export function selectDashboardCards(cards: readonly Card[], now = Date.now()): 
   return sortDashboardCards(trackCards, now)
 }
 
-/** Group dashboard track cards into Overview (unsectioned) plus named section tabs.
- * - When no card declares dashboard.section, hasSections is false and all cards stay in Overview.
+/** Group dashboard track cards into Work (unsectioned) plus named section tabs.
+ * - When no card declares dashboard.section, hasSections is false and all cards stay in Work.
  * - Empty sections never appear (tabs are derived directly from present cards).
  * - Named sections are ordered deterministically by minimum card dashboard.order
  *   (sections with explicit order before unordered sections), then alphabetically by name.
@@ -378,7 +379,7 @@ export function groupDashboardSections(cards: readonly Card[], now = Date.now())
 }
 
 /** Resolve the active dashboard tab from a selected tab id or label (e.g. URL ?tab=Money).
- * Falls back to model.defaultTabId (Overview when unsectioned cards exist) if the selected
+ * Falls back to model.defaultTabId (Work when unsectioned cards exist) if the selected
  * section is absent or disappeared after a live update. */
 export function resolveActiveDashboardTab(
   model: DashboardTabsModel,
