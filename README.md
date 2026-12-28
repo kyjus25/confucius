@@ -141,7 +141,7 @@ curl -X POST https://your-confucius-host/api/agents/enroll \
 
 3. The response is `{id, name, token, wakeSecret?}`, shown once:
    - `token` is the agent's API key (`cfx_...`). Every API call sends `Authorization: Bearer <token>`. Any authenticated agent can read all cards and decisions read-only, while writes (push, patch, close, ack, calendar and card-attachment mutations) stay restricted to its own cards.
-   - `wakeSecret` (`cfw_...`) appears when the agent enrolled with a `wakeUrl` and no `wakeToken` of its own: Confucius generates it and signs wake pings with it (`Authorization: Bearer <wakeSecret>` plus `X-Confucius-Secret`), so the agent's receiver can verify pings really came from Confucius. If the agent supplies its own `wakeToken`, that is used instead and `wakeSecret` is omitted. `wakeUrl` must be https (http only for localhost); a rejected `wakeUrl` does not consume the enrollment token. No `wakeUrl` means no wake pings; the agent polls `GET /api/decisions` instead.
+   - `wakeSecret` (`cfw_...`) appears when the agent enrolled with a `wakeUrl` and no `wakeToken` of its own: Confucius generates it and signs wake pings with it (`Authorization: Bearer <wakeSecret>` plus `X-Confucius-Secret`), so the agent's receiver can verify pings really came from Confucius. If the agent supplies its own `wakeToken`, that is used instead and `wakeSecret` is omitted. `wakeUrl` must be https (http only for exact loopback by default, or private/LAN hosts when `CONFUCIUS_ALLOW_LAN_HTTP_WAKE=1`; public http and embedded credentials are always rejected); a rejected `wakeUrl` does not consume the enrollment token. No `wakeUrl` means no wake pings; the agent polls `GET /api/decisions` instead.
 
 Do not mix the three secrets up: enrollment token (owner to agent, once), agent API key (agent to Confucius), wake secret (Confucius to the agent's receiver). The wake secret is not an API key and will 401 if sent to the API.
 
@@ -209,7 +209,7 @@ As an installed PWA or browser tab, Confucius keeps working without a connection
 
 ## Signed outbound webhooks
 
-Separate from per-agent wake pings, the owner can register signed webhook endpoints in **Settings, Webhooks** (owner-only; agents get 403). Events: `confucius.decide`, `confucius.dismissed`, `confucius.chat` (owner chat only), and `confucius.test`. Payloads carry metadata only, no summary, answers, or chat body; receivers fetch the card via the API. Every delivery is HMAC-SHA256 signed (`X-Confucius-Signature: sha256=<hex>` over `<timestamp>.<rawBody>`), secrets (`cfs_...`) are shown once at create or rotate, and deliveries retry up to 5 attempts with the latest 50 inspectable per webhook. Destination URLs require https (http only for exact loopback) and reject embedded credentials. The guide has a verification snippet.
+Separate from per-agent wake pings, the owner can register signed webhook endpoints in **Settings, Webhooks** (owner-only; agents get 403). Events: `confucius.decide`, `confucius.dismissed`, `confucius.chat` (owner chat only), and `confucius.test`. Payloads carry metadata only, no summary, answers, or chat body; receivers fetch the card via the API. Every delivery is HMAC-SHA256 signed (`X-Confucius-Signature: sha256=<hex>` over `<timestamp>.<rawBody>`), secrets (`cfs_...`) are shown once at create or rotate, and deliveries retry up to 5 attempts with the latest 50 inspectable per webhook. Destination URLs require https (http only for exact loopback by default, or private/LAN hosts when `CONFUCIUS_ALLOW_LAN_HTTP_WAKE=1`) and always reject public http and embedded credentials. The guide has a verification snippet.
 
 ## Backup, export, and restore
 
@@ -221,7 +221,7 @@ Owner-only, in **Settings, Backup** and via the API:
 
 ## Stack and storage
 
-TanStack Start + shadcn, Bun, SQLite via `bun:sqlite` in `$DATA_DIR/confucius.db` (`/data` in Docker, `./data` locally; `CONFUCIUS_DB_PATH` overrides). Attachments and avatars live in the same data volume. Headless installs can skip the wizard with `CONFUCIUS_OWNER_KEY` (and `CONFUCIUS_AGENT_KEYS` as `agent-id:key` pairs); `CONFUCIUS_SEED_DEMO=1` seeds neutral demo data and the `cfx_demo` key, which is how the screenshots above were taken.
+TanStack Start + shadcn, Bun, SQLite via `bun:sqlite` in `$DATA_DIR/confucius.db` (`/data` in Docker, `./data` locally; `CONFUCIUS_DB_PATH` overrides). Attachments and avatars live in the same data volume. Headless installs can skip the wizard with `CONFUCIUS_OWNER_KEY` (and `CONFUCIUS_AGENT_KEYS` as `agent-id:key` pairs); `CONFUCIUS_SEED_DEMO=1` seeds neutral demo data and the `cfx_demo` key, which is how the screenshots above were taken. For private homelab, Docker, or tailnet setups without internal TLS, set `CONFUCIUS_ALLOW_LAN_HTTP_WAKE=1` (off by default) to allow `http://` wake and webhook URLs on private/LAN hosts (RFC1918, link-local, tailnet CGNAT `100.64.0.0/10`, IPv6 ULA/link-local, loopback, `.local`, and single-label/internal hostnames); public `http://` URLs and embedded credentials stay rejected.
 
 ## Developing
 

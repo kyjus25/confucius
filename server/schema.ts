@@ -157,6 +157,8 @@ export const schemaDocument = {
     headers: ["X-Confucius-Signature", "X-Confucius-Timestamp", "X-Confucius-Event", "X-Confucius-Delivery"],
     payload: ["id", "type", "created_at", "card_id", "source_agent", "intent", "urgency", "status", "title"],
     retry_schedule: "Up to 5 attempts at ~0s, +30s, +2m, +10m, +1h (5s timeout, 2xx = delivered, redirects not followed)",
+    url_rules:
+      "Destination URLs must use https:// (http:// is allowed for exact loopback by default, or for private/LAN hosts when CONFUCIUS_ALLOW_LAN_HTTP_WAKE=1: RFC1918, link-local, tailnet CGNAT 100.64.0.0/10, IPv6 ULA/link-local, loopback, .local, or single-label/internal hostnames). Public http:// and embedded credentials are always rejected.",
   },
   search: {
     endpoint: "GET /api/search?q=&agent=&intent=&status=&age=&from=&to=&limit=",

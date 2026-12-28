@@ -7,6 +7,7 @@ import { badRequest } from "./errors"
 import { answerDisplayLabel } from "../src/lib/response"
 import { parseSearchParams, type ParsedSearchParams } from "../src/lib/search"
 import { isKnownAgent } from "./db"
+import { validateOutboundUrl } from "./outbound-url"
 import {
   extractIdempotencyKey,
   IDEMPOTENCY_KEY_MAX_LENGTH,
@@ -1632,29 +1633,20 @@ export function validateAnswers(card: Card, raw: unknown): Answer[] {
 
 const WEBHOOK_EVENT_RE = /^[a-z0-9][a-z0-9._-]*$/i
 
-/** Webhook destination URLs must use https; http is allowed only for exact
- * loopback hosts (localhost, 127.0.0.1, ::1) for local development. Embedded
- * credentials are rejected for every scheme. Mirrors assertEnrollableWakeUrl. */
-export function validateWebhookUrl(raw: unknown): string {
+/** Webhook destination URLs must use https; http is allowed for exact
+ * loopback hosts (localhost, 127.0.0.1, ::1) by default, or for private/LAN
+ * hosts when CONFUCIUS_ALLOW_LAN_HTTP_WAKE=1. Embedded credentials are
+ * rejected for every scheme. Shares validation with assertEnrollableWakeUrl. */
+export function validateWebhookUrl(
+  raw: unknown,
+  opts?: { allowLanHttp?: boolean },
+): string {
   if (typeof raw !== "string" || !raw.trim()) throw badRequest("Webhook URL is required")
-  const trimmed = raw.trim()
-  if (trimmed.length > WEBHOOK_URL_MAX_CHARS) {
-    throw badRequest(`Webhook URL must be at most ${WEBHOOK_URL_MAX_CHARS} characters`)
-  }
-  let url: URL
-  try {
-    url = new URL(trimmed)
-  } catch {
-    throw badRequest("Webhook URL must be a valid URL")
-  }
-  if (url.username || url.password) {
-    throw badRequest("Webhook URL must not include embedded credentials")
-  }
-  if (url.protocol === "https:") return trimmed
-  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "")
-  const loopback = host === "localhost" || host === "127.0.0.1" || host === "::1"
-  if (url.protocol === "http:" && loopback) return trimmed
-  throw badRequest("Webhook URL must use https (http is allowed only for localhost, 127.0.0.1, or ::1)")
+  return validateOutboundUrl(raw, {
+    label: "Webhook URL",
+    maxLength: WEBHOOK_URL_MAX_CHARS,
+    allowLanHttp: opts?.allowLanHttp,
+  })
 }
 
 export function validateWebhookEvents(raw: unknown): string[] {
