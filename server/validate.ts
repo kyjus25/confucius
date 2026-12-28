@@ -38,6 +38,7 @@ import {
   COUNTDOWN_NOTE_MAX_CHARS,
   DASHBOARD_ORDER_MAX,
   DASHBOARD_ORDER_MIN,
+  DASHBOARD_SECTION_MAX_CHARS,
   DASHBOARD_SPANS,
   DASHBOARD_WIDGET_KINDS,
   DIFF_LANGUAGE_MAX_CHARS,
@@ -152,6 +153,7 @@ export {
   COUNTDOWN_NOTE_MAX_CHARS,
   DASHBOARD_ORDER_MAX,
   DASHBOARD_ORDER_MIN,
+  DASHBOARD_SECTION_MAX_CHARS,
   DASHBOARD_SPANS,
   DASHBOARD_WIDGET_KINDS,
   DIFF_LANGUAGE_MAX_CHARS,
@@ -1457,10 +1459,26 @@ export function validateDashboardLayout(raw: unknown): DashboardLayout | null | 
   if (raw === undefined) return undefined
   if (raw === null) return null
   if (!isRecord(raw)) {
-    throw badRequest("Field dashboard must be an object with span, widget, and/or order (or null to clear)")
+    throw badRequest("Field dashboard must be an object with section, span, widget, and/or order (or null to clear)")
   }
-  rejectUnknownKeys(raw, ["span", "widget", "order"], "dashboard")
+  rejectUnknownKeys(raw, ["section", "span", "widget", "order"], "dashboard")
   const out: DashboardLayout = {}
+  if (raw.section !== undefined && raw.section !== null) {
+    if (typeof raw.section !== "string") {
+      throw badRequest("dashboard.section must be a non-empty string")
+    }
+    const section = raw.section.trim()
+    if (!section) {
+      throw badRequest("dashboard.section must be a non-empty string")
+    }
+    if (/[\x00-\x1f\x7f]/.test(section)) {
+      throw badRequest("dashboard.section must be a single-line string")
+    }
+    if (section.length > DASHBOARD_SECTION_MAX_CHARS) {
+      throw badRequest(`dashboard.section must be at most ${DASHBOARD_SECTION_MAX_CHARS} characters (got ${section.length})`)
+    }
+    out.section = section
+  }
   if (raw.span !== undefined && raw.span !== null) {
     if (typeof raw.span !== "string" || !(DASHBOARD_SPANS as readonly string[]).includes(raw.span)) {
       throw badRequest(`dashboard.span must be one of: ${DASHBOARD_SPANS.join(", ")}`)
@@ -1484,8 +1502,8 @@ export function validateDashboardLayout(raw: unknown): DashboardLayout | null | 
     }
     out.order = raw.order
   }
-  if (out.span === undefined && out.widget === undefined && out.order === undefined) {
-    throw badRequest("Field dashboard must set at least one of: span, widget, order (or pass null to clear)")
+  if (out.section === undefined && out.span === undefined && out.widget === undefined && out.order === undefined) {
+    throw badRequest("Field dashboard must set at least one of: section, span, widget, order (or pass null to clear)")
   }
   return out
 }

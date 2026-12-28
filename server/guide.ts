@@ -886,6 +886,10 @@ re-pushing with the same \`dedupe_key\`.
 Optional \`dashboard\` field on \`POST /api/cards\` and \`PATCH /api/cards/{id}\`
 (pass \`null\` to clear back to automatic inference):
 
+- \`section\`: optional single-line string (trimmed, max 24 chars) naming a
+  broad Dashboard tab (for example \`Money\`, \`Health\`, \`Trips\`, \`People\`,
+  \`Home\`, \`Goals\`). Omit \`section\` to place the card on the default
+  **Overview** view.
 - \`span\`: \`full\` (6/6), \`two-thirds\` (4/6), \`half\` (3/6), \`third\` (2/6).
   There is no quarter span; stat rows are three \`third\` cards across (the
   top summary strip is built-in app chrome, not an agent span). Mix spans
@@ -899,6 +903,76 @@ Optional \`dashboard\` field on \`POST /api/cards\` and \`PATCH /api/cards/{id}\
   \`standard\` (default face blocks).
 - \`order\`: optional integer \`-1000..1000\` to pin priority widgets near the
   top (lower numbers first).
+
+### Dashboard section tabs (optional)
+
+Tabbing is **optional**: you choose whether to use sections at all.
+
+- **No section = Overview.** Cards without \`dashboard.section\` land on the
+  default **Overview** view. If no open \`track\` card declares a \`section\`,
+  the Dashboard renders as a single untabbed grid with no tab bar.
+- **Keep tabs broad, never per-card or per-topic.** If you use tabs, group
+  cards into wide life areas like \`Money\`, \`Health\`, \`Trips\`, \`People\`,
+  \`Home\`, or \`Goals\`, not narrow per-card or per-topic tabs like
+  \`Calories\`, \`Weight\`, \`Concerts\`, or \`PR #75\`.
+- **Unlimited cards per tab, same grid rules.** Put as many cards inside a
+  section tab as you want, using the exact same \`span\`, \`widget\`, and
+  \`order\` composition as an untabbed dashboard.
+- **Only create a section when there is enough to fill it.** A single card
+  does not need its own tab; keep it on Overview until a broad area has
+  multiple related trackers. Empty sections never appear because tabs are
+  derived from open track cards.
+- **Ordering:** Overview comes first (whenever unsectioned cards exist),
+  followed by named sections sorted by the lowest \`dashboard.order\` in
+  each section, then alphabetically by section name.
+
+Example card inside a \`Money\` section tab (short 1-2 word title, concise
+summary, stat face, itemized details in \`accordion\`):
+
+\`\`\`json
+{
+  "dedupe_key": "bills-due",
+  "intent": "track",
+  "urgency": "normal",
+  "title": "Bills due",
+  "summary": "$618 across 3 upcoming bills in the next 14 days.",
+  "tags": ["money", "bills"],
+  "dashboard": { "section": "Money", "span": "third", "widget": "stat", "order": 1 },
+  "components": [
+    {
+      "type": "metric",
+      "label": "Next 14 days",
+      "value": "$618",
+      "delta": "3 bills",
+      "tone": "warn",
+      "note": "Next: Backup server ($240) tonight"
+    },
+    {
+      "type": "accordion",
+      "items": [
+        {
+          "title": "Upcoming bills",
+          "blocks": [
+            {
+              "type": "table",
+              "columns": [
+                { "key": "bill", "label": "Bill" },
+                { "key": "due", "label": "Due" },
+                { "key": "amount", "label": "Amount", "align": "right" }
+              ],
+              "rows": [
+                { "bill": "Backup server", "due": "Tonight", "amount": "$240" },
+                { "bill": "Electric utility", "due": "Jan 4", "amount": "$198" },
+                { "bill": "Fiber internet", "due": "Jan 9", "amount": "$180" }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+\`\`\`
 
 ### Composition guidance
 

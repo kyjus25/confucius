@@ -66,12 +66,29 @@ describe("validateDashboardLayout", () => {
     })
     expect(validateDashboardLayout({ widget: "agenda" })).toEqual({ widget: "agenda" })
     expect(validateDashboardLayout({ widget: "standard", order: 0 })).toEqual({ widget: "standard", order: 0 })
+    expect(validateDashboardLayout({ section: "Money" })).toEqual({ section: "Money" })
+    expect(validateDashboardLayout({ section: "  Health  ", span: "third", widget: "stat", order: 1 })).toEqual({
+      section: "Health",
+      span: "third",
+      widget: "stat",
+      order: 1,
+    })
+    expect(validateDashboardLayout({ section: "A".repeat(24) })).toEqual({ section: "A".repeat(24) })
+    expect(validateDashboardLayout({ span: "third", section: null })).toEqual({ span: "third" })
   })
 
-  test("rejects invalid shapes, unknown keys, bad enums, empty object, and out-of-range order", () => {
+  test("rejects invalid shapes, unknown keys, bad enums, empty object, bad section, and out-of-range order", () => {
     expect(() => validateDashboardLayout("full")).toThrow(/must be an object/i)
     expect(() => validateDashboardLayout([])).toThrow(/must be an object/i)
-    expect(() => validateDashboardLayout({})).toThrow(/at least one of: span, widget, order/i)
+    expect(() => validateDashboardLayout({})).toThrow(/at least one of: section, span, widget, order/i)
+    expect(() => validateDashboardLayout({ section: null })).toThrow(/at least one of: section, span, widget, order/i)
+    expect(() => validateDashboardLayout({ section: "" })).toThrow(/dashboard\.section must be a non-empty string/)
+    expect(() => validateDashboardLayout({ section: "   " })).toThrow(/dashboard\.section must be a non-empty string/)
+    expect(() => validateDashboardLayout({ section: 42 })).toThrow(/dashboard\.section must be a non-empty string/)
+    expect(() => validateDashboardLayout({ section: true })).toThrow(/dashboard\.section must be a non-empty string/)
+    expect(() => validateDashboardLayout({ section: ["Money"] })).toThrow(/dashboard\.section must be a non-empty string/)
+    expect(() => validateDashboardLayout({ section: "Money\nLine" })).toThrow(/single-line string/i)
+    expect(() => validateDashboardLayout({ section: "A".repeat(25) })).toThrow(/at most 24 characters/i)
     expect(() => validateDashboardLayout({ span: "quarter" })).toThrow(/dashboard\.span must be one of: full, two-thirds, half, third/)
     expect(() => validateDashboardLayout({ widget: "gauge" })).toThrow(/dashboard\.widget must be one of: chart, stat, timeline, agenda, standard/)
     expect(() => validateDashboardLayout({ span: "full", extra: true })).toThrow(/unknown field/i)
@@ -91,7 +108,7 @@ describe("dashboard layout persistence, patch, backup, and v12 -> v13 migration"
         intent: "track",
         title: "Daily calories",
         summary: "2,140 kcal average over 14 days.",
-        dashboard: { span: "full", widget: "chart", order: 1 },
+        dashboard: { section: "  Health  ", span: "full", widget: "chart", order: 1 },
         components: [
           {
             type: "chart",
@@ -105,10 +122,10 @@ describe("dashboard layout persistence, patch, backup, and v12 -> v13 migration"
         ],
       }),
     )
-    expect(created.dashboard).toEqual({ span: "full", widget: "chart", order: 1 })
-    expect(getCardFor(owner, created.id).dashboard).toEqual({ span: "full", widget: "chart", order: 1 })
+    expect(created.dashboard).toEqual({ section: "Health", span: "full", widget: "chart", order: 1 })
+    expect(getCardFor(owner, created.id).dashboard).toEqual({ section: "Health", span: "full", widget: "chart", order: 1 })
 
-    // Re-push without dashboard keeps existing dashboard layout.
+    // Re-push without dashboard keeps existing dashboard layout including section.
     const untouched = pushCard(
       sage,
       validatePush({
@@ -119,20 +136,20 @@ describe("dashboard layout persistence, patch, backup, and v12 -> v13 migration"
         change_note: "Logged dinner",
       }),
     )
-    expect(untouched.dashboard).toEqual({ span: "full", widget: "chart", order: 1 })
+    expect(untouched.dashboard).toEqual({ section: "Health", span: "full", widget: "chart", order: 1 })
 
-    // Patch dashboard to a new layout.
+    // Patch dashboard to a new layout and section.
     const patched = patchCard(
       sage,
       created.id,
-      validatePatch({ dashboard: { span: "two-thirds", widget: "chart" }, change_note: "Resize widget" }),
+      validatePatch({ dashboard: { section: "Money", span: "two-thirds", widget: "chart" }, change_note: "Resize widget" }),
     )
-    expect(patched.dashboard).toEqual({ span: "two-thirds", widget: "chart" })
+    expect(patched.dashboard).toEqual({ section: "Money", span: "two-thirds", widget: "chart" })
 
-    // Export JSON backup preserves dashboard column.
+    // Export JSON backup preserves dashboard column including section.
     const backup = exportJsonBackup()
     const row = backup.tables.cards.find((c) => c.id === created.id)
-    expect(row?.dashboard).toBe(JSON.stringify({ span: "two-thirds", widget: "chart" }))
+    expect(row?.dashboard).toBe(JSON.stringify({ section: "Money", span: "two-thirds", widget: "chart" }))
 
     // Patch with null clears layout back to auto-inference.
     const cleared = patchCard(sage, created.id, validatePatch({ dashboard: null, change_note: "Auto layout" }))
@@ -242,6 +259,12 @@ describe("guide and schema documentation", () => {
     expect(guide).toContain("Agenda only when dates matter")
     expect(guide).toContain("There is no quarter span")
     expect(guide).not.toContain("`half` + `half` timelines")
+    expect(guide).toContain("Dashboard section tabs (optional)")
+    expect(guide).toContain("No section = Overview")
+    expect(guide).toContain("Keep tabs broad, never per-card or per-topic")
+    expect(guide).toContain("Only create a section when there is enough to fill it")
+    expect(guide).toContain('"section": "Money"')
     expect(schemaDocument.card.fields.dashboard).toContain("two-thirds")
+    expect(schemaDocument.card.fields.dashboard).toContain("section")
   })
 })

@@ -15,6 +15,7 @@ import { buildYourDay } from "@/lib/dashboard"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { ChartBlock } from "@/components/blocks/chart-block"
 import { DashboardCard } from "./dashboard-card"
+import { DashboardSection } from "./dashboard-section"
 import { YourDayCard } from "./your-day-card"
 
 function makeCard(overrides: Partial<Card> = {}): Card {
@@ -276,5 +277,67 @@ describe("YourDayCard rendering", () => {
     expect(html).toContain("Stale")
     expect(html).toContain("Dec 24")
     expect(html).not.toContain("—")
+  })
+})
+
+describe("DashboardSection tab bar rendering", () => {
+  test("omits tab bar when no track card declares dashboard.section", async () => {
+    const cards = [
+      makeCard({ id: "c-1", title: "Home server", dashboard: { span: "half", order: 1 } }),
+      makeCard({ id: "c-2", title: "Reading list", dashboard: { span: "third", order: 2 } }),
+    ]
+
+    const html = await renderInProviders(<DashboardSection cards={cards} onOpenCard={() => {}} />)
+    expect(html).not.toContain('role="tablist"')
+    expect(html).not.toContain("data-dashboard-tab")
+    expect(html).toContain("Home server")
+    expect(html).toContain("Reading list")
+    expect(html).not.toContain("—")
+  })
+
+  test("renders Overview + ordered section tabs with horizontal mobile scroll and switches visible cards cleanly", async () => {
+    const cards = [
+      makeCard({ id: "ov-1", title: "Reading list", dashboard: { span: "third", order: 5 } }),
+      makeCard({ id: "h-1", title: "Daily calories", dashboard: { section: "Health", span: "full", order: 1 } }),
+      makeCard({ id: "h-2", title: "Daily steps", dashboard: { section: "Health", span: "third", order: 2 } }),
+      makeCard({ id: "m-1", title: "Bills due", dashboard: { section: "Money", span: "third", order: 10 } }),
+    ]
+
+    const overviewHtml = await renderInProviders(<DashboardSection cards={cards} onOpenCard={() => {}} />)
+    expect(overviewHtml).toContain('role="tablist"')
+    expect(overviewHtml).toContain("overflow-x-auto")
+    expect(overviewHtml).toContain("grid-cols-[minmax(0,1fr)]")
+    expect(overviewHtml).toContain('data-dashboard-tab="__overview__"')
+    expect(overviewHtml).toContain('data-dashboard-tab="health"')
+    expect(overviewHtml).toContain('data-dashboard-tab="money"')
+    // Tab order: Overview -> Health -> Money
+    expect(overviewHtml.indexOf('data-dashboard-tab="__overview__"')).toBeLessThan(
+      overviewHtml.indexOf('data-dashboard-tab="health"'),
+    )
+    expect(overviewHtml.indexOf('data-dashboard-tab="health"')).toBeLessThan(
+      overviewHtml.indexOf('data-dashboard-tab="money"'),
+    )
+    // Default active tab is Overview: renders Reading list, not Health/Money cards.
+    expect(overviewHtml).toContain("Reading list")
+    expect(overviewHtml).not.toContain("Daily calories")
+    expect(overviewHtml).not.toContain("Bills due")
+    expect(overviewHtml).not.toContain("—")
+
+    // Selecting Money renders only Money cards with their span classes.
+    const moneyHtml = await renderInProviders(
+      <DashboardSection cards={cards} selectedTab="Money" onOpenCard={() => {}} />,
+    )
+    expect(moneyHtml).toContain("Bills due")
+    expect(moneyHtml).toContain("md:col-span-3 lg:col-span-2")
+    expect(moneyHtml).not.toContain("Reading list")
+    expect(moneyHtml).not.toContain("Daily calories")
+
+    // Selecting a disappeared section falls back to Overview cleanly.
+    const fallbackHtml = await renderInProviders(
+      <DashboardSection cards={cards} selectedTab="Trips" onOpenCard={() => {}} />,
+    )
+    expect(fallbackHtml).toContain("Reading list")
+    expect(fallbackHtml).not.toContain("Bills due")
+    expect(fallbackHtml).not.toContain("—")
   })
 })

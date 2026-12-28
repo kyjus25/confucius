@@ -178,10 +178,12 @@ export type DashboardWidgetKind = (typeof DASHBOARD_WIDGET_KINDS)[number]
 
 export const DASHBOARD_ORDER_MIN = -1000
 export const DASHBOARD_ORDER_MAX = 1000
+export const DASHBOARD_SECTION_MAX_CHARS = 24
 
 /** Optional agent-declared presentation for intent "track" cards on the Home Dashboard.
- * Omitted fields are inferred from the card's components. */
+ * Omitted fields are inferred from the card's components. No section = Overview. */
 export interface DashboardLayout {
+  section?: string
   span?: DashboardSpan
   widget?: DashboardWidgetKind
   order?: number
