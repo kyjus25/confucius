@@ -7,6 +7,8 @@ services:
       NODE_ENV: production
       PORT: "3000"
       DATA_DIR: /data
+      # Set to "1" to allow http:// wake and webhook URLs for private/LAN hosts (off by default)
+      # CONFUCIUS_ALLOW_LAN_HTTP_WAKE: "1"
     ports:
       - "3000:3000"
     volumes:

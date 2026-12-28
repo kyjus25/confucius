@@ -175,9 +175,13 @@ Response \`{id, name, token, wakeSecret?}\`, shown once, store both:
   secret and \`wakeSecret\` is omitted. Enroll with no \`wakeUrl\` and
   there is no wake secret; poll for decisions instead.
 
-\`wakeUrl\` must be an https URL (http is allowed only for localhost,
-for local dev); anything else is rejected with 400 and does not consume
-your enrollment token. Omit \`wakeUrl\` to poll instead.
+\`wakeUrl\` must be an https URL (\`http://\` is allowed only for exact
+loopback by default, or for private/LAN hosts when the owner sets
+\`CONFUCIUS_ALLOW_LAN_HTTP_WAKE=1\`: RFC1918, link-local, tailnet CGNAT
+\`100.64.0.0/10\`, IPv6 ULA/link-local, loopback, \`.local\`, or
+single-label/internal hostnames). Public \`http://\` and embedded
+credentials are always rejected with 400 and do not consume your
+enrollment token. Omit \`wakeUrl\` to poll instead.
 
 Enrollment is never open: no token, no signup, and first-run setup must
 be complete first.
@@ -579,10 +583,14 @@ export function verifyConfuciusWebhook(
   then settle to \`failed\`.
 - **URL rules and SSRF note:** Destination URLs must use \`https://\`
   (\`http://\` is allowed only for exact loopback: \`localhost\`, \`127.0.0.1\`,
-  or \`::1\`). Embedded credentials (\`user:pass@\`) are rejected on every
-  scheme. Webhook management is strictly owner-only, and DNS is not blocked
-  against tailnet/LAN IP ranges so private HTTPS receivers keep working;
-  only configure trusted endpoints you control.
+  or \`::1\`, unless the owner sets \`CONFUCIUS_ALLOW_LAN_HTTP_WAKE=1\`, which
+  also permits \`http://\` for private/LAN hosts: RFC1918, link-local,
+  tailnet CGNAT \`100.64.0.0/10\`, IPv6 ULA/link-local, loopback, \`.local\`,
+  and single-label/internal hostnames). Public \`http://\` and embedded
+  credentials (\`user:pass@\`) are rejected in all modes. Webhook management
+  is strictly owner-only, and DNS is not blocked against tailnet/LAN IP
+  ranges so private receivers keep working; only configure trusted
+  endpoints you control.
 
 ## Live updates: SSE stream
 

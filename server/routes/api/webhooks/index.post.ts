@@ -9,7 +9,7 @@ defineRouteMeta({
   openAPI: {
     summary: "Create a signed outbound webhook (owner only, secret shown once)",
     description:
-      "Creates an owner-managed outbound webhook endpoint. Generates a cfs_ signing secret server-side and returns it ONCE in the response; it is stored in SQLite for HMAC-SHA256 signing and never returned again. URL must use https (http allowed only for exact loopback: localhost, 127.0.0.1, ::1); embedded credentials are rejected.",
+      "Creates an owner-managed outbound webhook endpoint. Generates a cfs_ signing secret server-side and returns it ONCE in the response; it is stored in SQLite for HMAC-SHA256 signing and never returned again. URL must use https (http allowed only for exact loopback: localhost, 127.0.0.1, ::1 by default, or private/LAN hosts when CONFUCIUS_ALLOW_LAN_HTTP_WAKE=1); public http and embedded credentials are always rejected.",
     tags: ["Webhooks"],
     security: [{ bearerAuth: [] }],
     requestBody: {
@@ -22,7 +22,13 @@ defineRouteMeta({
             additionalProperties: false,
             properties: {
               label: { type: "string", maxLength: 80 },
-              url: { type: "string", format: "uri", maxLength: 2048 },
+              url: {
+                type: "string",
+                format: "uri",
+                maxLength: 2048,
+                description:
+                  "Destination URL. Must use https (http allowed only for exact loopback by default, or private/LAN hosts when CONFUCIUS_ALLOW_LAN_HTTP_WAKE=1; public http and embedded credentials are rejected).",
+              },
               events: {
                 type: "array",
                 minItems: 1,

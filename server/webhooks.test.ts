@@ -7,6 +7,7 @@ import { join } from "node:path"
 const tempDir = mkdtempSync(join(tmpdir(), "confucius-webhooks-"))
 const prevDbPath = process.env.CONFUCIUS_DB_PATH
 const prevDataDir = process.env.DATA_DIR
+const prevAllowLanHttp = process.env.CONFUCIUS_ALLOW_LAN_HTTP_WAKE
 
 const g = globalThis as typeof globalThis & {
   __confuciusDb?: { close?: () => void }
@@ -80,6 +81,8 @@ afterAll(() => {
   else process.env.CONFUCIUS_DB_PATH = prevDbPath
   if (prevDataDir === undefined) delete process.env.DATA_DIR
   else process.env.DATA_DIR = prevDataDir
+  if (prevAllowLanHttp === undefined) delete process.env.CONFUCIUS_ALLOW_LAN_HTTP_WAKE
+  else process.env.CONFUCIUS_ALLOW_LAN_HTTP_WAKE = prevAllowLanHttp
   rmSync(tempDir, { recursive: true, force: true })
 })
 
@@ -449,6 +452,74 @@ describe("webhook API routes, auth, secret lifecycle, and schema v8", () => {
     )) as Response
     expect(delRes.status).toBe(204)
     expect(webhooks.listWebhooks()).toHaveLength(0)
+  })
+
+  test("POST and PATCH /api/webhooks honor CONFUCIUS_ALLOW_LAN_HTTP_WAKE=1 for private/LAN http while rejecting public http", async () => {
+    delete process.env.CONFUCIUS_ALLOW_LAN_HTTP_WAKE
+    try {
+      // Flag off: private LAN http is rejected.
+      const deniedCreate = (await createRoute(
+        makeEvent("POST", "/api/webhooks", {
+          token: ownerToken,
+          body: {
+            label: "LAN receiver",
+            url: "http://192.168.1.25:8080/hooks",
+            events: ["confucius.decide"],
+          },
+        }),
+      )) as Response
+      expect(deniedCreate.status).toBe(400)
+
+      // Flag on: LAN, tailnet, .local, and single-label http are accepted; public http and credentials stay rejected.
+      process.env.CONFUCIUS_ALLOW_LAN_HTTP_WAKE = "1"
+      const createdRes = (await createRoute(
+        makeEvent("POST", "/api/webhooks", {
+          token: ownerToken,
+          body: {
+            label: "LAN receiver",
+            url: "http://192.168.1.25:8080/hooks",
+            events: ["confucius.decide"],
+          },
+        }),
+      )) as Response
+      expect(createdRes.status).toBe(201)
+      const created = (await createdRes.json()) as { id: string; url: string }
+      expect(created.url).toBe("http://192.168.1.25:8080/hooks")
+
+      const patchedRes = (await patchRoute(
+        makeEvent("PATCH", `/api/webhooks/${created.id}`, {
+          token: ownerToken,
+          params: { id: created.id },
+          body: { url: "http://mac-mini.local:8080/hooks" },
+        }),
+      )) as Response
+      expect(patchedRes.status).toBe(200)
+      expect(((await patchedRes.json()) as { url: string }).url).toBe("http://mac-mini.local:8080/hooks")
+
+      const publicRes = (await patchRoute(
+        makeEvent("PATCH", `/api/webhooks/${created.id}`, {
+          token: ownerToken,
+          params: { id: created.id },
+          body: { url: "http://receiver.northwind.example/hooks" },
+        }),
+      )) as Response
+      expect(publicRes.status).toBe(400)
+
+      const credRes = (await createRoute(
+        makeEvent("POST", "/api/webhooks", {
+          token: ownerToken,
+          body: {
+            label: "Bad creds",
+            url: "http://user:pass@openclaw:8080/hooks",
+            events: ["confucius.decide"],
+          },
+        }),
+      )) as Response
+      expect(credRes.status).toBe(400)
+    } finally {
+      if (prevAllowLanHttp === undefined) delete process.env.CONFUCIUS_ALLOW_LAN_HTTP_WAKE
+      else process.env.CONFUCIUS_ALLOW_LAN_HTTP_WAKE = prevAllowLanHttp
+    }
   })
 })
 

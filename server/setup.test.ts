@@ -6,6 +6,7 @@ import { join } from "node:path"
 const tempDir = mkdtempSync(join(tmpdir(), "confucius-setup-"))
 const prevDbPath = process.env.CONFUCIUS_DB_PATH
 const prevDataDir = process.env.DATA_DIR
+const prevAllowLanHttp = process.env.CONFUCIUS_ALLOW_LAN_HTTP_WAKE
 
 // Ensure this suite gets its own SQLite database even when bun test runs
 // multiple test files in the same process.
@@ -38,6 +39,8 @@ afterAll(() => {
   else process.env.CONFUCIUS_DB_PATH = prevDbPath
   if (prevDataDir === undefined) delete process.env.DATA_DIR
   else process.env.DATA_DIR = prevDataDir
+  if (prevAllowLanHttp === undefined) delete process.env.CONFUCIUS_ALLOW_LAN_HTTP_WAKE
+  else process.env.CONFUCIUS_ALLOW_LAN_HTTP_WAKE = prevAllowLanHttp
   rmSync(tempDir, { recursive: true, force: true })
 })
 
@@ -199,5 +202,68 @@ describe("POST /api/agents/enroll", () => {
       enrollmentToken,
     })
     expect(reuseRes.status).toBe(401)
+  })
+
+  test("permits private/LAN http wakeUrl during enrollment only when CONFUCIUS_ALLOW_LAN_HTTP_WAKE=1", async () => {
+    const setup = db.completeSetup({ firstName: "Justin", lastName: "Test" })
+    const enrollmentToken = setup.enrollmentToken!
+    const callEnroll = (body: Record<string, unknown>) =>
+      enrollHandler({
+        req: new Request("http://localhost/api/agents/enroll", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+      } as any) as Promise<Response>
+
+    delete process.env.CONFUCIUS_ALLOW_LAN_HTTP_WAKE
+    try {
+      // Flag off: LAN http wakeUrl is rejected without burning the single-use token.
+      const deniedRes = await callEnroll({
+        name: "Dexter",
+        wakeUrl: "http://192.168.1.10:18765/wake",
+        enrollmentToken,
+      })
+      expect(deniedRes.status).toBe(400)
+
+      // Flag on: public http and embedded credentials remain rejected without burning the token.
+      process.env.CONFUCIUS_ALLOW_LAN_HTTP_WAKE = "1"
+      for (const badWakeUrl of [
+        "http://receiver.example/wake",
+        "http://user:pass@192.168.1.10:18765/wake",
+        "http://.local:18765/wake",
+      ]) {
+        const res = await callEnroll({ name: "Dexter", wakeUrl: badWakeUrl, enrollmentToken })
+        expect(res.status).toBe(400)
+      }
+
+      // Flag on: private/LAN http wakeUrls pass assertEnrollableWakeUrl.
+      for (const lanUrl of [
+        "http://10.0.0.5:18765/wake",
+        "http://172.16.0.10:18765/wake",
+        "http://192.168.1.10:18765/wake",
+        "http://169.254.1.20:18765/wake",
+        "http://100.64.0.1:18765/wake",
+        "http://mac-mini.local:18765/wake",
+        "http://host.docker.internal:18765/wake",
+        "http://openclaw:18765/wake",
+      ]) {
+        expect(() => db.assertEnrollableWakeUrl(lanUrl)).not.toThrow()
+      }
+
+      // Same token still enrolls with a tailnet CGNAT http wakeUrl.
+      const okRes = await callEnroll({
+        name: "Dexter",
+        wakeUrl: "http://100.64.12.34:18765/wake",
+        enrollmentToken,
+      })
+      expect(okRes.status).toBe(200)
+      const okJson = (await okRes.json()) as { id: string; token: string; wakeSecret?: string }
+      expect(okJson.token).toMatch(/^cfx_/)
+      expect(okJson.wakeSecret).toMatch(/^cfw_/)
+    } finally {
+      if (prevAllowLanHttp === undefined) delete process.env.CONFUCIUS_ALLOW_LAN_HTTP_WAKE
+      else process.env.CONFUCIUS_ALLOW_LAN_HTTP_WAKE = prevAllowLanHttp
+    }
   })
 })

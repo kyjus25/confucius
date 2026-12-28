@@ -9,7 +9,7 @@ defineRouteMeta({
   openAPI: {
     summary: "Update a signed outbound webhook (owner only)",
     description:
-      "Updates label, url, events, or enabled on a webhook. Changing url keeps the existing signing secret (use POST /api/webhooks/{id}/rotate-secret to replace it).",
+      "Updates label, url, events, or enabled on a webhook. Changing url keeps the existing signing secret (use POST /api/webhooks/{id}/rotate-secret to replace it). URL must use https (http allowed only for exact loopback by default, or private/LAN hosts when CONFUCIUS_ALLOW_LAN_HTTP_WAKE=1; public http and embedded credentials are always rejected).",
     tags: ["Webhooks"],
     security: [{ bearerAuth: [] }],
     requestBody: {
@@ -21,7 +21,13 @@ defineRouteMeta({
             additionalProperties: false,
             properties: {
               label: { type: "string", maxLength: 80 },
-              url: { type: "string", format: "uri", maxLength: 2048 },
+              url: {
+                type: "string",
+                format: "uri",
+                maxLength: 2048,
+                description:
+                  "Destination URL. Must use https (http allowed only for exact loopback by default, or private/LAN hosts when CONFUCIUS_ALLOW_LAN_HTTP_WAKE=1; public http and embedded credentials are rejected).",
+              },
               events: { type: "array", minItems: 1, maxItems: 20, items: { type: "string", maxLength: 64 } },
               enabled: { type: "boolean" },
             },
