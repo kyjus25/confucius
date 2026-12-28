@@ -2,7 +2,9 @@
 // Caching policy:
 // - App shell static assets (JS/CSS/fonts/manifest/icons): cache-first in SHELL_CACHE.
 // - Page navigations (non-API, non-/login): network-first falling back to cached shell.
-// - API GET /api/cards, /api/cards/:id, /api/me: stale-while-revalidate in DATA_CACHE.
+// - API GET /api/cards, /api/cards/:id, /api/me: network-first in DATA_CACHE
+//   (cache is offline fallback only; stale-while-revalidate made SSE
+//   invalidations refetch stale data and never update the UI).
 // - Never cache non-GET requests, cross-origin requests, /api/events (SSE),
 //   /api/session, /api/setup*, /api/push/*, /api/wipe, /api/reset, or /login.
 // - On logout/wipe, the client posts CLEAR_CACHES to delete all Confucius caches.
@@ -55,7 +57,7 @@ function classifyRequest(request, origin) {
     return "passthrough"
   }
   if (url.origin !== origin) return "passthrough"
-  if (isCacheableApiPath(url.pathname)) return "api-swr"
+  if (isCacheableApiPath(url.pathname)) return "api-network-first"
   if (isStaticAssetPath(url.pathname)) return "static-cache-first"
   if (isCacheableNavigation(request, url)) return "nav-network-first"
   return "passthrough"
@@ -168,44 +170,23 @@ async function handleNavigationNetworkFirst(request) {
   }
 }
 
-function handleApiStaleWhileRevalidate(event, request) {
-  const url = new URL(request.url, self.location.origin)
-  return (async () => {
-    const cache = await caches.open(DATA_CACHE)
-    const cached = await cache.match(request)
-
-    const networkPromise = fetch(request)
-      .then(async (res) => {
-        void notifyClients({ type: "SW_NETWORK_STATUS", online: true })
-        if (isCacheableResponse(res)) {
-          await cache.put(request, res.clone())
-          if (cached) {
-            try {
-              const data = await res.clone().json()
-              void notifyClients({
-                type: "SW_DATA_UPDATED",
-                path: url.pathname,
-                search: url.search,
-                data,
-              })
-            } catch {}
-          }
-        } else if (res.status === 401) {
-          await cache.delete(request)
-        }
-        return res
-      })
-      .catch((err) => {
-        void notifyClients({ type: "SW_NETWORK_STATUS", online: false })
-        throw err
-      })
-
-    if (cached) {
-      event.waitUntil(networkPromise.catch(() => {}))
-      return withSwCacheHeader(cached)
+async function handleApiNetworkFirst(event, request) {
+  const cache = await caches.open(DATA_CACHE)
+  try {
+    const res = await fetch(request)
+    void notifyClients({ type: "SW_NETWORK_STATUS", online: true })
+    if (isCacheableResponse(res)) {
+      await cache.put(request, res.clone())
+    } else if (res.status === 401) {
+      await cache.delete(request)
     }
-    return await networkPromise
-  })()
+    return res
+  } catch (err) {
+    void notifyClients({ type: "SW_NETWORK_STATUS", online: false })
+    const cached = await cache.match(request)
+    if (cached) return withSwCacheHeader(cached)
+    throw err
+  }
 }
 
 self.addEventListener("fetch", (event) => {
@@ -215,8 +196,8 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(handleStaticCacheFirst(event.request))
   } else if (strategy === "nav-network-first") {
     event.respondWith(handleNavigationNetworkFirst(event.request))
-  } else if (strategy === "api-swr") {
-    event.respondWith(handleApiStaleWhileRevalidate(event, event.request))
+  } else if (strategy === "api-network-first") {
+    event.respondWith(handleApiNetworkFirst(event, event.request))
   }
 })
 

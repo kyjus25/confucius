@@ -295,7 +295,7 @@ describe("DashboardSection tab bar rendering", () => {
     expect(html).not.toContain("—")
   })
 
-  test("renders Work + ordered section tabs with horizontal mobile scroll and switches visible cards cleanly", async () => {
+  test("renders agent-named tabs, unsectioned above, mobile scroll, switches cleanly", async () => {
     const cards = [
       makeCard({ id: "ov-1", title: "Reading list", dashboard: { span: "third", order: 5 } }),
       makeCard({ id: "h-1", title: "Daily calories", dashboard: { section: "Health", span: "full", order: 1 } }),
@@ -307,36 +307,33 @@ describe("DashboardSection tab bar rendering", () => {
     expect(overviewHtml).toContain('role="tablist"')
     expect(overviewHtml).toContain("overflow-x-auto")
     expect(overviewHtml).toContain("grid-cols-[minmax(0,1fr)]")
-    expect(overviewHtml).toContain('data-dashboard-tab="__overview__"')
+    expect(overviewHtml).not.toContain('data-dashboard-tab="__overview__"')
     expect(overviewHtml).toContain('data-dashboard-tab="health"')
     expect(overviewHtml).toContain('data-dashboard-tab="money"')
-    // Tab order: Work -> Health -> Money
-    expect(overviewHtml.indexOf('data-dashboard-tab="__overview__"')).toBeLessThan(
-      overviewHtml.indexOf('data-dashboard-tab="health"'),
-    )
     expect(overviewHtml.indexOf('data-dashboard-tab="health"')).toBeLessThan(
       overviewHtml.indexOf('data-dashboard-tab="money"'),
     )
-    // Default active tab is Work: renders Reading list, not Health/Money cards.
+    // Unsectioned Reading list always visible above tabs; default tab Health.
     expect(overviewHtml).toContain("Reading list")
-    expect(overviewHtml).not.toContain("Daily calories")
+    expect(overviewHtml).toContain("Daily calories")
     expect(overviewHtml).not.toContain("Bills due")
     expect(overviewHtml).not.toContain("—")
 
-    // Selecting Money renders only Money cards with their span classes.
+    // Selecting Money renders Money cards (unsectioned still above).
     const moneyHtml = await renderInProviders(
       <DashboardSection cards={cards} selectedTab="Money" onOpenCard={() => {}} />,
     )
     expect(moneyHtml).toContain("Bills due")
     expect(moneyHtml).toContain("md:col-span-3 lg:col-span-2")
-    expect(moneyHtml).not.toContain("Reading list")
+    expect(moneyHtml).toContain("Reading list")
     expect(moneyHtml).not.toContain("Daily calories")
 
-    // Selecting a disappeared section falls back to Work cleanly.
+    // Selecting a disappeared section falls back to first tab cleanly.
     const fallbackHtml = await renderInProviders(
       <DashboardSection cards={cards} selectedTab="Trips" onOpenCard={() => {}} />,
     )
     expect(fallbackHtml).toContain("Reading list")
+    expect(fallbackHtml).toContain("Daily calories")
     expect(fallbackHtml).not.toContain("Bills due")
     expect(fallbackHtml).not.toContain("—")
   })

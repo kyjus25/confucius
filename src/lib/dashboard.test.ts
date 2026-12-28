@@ -2,8 +2,6 @@ import { describe, expect, test } from "bun:test"
 import type { Card } from "./types"
 import {
   buildYourDay,
-  DASHBOARD_OVERVIEW_LABEL,
-  DASHBOARD_OVERVIEW_TAB_ID,
   dashboardSpanClass,
   groupDashboardSections,
   isTodayCardFresh,
@@ -389,24 +387,19 @@ describe("buildYourDay and selectDashboardCards", () => {
 describe("dashboard section tabs grouping, ordering, and fallback", () => {
   const now = new Date(2026, 11, 27, 12, 0, 0).getTime()
 
-  test("returns hasSections=false and keeps all cards in Work when no card declares a section", () => {
+  test("returns hasSections=false and keeps all cards unsectioned when no card declares a section", () => {
     const a = makeCard({ id: "a", dashboard: { order: 2 } })
     const b = makeCard({ id: "b", dashboard: { order: 1 } })
     const model = groupDashboardSections([a, b], now)
 
     expect(model.hasSections).toBe(false)
-    expect(model.defaultTabId).toBe(DASHBOARD_OVERVIEW_TAB_ID)
-    expect(model.tabs).toHaveLength(1)
-    expect(model.tabs[0]).toMatchObject({
-      id: DASHBOARD_OVERVIEW_TAB_ID,
-      label: DASHBOARD_OVERVIEW_LABEL,
-      isOverview: true,
-    })
-    expect(model.tabs[0].cards.map((c) => c.id)).toEqual(["b", "a"])
-    expect(resolveActiveDashboardTab(model, "Money").id).toBe(DASHBOARD_OVERVIEW_TAB_ID)
+    expect(model.defaultTabId).toBe("")
+    expect(model.tabs).toHaveLength(0)
+    expect(model.unsectioned.map((c) => c.id)).toEqual(["b", "a"])
+    expect(resolveActiveDashboardTab(model, "Money")).toBeUndefined()
   })
 
-  test("groups unsectioned cards into Work first and orders sections deterministically by min card order then name", () => {
+  test("keeps unsectioned cards separate and orders agent-named sections by min card order then name", () => {
     const overview2 = makeCard({ id: "ov-2", dashboard: { order: 5 } })
     const overview1 = makeCard({ id: "ov-1", dashboard: { order: 2 } })
     const money2 = makeCard({ id: "m-2", dashboard: { section: "Money", order: 20 } })
@@ -421,25 +414,23 @@ describe("dashboard section tabs grouping, ordering, and fallback", () => {
     const model = groupDashboardSections(input, now)
 
     expect(model.hasSections).toBe(true)
-    expect(model.defaultTabId).toBe(DASHBOARD_OVERVIEW_TAB_ID)
+    expect(model.defaultTabId).toBe("health")
+    expect(model.unsectioned.map((c) => c.id)).toEqual(["ov-1", "ov-2"])
     expect(model.tabs.map((t) => t.label)).toEqual([
-      "Work",
       "Health", // minOrder 1
       "Home", // minOrder 4, "Home" < "Money"
       "Money", // minOrder 4
       "Goals", // unordered, "Goals" < "Trips"
       "Trips", // unordered
     ])
-    expect(model.tabs[0].cards.map((c) => c.id)).toEqual(["ov-1", "ov-2"])
     expect(model.tabs.find((t) => t.label === "Money")?.cards.map((c) => c.id)).toEqual(["m-1", "m-2"])
   })
 
-  test("merges sections case-insensitively, normalizes Work/Overview, and omits Work when all cards have sections", () => {
+  test("merges sections case-insensitively; tab names are agent-chosen, Work/Overview included", () => {
     expect(normalizeDashboardSection("  Health  ")).toBe("Health")
     expect(normalizeDashboardSection("   ")).toBeUndefined()
-    expect(normalizeDashboardSection("Overview")).toBeUndefined()
-    expect(normalizeDashboardSection("overview")).toBeUndefined()
-    expect(normalizeDashboardSection("Work")).toBeUndefined()
+    expect(normalizeDashboardSection("Overview")).toBe("Overview")
+    expect(normalizeDashboardSection("Work")).toBe("Work")
 
     const h1 = makeCard({ id: "h-1", dashboard: { section: "Health", order: 1 } })
     const h2 = makeCard({ id: "h-2", dashboard: { section: "health", order: 2 } })
@@ -453,20 +444,19 @@ describe("dashboard section tabs grouping, ordering, and fallback", () => {
     expect(resolveDashboardLayout(h1).section).toBe("Health")
   })
 
-  test("falls back to Work when a selected section disappears after a live update", () => {
+  test("falls back to first tab when a selected section disappears after a live update", () => {
     const overview = makeCard({ id: "ov-1" })
     const health = makeCard({ id: "h-1", dashboard: { section: "Health", order: 1 } })
     const money = makeCard({ id: "m-1", dashboard: { section: "Money", order: 2 } })
 
     const before = groupDashboardSections([overview, health, money], now)
-    expect(resolveActiveDashboardTab(before, "Money").label).toBe("Money")
-    expect(resolveActiveDashboardTab(before, "money").label).toBe("Money")
-    expect(resolveActiveDashboardTab(before, "overview").label).toBe("Work")
+    expect(resolveActiveDashboardTab(before, "Money")?.label).toBe("Money")
+    expect(resolveActiveDashboardTab(before, "money")?.label).toBe("Money")
+    expect(before.unsectioned.map((c) => c.id)).toEqual(["ov-1"])
 
-    // Money card closed/removed -> Money tab disappears; selection falls back to Work.
+    // Money card closed/removed -> Money tab disappears; selection falls back to Health.
     const after = groupDashboardSections([overview, health], now)
-    expect(after.tabs.map((t) => t.label)).toEqual(["Work", "Health"])
-    expect(resolveActiveDashboardTab(after, "Money").label).toBe("Work")
-    expect(resolveActiveDashboardTab(after, "money").id).toBe(DASHBOARD_OVERVIEW_TAB_ID)
+    expect(after.tabs.map((t) => t.label)).toEqual(["Health"])
+    expect(resolveActiveDashboardTab(after, "Money")?.label).toBe("Health")
   })
 })

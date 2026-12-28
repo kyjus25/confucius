@@ -73,7 +73,13 @@ export function DashboardSection({
             No dashboard cards yet. Agents keep standing summaries here by pushing intent &quot;track&quot; cards.
           </p>
         </div>
-      ) : model.hasSections ? (
+      ) : model.hasSections && activeTab ? (
+        <>
+          {model.unsectioned.length > 0 ? (
+            <div className="mb-4">
+              <DashboardGrid cards={model.unsectioned} onOpenCard={onOpenCard} />
+            </div>
+          ) : null}
         <Tabs
           value={activeTab.id}
           onValueChange={(nextId) => {
@@ -107,8 +113,9 @@ export function DashboardSection({
             <DashboardGrid cards={activeTab.cards} onOpenCard={onOpenCard} />
           </TabsContent>
         </Tabs>
+        </>
       ) : (
-        <DashboardGrid cards={activeTab.cards} onOpenCard={onOpenCard} />
+        <DashboardGrid cards={model.unsectioned} onOpenCard={onOpenCard} />
       )}
     </section>
   )

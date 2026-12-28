@@ -197,7 +197,7 @@ describe("public/sw.js offline caching rules", () => {
     expect(await unvisitedFallback.response?.text()).toContain("Page /inbox")
   })
 
-  test("API GET /api/cards and /api/me use stale-while-revalidate and notify clients on update", async () => {
+  test("API GET /api/cards and /api/me are network-first, cache is offline fallback", async () => {
     let version = 1
     let online = true
     const sw = createSwHarness(async (req) => {
@@ -212,12 +212,12 @@ describe("public/sw.js offline caching rules", () => {
     expect(r1.response?.headers.get("X-Confucius-SW-Cache")).toBeNull()
     expect(await r1.response?.json()).toEqual([{ id: "c1", title: "Card v1" }])
 
-    // Second request serves cached v1 immediately and revalidates v2 in background.
+    // Second request goes to network and returns fresh v2, never stale v1:
+    // SSE invalidation must actually update the UI.
     version = 2
     const r2 = await sw.dispatchFetch("/api/cards")
-    expect(r2.response?.headers.get("X-Confucius-SW-Cache")).toBe("hit")
-    expect(await r2.response?.json()).toEqual([{ id: "c1", title: "Card v1" }])
-    expect(sw.clientMessages.some((m) => (m as { type?: string }).type === "SW_DATA_UPDATED")).toBe(true)
+    expect(r2.response?.headers.get("X-Confucius-SW-Cache")).toBeNull()
+    expect(await r2.response?.json()).toEqual([{ id: "c1", title: "Card v2" }])
 
     // Offline request serves v2 from cache and notifies offline status.
     online = false

@@ -166,6 +166,20 @@ export function useLiveSync(enabled = true) {
           setLiveStatus(openedOnce ? "reconnecting" : "connecting")
         }
       })
+      let bootId: string | undefined
+      sse.addEventListener("instance.hello", (ev: { data?: string }) => {
+        try {
+          const next = (JSON.parse(ev.data ?? "{}") as { boot_id?: string }).boot_id
+          if (!next) return
+          if (bootId && bootId !== next) {
+            // Server restarted (deploy): this tab's bundle is stale.
+            // SSE can deliver data, not code, so reload for the new build.
+            window.location.reload()
+            return
+          }
+          bootId = next
+        } catch {}
+      })
       for (const type of CARD_EVENTS) sse.addEventListener(type, () => invalidate("cards"))
       // Embedded card.events ride along with cards, so refresh both.
       for (const type of CALENDAR_EVENTS)

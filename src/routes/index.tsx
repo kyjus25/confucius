@@ -66,14 +66,14 @@ function Home() {
   const dashboardTabs = React.useMemo(() => groupDashboardSections(otherDash), [otherDash])
   const pending = cards.filter((c) => c.decision && ["retrying", "failed"].includes(c.decision.delivery))
 
-  // If the URL points at a section that disappeared (e.g. closed via SSE), clear ?tab back to Work.
+  // If the URL points at a section that disappeared (e.g. closed via SSE), clear ?tab to the first tab.
   React.useEffect(() => {
     if (isPending || !search.tab) return
     const target = search.tab.toLowerCase()
     const exists =
       dashboardTabs.hasSections &&
       dashboardTabs.tabs.some(
-        (t) => !t.isOverview && (t.id === target || t.label.toLowerCase() === target),
+        (t) => t.id === target || t.label.toLowerCase() === target,
       )
     if (!exists) {
       void navigate({
@@ -89,12 +89,12 @@ function Home() {
     (tab: DashboardTab) => {
       void navigate({
         to: "/",
-        search: tab.isOverview ? {} : { tab: tab.label },
+        search: tab.id === dashboardTabs.defaultTabId ? {} : { tab: tab.label },
         replace: true,
         resetScroll: false,
       })
     },
-    [navigate],
+    [navigate, dashboardTabs.defaultTabId],
   )
 
   return (

@@ -62,7 +62,13 @@ interface Subscriber {
 const g = globalThis as typeof globalThis & {
   __confuciusSubscribers?: Set<Subscriber>
   __confuciusEventSeq?: number
+  __confuciusBootId?: string
 }
+/** Per-process boot id sent in the SSE hello frame. A deploy restarts
+ * the server, so a reconnecting client seeing a new boot id knows its
+ * JS bundle is stale and reloads instead of silently running old code
+ * with live data. */
+export const BOOT_ID = (g.__confuciusBootId ??= crypto.randomUUID())
 const subscribers = (g.__confuciusSubscribers ??= new Set<Subscriber>())
 
 const CROSS_AGENT_READ_EVENTS = new Set<LiveEventType>([
