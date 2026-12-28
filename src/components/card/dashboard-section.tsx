@@ -56,7 +56,7 @@ export function DashboardSection({
   const activeTab = resolveActiveDashboardTab(model, selectedTab)
 
   return (
-    <section className="min-w-0">
+    <section className="mt-8 min-w-0">
       <SectionHeading title="Dashboard" count={isPending ? undefined : cards.length} />
 
       {isPending ? (

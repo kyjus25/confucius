@@ -277,7 +277,7 @@ function Home() {
       </section>
 
       {/* Needs decision + life */}
-      <section className="mb-8 grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <section className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0">
           <SectionHeading
             title="Needs your decision"
