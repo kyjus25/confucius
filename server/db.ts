@@ -7,6 +7,7 @@ import { createHash, randomBytes } from "node:crypto"
 import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { publishLive } from "./events"
+import { validateOutboundUrl } from "./outbound-url"
 import { backfillSearchIndex, SEARCH_FTS_SCHEMA } from "./search-index"
 
 export const DB_SCHEMA_VERSION = 13
@@ -484,21 +485,21 @@ export function agentWake(id: string): {url:string;secret?:string}|null {
 
 /** Self-enrollment wake URLs must be https: Confucius sends the wake
  * secret to this URL on every ping, so plain http would leak it in
- * transit. http is allowed only for loopback hosts, for local dev.
+ * transit. http is allowed for exact loopback hosts by default, or for
+ * private/LAN hosts when CONFUCIUS_ALLOW_LAN_HTTP_WAKE=1.
  * Owner-controlled paths (Settings, wizard manual agents) are not gated
  * here; the owner may deliberately point at a tailnet/LAN receiver. */
-export function assertEnrollableWakeUrl(wakeUrl?: string): void {
-  const raw = wakeUrl?.trim(); if (!raw) return
-  let url: URL
-  try { url = new URL(raw) } catch { throw Object.assign(new Error("Wake URL must be a valid URL"), { status: 400 }) }
-  if (url.username || url.password) {
-    throw Object.assign(new Error("Wake URL must not include embedded credentials"), { status: 400 })
-  }
-  if (url.protocol === "https:") return
-  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "")
-  const loopback = host === "localhost" || host === "127.0.0.1" || host === "::1"
-  if (url.protocol === "http:" && loopback) return
-  throw Object.assign(new Error("Wake URL must use https (http is allowed only for localhost); omit wakeUrl to poll instead"), { status: 400 })
+export function assertEnrollableWakeUrl(
+  wakeUrl?: string,
+  opts?: { allowLanHttp?: boolean },
+): void {
+  const raw = wakeUrl?.trim()
+  if (!raw) return
+  validateOutboundUrl(raw, {
+    label: "Wake URL",
+    allowLanHttp: opts?.allowLanHttp,
+    schemeHint: "; omit wakeUrl to poll instead",
+  })
 }
 
 /** First-run setup (login-page wizard). Creates user + owner token +

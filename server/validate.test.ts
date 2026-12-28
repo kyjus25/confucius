@@ -1687,6 +1687,46 @@ describe("webhook validation", () => {
     ).toThrow(/at most 2048/i)
   })
 
+  test("validateWebhookUrl permits private/LAN http only when CONFUCIUS_ALLOW_LAN_HTTP_WAKE=1", () => {
+    const prev = process.env.CONFUCIUS_ALLOW_LAN_HTTP_WAKE
+    try {
+      delete process.env.CONFUCIUS_ALLOW_LAN_HTTP_WAKE
+      expect(() => validateWebhookUrl("http://192.168.1.10:8080/hook")).toThrow(/must use https/i)
+      expect(() => validateWebhookUrl("http://mac-mini.local:8080/hook")).toThrow(/must use https/i)
+      expect(() => validateWebhookUrl("http://openclaw:8080/hook")).toThrow(/must use https/i)
+
+      process.env.CONFUCIUS_ALLOW_LAN_HTTP_WAKE = "1"
+      for (const url of [
+        "http://10.0.0.5:8080/hook",
+        "http://172.16.4.2:8080/hook",
+        "http://192.168.1.10:8080/hook",
+        "http://169.254.1.2:8080/hook",
+        "http://100.64.0.42:8080/hook",
+        "http://[fe80::1]:8080/hook",
+        "http://[fd7a:115c:a1e0::42]:8080/hook",
+        "http://mac-mini.local:8080/hook",
+        "http://host.docker.internal:8080/hook",
+        "http://openclaw:8080/hook",
+        "https://receiver.northwind.example/hook",
+      ]) {
+        expect(validateWebhookUrl(url)).toBe(url)
+      }
+
+      for (const url of [
+        "http://receiver.northwind.example/hook",
+        "http://8.8.8.8/hook",
+        "http://100.128.0.1/hook",
+        "http://.local:8080/hook",
+      ]) {
+        expect(() => validateWebhookUrl(url)).toThrow(/must use https/i)
+      }
+      expect(() => validateWebhookUrl("http://user:pass@192.168.1.10:8080/hook")).toThrow(/embedded credentials/i)
+    } finally {
+      if (prev === undefined) delete process.env.CONFUCIUS_ALLOW_LAN_HTTP_WAKE
+      else process.env.CONFUCIUS_ALLOW_LAN_HTTP_WAKE = prev
+    }
+  })
+
   test("validateWebhookCreate and validateWebhookPatch validate fields, future events, and reject unknown keys", () => {
     const created = validateWebhookCreate({
       label: "  Northwind Relay  ",
