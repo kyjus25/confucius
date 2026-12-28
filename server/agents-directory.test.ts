@@ -208,9 +208,10 @@ describe("GET /api/agents directory stats, scope shape, and owner-only enforceme
     expect(sage.stats.byIntent.track).toBe(1)
 
     // Explicit scope and capabilities derived from actual authz.
-    expect(sage.scope).toBe("own-cards")
+    expect(sage.scope).toBe("read-all-write-own")
     expect(Array.isArray(sage.capabilities)).toBe(true)
     const capMap = new Map(sage.capabilities.map((c: any) => [c.id, c.allowed]))
+    expect(capMap.get("cards:read_all")).toBe(true)
     expect(capMap.get("cards:push")).toBe(true)
     expect(capMap.get("cards:patch_own")).toBe(true)
     expect(capMap.get("decisions:poll")).toBe(true)

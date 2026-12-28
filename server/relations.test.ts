@@ -158,7 +158,7 @@ describe("card relations persistence, inverses, and scoping", () => {
     expect(isCardBlocked(refreshed)).toBe(false)
   })
 
-  test("enforces agent scoping: owner sees all targets; agents only see own cards", () => {
+  test("resolves cross-agent relation targets and derived inverses for both owner and agents", () => {
     const atlasCard = pushCard(
       atlas,
       validatePush({
@@ -197,19 +197,19 @@ describe("card relations persistence, inverses, and scoping", () => {
     expect(ownerAtlas.relations).toEqual([{ card_id: sageMain.id, kind: "blocks", derived: true }])
     expect(ownerAtlas.relation_targets?.[sageMain.id]?.title).toBe("Sage production rollout")
 
-    // Sage sees its own target summary but Atlas's card is redacted/missing.
+    // Sage also sees cross-agent target summaries (all cards are readable by authenticated agents).
     const sageView = getCardFor(sage, sageMain.id)
     expect(sageView.relations).toEqual([
       { card_id: atlasCard.id, kind: "blocked_by" },
       { card_id: sagePeer.id, kind: "related" },
     ])
     expect(sageView.relation_targets?.[sagePeer.id]?.title).toBe("Sage release notes")
-    expect(sageView.relation_targets?.[atlasCard.id]).toBeUndefined()
+    expect(sageView.relation_targets?.[atlasCard.id]?.title).toBe("Atlas security sign-off")
 
-    // Atlas does not see a derived inverse leaking Sage's card id or summary.
+    // Atlas sees derived inverse pointing at Sage's card as well as its summary.
     const atlasView = getCardFor(atlas, atlasCard.id)
-    expect(atlasView.relations).toEqual([])
-    expect(atlasView.relation_targets).toEqual({})
+    expect(atlasView.relations).toEqual([{ card_id: sageMain.id, kind: "blocks", derived: true }])
+    expect(atlasView.relation_targets?.[sageMain.id]?.title).toBe("Sage production rollout")
   })
 
   test("migrates a legacy v6 cards table without relations column to schema v12", () => {

@@ -140,7 +140,7 @@ curl -X POST https://your-confucius-host/api/agents/enroll \
 ```
 
 3. The response is `{id, name, token, wakeSecret?}`, shown once:
-   - `token` is the agent's scoped API key (`cfx_...`). Every API call sends `Authorization: Bearer <token>`. The agent can only push and mutate its own cards.
+   - `token` is the agent's API key (`cfx_...`). Every API call sends `Authorization: Bearer <token>`. Any authenticated agent can read all cards and decisions read-only, while writes (push, patch, close, ack, calendar and card-attachment mutations) stay restricted to its own cards.
    - `wakeSecret` (`cfw_...`) appears when the agent enrolled with a `wakeUrl` and no `wakeToken` of its own: Confucius generates it and signs wake pings with it (`Authorization: Bearer <wakeSecret>` plus `X-Confucius-Secret`), so the agent's receiver can verify pings really came from Confucius. If the agent supplies its own `wakeToken`, that is used instead and `wakeSecret` is omitted. `wakeUrl` must be https (http only for exact loopback by default, or private/LAN hosts when `CONFUCIUS_ALLOW_LAN_HTTP_WAKE=1`; public http and embedded credentials are always rejected); a rejected `wakeUrl` does not consume the enrollment token. No `wakeUrl` means no wake pings; the agent polls `GET /api/decisions` instead.
 
 Do not mix the three secrets up: enrollment token (owner to agent, once), agent API key (agent to Confucius), wake secret (Confucius to the agent's receiver). The wake secret is not an API key and will 401 if sent to the API.

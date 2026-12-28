@@ -1,6 +1,6 @@
 // Safe attachment preview & download helpers.
 // Preview enforces:
-//   - Auth & scoping identical to download (owner sees all; agent only own)
+//   - Auth identical to download (all authenticated principals can read)
 //   - 10 MB inline preview cap (413 Payload Too Large; full download still works)
 //   - Content-Type allowlist + magic-byte verification for PNG/JPEG/GIF/WebP/PDF
 //   - Unlisted or spoofed files served as application/octet-stream
@@ -10,7 +10,7 @@
 import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } from "node:fs"
 import type { Principal } from "./db"
 import { notFound, payloadTooLarge } from "./errors"
-import { getAttachment, getCard, type StoredAttachment } from "./store"
+import { getAttachment, type StoredAttachment } from "./store"
 import {
   ATTACHMENT_PREVIEW_MAX_BYTES,
   ATTACHMENT_TEXT_PREVIEW_MAX_BYTES,
@@ -199,14 +199,11 @@ function readPrefixBytes(filePath: string, maxBytes: number): Uint8Array<ArrayBu
   }
 }
 
-/** Load an attachment from SQLite and verify on-disk presence and principal auth/scoping. */
-export function loadAuthorizedAttachment(p: Principal, id: string): StoredAttachment & { storage_path: string } {
+/** Load an attachment from SQLite and verify on-disk presence.
+ * Any authenticated principal (owner or agent) can read attachments. */
+export function loadAuthorizedAttachment(_p: Principal, id: string): StoredAttachment & { storage_path: string } {
   const att = getAttachment(id)
   if (!att || !att.storage_path || !existsSync(att.storage_path)) {
-    throw notFound("Attachment not found")
-  }
-  const card = att.card_id ? getCard(att.card_id) : null
-  if (p.role === "agent" && card?.source_agent !== p.agentId && att.from !== p.agentId) {
     throw notFound("Attachment not found")
   }
   return att as StoredAttachment & { storage_path: string }

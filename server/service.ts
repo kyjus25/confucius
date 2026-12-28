@@ -138,10 +138,6 @@ function load(id: string): Card {
   return t
 }
 
-function assertVisible(t: Card, p: Principal) {
-  if (p.role === "agent" && t.source_agent !== p.agentId) throw notFound("Card not found")
-}
-
 function assertNotFrozen(t: Card) {
   if (TERMINAL.includes(t.status))
     throw conflict(
@@ -178,19 +174,21 @@ function assertOwningAgentOrOwner(t: Card, p: Principal, action: string) {
 }
 
 /** Explicit scope & capability descriptor derived directly from the
- * authorization boundaries above (assertVisible, assertOwner,
- * assertOwningAgentOrOwner) and the agent route handlers. Agents are
- * strictly scoped to their own cards and self-profile; owner-only
+ * authorization boundaries above (assertOwner, assertOwningAgentOrOwner)
+ * and the agent route handlers. All authenticated agents can read all
+ * cards, decisions, search results, calendar events, and attachments;
+ * writes stay scoped to the owning agent and self-profile; owner-only
  * actions remain explicitly false. */
-export const AGENT_SCOPE: AgentScope = "own-cards"
+export const AGENT_SCOPE: AgentScope = "read-all-write-own"
 
 export const AGENT_CAPABILITIES: readonly AgentCapability[] = [
+  { id: "cards:read_all", label: "Read all cards & decisions", allowed: true },
   { id: "cards:push", label: "Push cards", allowed: true },
   { id: "cards:patch_own", label: "Patch & close own cards", allowed: true },
-  { id: "decisions:poll", label: "Poll & ack decisions", allowed: true },
+  { id: "decisions:poll", label: "Read decisions, ack own", allowed: true },
   { id: "chat:post", label: "Chat (suggestions cross-agent)", allowed: true },
-  { id: "calendar:own_cards", label: "Own card calendar events", allowed: true },
-  { id: "attachments:own", label: "Own attachments", allowed: true },
+  { id: "calendar:own_cards", label: "Read calendar events, edit own", allowed: true },
+  { id: "attachments:own", label: "Read attachments, upload own", allowed: true },
   { id: "profile:self", label: "Edit own profile", allowed: true },
   { id: "cards:decide", label: "Decide, dismiss, or snooze", allowed: false },
   { id: "agents:enroll", label: "Enroll agents", allowed: false },
@@ -390,7 +388,7 @@ export function markExpiredCards(now = Date.now()): Card[] {
 
 function hydrateCardsFor(p: Principal, cards: Card[]): Card[] {
   if (cards.length === 0) return cards
-  const index = listRelationIndex(p.role === "agent" ? p.agentId : undefined)
+  const index = listRelationIndex()
   return hydrateCardRelations(cards, index, { role: p.role, agentId: p.agentId })
 }
 
@@ -401,23 +399,19 @@ function hydrateCardFor(p: Principal, card: Card): Card {
 export function listCardsFor(p: Principal, filters: CardFilters): Card[] {
   returnOverdueSnoozed()
   markExpiredCards()
-  const cards = listCards(p.role === "agent" ? { ...filters, sourceAgent: p.agentId } : filters)
+  const cards = listCards(filters)
   return hydrateCardsFor(p, cards)
 }
 
-export function searchCardsFor(p: Principal, params: ParsedSearchParams, now?: number): SearchResponse {
+export function searchCardsFor(_p: Principal, params: ParsedSearchParams, now?: number): SearchResponse {
   returnOverdueSnoozed(now)
-  return searchCards(params, {
-    restrictToAgent: p.role === "agent" ? p.agentId : undefined,
-    now,
-  })
+  return searchCards(params, { now })
 }
 
 export function getCardFor(p: Principal, id: string): Card {
   returnOverdueSnoozed()
   markExpiredCards()
   const t = load(id)
-  assertVisible(t, p)
   return hydrateCardFor(p, t)
 }
 
@@ -464,8 +458,8 @@ export function pushCard(p: Principal, payload: PushPayload): Card {
 
   const at = nowIso()
   if (existing) {
-    assertNotFrozen(existing)
     assertOwningAgentOrOwner(existing, p, "update this card")
+    assertNotFrozen(existing)
     const provided = new Set(payload.provided)
     if (provided.has("relations") && payload.relations) assertNoSelfRelations(existing.id, payload.relations)
     let next: Card = { ...existing, updated_at: at }
@@ -534,9 +528,8 @@ export function pushCard(p: Principal, payload: PushPayload): Card {
 
 export function patchCard(p: Principal, id: string, patch: Partial<PushPayload> & { change_note?: string }): Card {
   const t = load(id)
-  assertVisible(t, p)
-  assertNotFrozen(t)
   assertOwningAgentOrOwner(t, p, "patch this card")
+  assertNotFrozen(t)
   if (patch.relations !== undefined) assertNoSelfRelations(t.id, patch.relations)
   let next: Card = { ...t, updated_at: nowIso() }
   for (const f of PATCHABLE) {
@@ -561,32 +554,45 @@ export function patchCard(p: Principal, id: string, patch: Partial<PushPayload> 
 
 // --- Calendar events -----------------------------------------------------------
 // Own resource linked to a card/dashboard card by card_id.
-// Visibility follows the referenced card: owner sees everything, an
-// agent only events on its own cards (others are 404, as with
-// cards). Events are not card mutations, so a frozen card can
-// still gain a historical event; the calendar hides terminal cards'
-// events either way.
+// Reads are open to all authenticated principals (matching cards);
+// writes (create, patch, delete) stay restricted to the owning agent
+// and owner (403 for cross-agent mutations). Events are not card
+// mutations, so a frozen card can still gain a historical event; the
+// calendar hides terminal cards' events either way.
 
-function loadCardForEvent(p: Principal, cardId: string): Card {
+function loadCardForEventRead(cardId: string): Card {
   const t = getCard(cardId)
-  if (!t || (p.role === "agent" && t.source_agent !== p.agentId))
-    throw notFound(`Card not found: ${cardId} (card_id must be an existing card id)`)
+  if (!t) throw notFound(`Card not found: ${cardId} (card_id must be an existing card id)`)
   return t
 }
 
-function loadCalendarEvent(p: Principal, id: string): StoredCalendarEvent {
+function loadCardForEventWrite(p: Principal, cardId: string, action: string): Card {
+  const t = loadCardForEventRead(cardId)
+  assertOwningAgentOrOwner(t, p, action)
+  return t
+}
+
+function loadCalendarEventRead(id: string): StoredCalendarEvent {
   const ev = getCalendarEvent(id)
-  if (!ev || (p.role === "agent" && ev.source_agent !== p.agentId)) throw notFound("Calendar event not found")
+  if (!ev) throw notFound("Calendar event not found")
   return ev
 }
 
-export function listCalendarEventsFor(p: Principal, filters: CalendarEventFilters): StoredCalendarEvent[] {
-  if (filters.cardId) loadCardForEvent(p, filters.cardId)
-  return listCalendarEvents(p.role === "agent" ? { ...filters, sourceAgent: p.agentId } : filters)
+function loadCalendarEventWrite(p: Principal, id: string, action: string): StoredCalendarEvent {
+  const ev = loadCalendarEventRead(id)
+  if (p.role === "agent" && ev.source_agent !== p.agentId) {
+    throw forbidden(`Only the owning agent (${agentDisplayName(ev.source_agent)}) can ${action}`)
+  }
+  return ev
 }
 
-export function getCalendarEventFor(p: Principal, id: string): StoredCalendarEvent {
-  return loadCalendarEvent(p, id)
+export function listCalendarEventsFor(_p: Principal, filters: CalendarEventFilters): StoredCalendarEvent[] {
+  if (filters.cardId) loadCardForEventRead(filters.cardId)
+  return listCalendarEvents(filters)
+}
+
+export function getCalendarEventFor(_p: Principal, id: string): StoredCalendarEvent {
+  return loadCalendarEventRead(id)
 }
 
 export function createCalendarEvent(p: Principal, payload: CalendarEventPayload): StoredCalendarEvent {
@@ -607,7 +613,7 @@ export function createCalendarEvent(p: Principal, payload: CalendarEventPayload)
     cardId = card.id
   }
   if (!cardId) throw badRequest("Calendar events require a card: pass card_id or inline card")
-  loadCardForEvent(p, cardId)
+  loadCardForEventWrite(p, cardId, "add calendar events to this card")
   const at = nowIso()
   const ev: CalendarEvent = {
     id: uid(),
@@ -622,8 +628,10 @@ export function createCalendarEvent(p: Principal, payload: CalendarEventPayload)
 }
 
 export function patchCalendarEvent(p: Principal, id: string, patch: CalendarEventPatch): StoredCalendarEvent {
-  const existing = loadCalendarEvent(p, id)
-  if (patch.card_id && patch.card_id !== existing.card_id) loadCardForEvent(p, patch.card_id)
+  const existing = loadCalendarEventWrite(p, id, "update this calendar event")
+  if (patch.card_id && patch.card_id !== existing.card_id) {
+    loadCardForEventWrite(p, patch.card_id, "move calendar events to this card")
+  }
   const next: CalendarEvent = {
     id: existing.id,
     card_id: patch.card_id === undefined ? existing.card_id : patch.card_id!,
@@ -638,7 +646,7 @@ export function patchCalendarEvent(p: Principal, id: string, patch: CalendarEven
 }
 
 export function deleteCalendarEventFor(p: Principal, id: string): void {
-  loadCalendarEvent(p, id)
+  loadCalendarEventWrite(p, id, "delete this calendar event")
   deleteCalendarEvent(id)
 }
 
@@ -881,9 +889,9 @@ export function ackDecision(p: Principal, decisionId: string): StoredResponse {
   return updated
 }
 
-export function pollDecisionsFor(p: Principal, since?: string): StoredResponse[] {
+export function pollDecisionsFor(_p: Principal, since?: string, sourceAgent?: string): StoredResponse[] {
   if (since && Number.isNaN(new Date(since).getTime())) throw badRequest("`since` must be an ISO timestamp")
-  return pollResponses(since, p.role === "agent" ? p.agentId : undefined)
+  return pollResponses(since, sourceAgent)
 }
 
 // --- Attachments (real file upload) ----------------------------------------------
@@ -900,8 +908,8 @@ export function uploadAttachment(p: Principal, id: string | null, file: { name: 
   // listable in the Attachments view like any other file.
   const t = id ? load(id) : null
   if (t) {
-    assertNotFrozen(t)
     assertOwningAgentOrOwner(t, p, "attach files to this card")
+    assertNotFrozen(t)
   }
   const attId = `att-${uid()}`
   const displayName = file.name?.trim() || "attachment"
@@ -920,7 +928,7 @@ export function uploadAttachment(p: Principal, id: string | null, file: { name: 
   return insertStandaloneAttachment(meta, storagePath, file.data.length)
 }
 
-export function listAttachmentsFor(p: Principal): Attachment[] {
-  return listAttachments(p.role === "agent" ? p.agentId : undefined)
+export function listAttachmentsFor(_p: Principal): Attachment[] {
+  return listAttachments()
 }
 

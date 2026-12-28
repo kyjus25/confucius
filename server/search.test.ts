@@ -317,7 +317,7 @@ describe("search service (FTS5 + filters + auth)", () => {
     expect(ranged.results.map((r) => r.card.id)).toEqual(["c-week-done"])
   })
 
-  test("enforces agent visibility scoping (mirror listCardsFor)", () => {
+  test("allows authenticated agents to search across all agents' cards and filter by agent", () => {
     persistCard(makeCard({ id: "c-sage", dedupe_key: "k-s", source_agent: "sage", title: "Northwind shared topic" }))
     persistCard(makeCard({ id: "c-atlas", dedupe_key: "k-a", source_agent: "atlas", title: "Northwind shared topic" }))
 
@@ -325,19 +325,19 @@ describe("search service (FTS5 + filters + auth)", () => {
     expect(ownerHits.results.map((r) => r.card.id).sort()).toEqual(["c-atlas", "c-sage"])
 
     const sageHits = service.searchCardsFor(sagePrincipal, validateSearchParams({ q: "northwind" }), NOW)
-    expect(sageHits.results.map((r) => r.card.id)).toEqual(["c-sage"])
+    expect(sageHits.results.map((r) => r.card.id).sort()).toEqual(["c-atlas", "c-sage"])
 
-    // Agent explicitly requesting another agent gets 0 matches, never leaks.
+    // Agent explicitly filtering by another agent gets that agent's matching cards.
     const crossAgent = service.searchCardsFor(
       sagePrincipal,
       validateSearchParams({ q: "northwind", agent: "atlas" }),
       NOW,
     )
-    expect(crossAgent.results).toEqual([])
-    expect(crossAgent.total).toBe(0)
+    expect(crossAgent.results.map((r) => r.card.id)).toEqual(["c-atlas"])
+    expect(crossAgent.total).toBe(1)
 
     const atlasHits = service.searchCardsFor(atlasPrincipal, validateSearchParams({ q: "northwind" }), NOW)
-    expect(atlasHits.results.map((r) => r.card.id)).toEqual(["c-atlas"])
+    expect(atlasHits.results.map((r) => r.card.id).sort()).toEqual(["c-atlas", "c-sage"])
   })
 
   test("returns plain-text snippets <= 160 chars with no HTML and accurate matched_in", () => {

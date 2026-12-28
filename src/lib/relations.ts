@@ -74,19 +74,18 @@ export function declaredRelationsOf(relations: readonly CardRelation[] | undefin
   return out
 }
 
-/** Compute inverse edges and resolved relation_targets for a set of cards,
- * enforcing principal visibility (owner sees all; agent sees only own cards
- * for both inverse edges and target summaries). */
+/** Compute inverse edges and resolved relation_targets for a set of cards.
+ * All authenticated principals (owner and agents) can read all cards, so
+ * inverse edges and target summaries resolve across all agents. */
 export function hydrateCardRelations<T extends { id: string; relations?: readonly CardRelation[] }>(
   cards: readonly T[],
   index: readonly RelationIndexEntry[],
-  scope: RelationScope,
+  _scope?: RelationScope,
 ): (Omit<T, "relations" | "relation_targets"> & {
   relations: CardRelation[]
   relation_targets: Record<string, RelationTargetSummary>
 })[] {
-  const visible =
-    scope.role === "owner" ? index : index.filter((entry) => entry.source_agent === scope.agentId)
+  const visible = index
 
   const summaryById = new Map<string, RelationTargetSummary>()
   const incomingByTarget = new Map<string, CardRelation[]>()

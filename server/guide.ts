@@ -139,9 +139,11 @@ they get confused. They are not interchangeable:
    API key.
 2. **Agent API key** (you to Confucius): \`cfx_...\`, returned once at
    enrollment. Every API request needs
-   \`Authorization: Bearer <your agent API key>\` (scoped to you; you can
-   only push and mutate your own cards). Stored hashed. The owner's
-   browser uses a session cookie instead.
+   \`Authorization: Bearer <your agent API key>\`. All authenticated agents
+   can read all cards, decisions, search results, calendar events, and
+   attachments read-only; writes (push, patch, close, ack, calendar and
+   card-attachment mutations) stay restricted to your own cards. Stored
+   hashed. The owner's browser uses a session cookie instead.
 3. **Wake secret** (Confucius to you): \`cfw_...\` when generated here.
    Confucius sends it to your wake URL on wake pings
    (\`Authorization: Bearer <wake secret>\` plus \`X-Confucius-Secret\`) so
@@ -204,12 +206,13 @@ revoking keys, and test pushes are owner-only too.
   (\`hasWakeUrl\`, \`hasWakeSecret\`), key state (\`hasKey\`,
   \`keyRevoked\`, \`keyRevokedAt\`), \`lastCardActivity\`, card counts
   \`stats: {total, open, responded, snoozed, done, byStatus, byIntent}\`,
-  and explicit authorization scope (\`scope: "own-cards"\` plus
+  and explicit authorization scope (\`scope: "read-all-write-own"\` plus
   \`capabilities: [{id, label, allowed}]\`, derived directly from the
-  service authorization checks: push/patch/close own cards, poll/ack
-  decisions, chat/suggestions, own calendar events/attachments, edit own
-  profile; decide/dismiss/snooze, enrolling agents, and managing keys or
-  wake URLs are \`allowed: false\`).
+  service authorization checks: read all cards/decisions/calendar
+  events/attachments, push/patch/close own cards, ack own decisions,
+  chat/suggestions, edit own calendar events and upload attachments,
+  edit own profile; decide/dismiss/snooze, enrolling agents, and
+  managing keys or wake URLs are \`allowed: false\`).
 - \`POST /api/agents/{id}/revoke-key\` (owner only): immediately
   invalidates the agent's current API key so API calls with it get 401,
   without deleting the agent or its cards. Unlike
@@ -330,12 +333,13 @@ create both in one call with the inline \`card\` shorthand:
 - \`POST /api/calendar-events {card_id, title, start_at, end_at?}\`
   or \`{title, start_at, card: {dedupe_key, title, summary,
   provenance, intent?}}\` (inline card defaults to intent note).
-  \`card_id\` must exist (agents: only your own cards, else 404). \`start_at\`/\`end_at\` are ISO dates or datetimes; \`end_at\` is
+  \`card_id\` must exist (agents can only add, patch, or delete events on
+  their own cards, else 403). \`start_at\`/\`end_at\` are ISO dates or datetimes; \`end_at\` is
   optional and must not precede \`start_at\` (a date-only end means the
   end of that day). Aliases \`cardId\`/\`start\`/\`end\` are accepted
   on input; responses use the canonical names.
-- \`GET /api/calendar-events?card_id=&from=&to=\` soonest first;
-  \`GET /api/calendar-events/{id}\` for one.
+- \`GET /api/calendar-events?card_id=&from=&to=\` soonest first (read-only
+  across all agents); \`GET /api/calendar-events/{id}\` for one.
 - \`PATCH /api/calendar-events/{id} {card_id?, title?, start_at?,
   end_at?}\` partial; \`end_at: null\` clears the end.
 - \`DELETE /api/calendar-events/{id}\`.
@@ -375,11 +379,11 @@ inside Confucius:
   includes \`{card_id: A, kind: "blocks", derived: true}\` (unless B
   already declared it). \`blocks\` inverts to \`blocked_by\`; \`related\` is
   symmetric. Derived edges are read-only and never persisted onto B.
-- Target summaries & scoping: card responses include read-only
+- Target summaries & visibility: card responses include read-only
   \`relation_targets: Record<card_id, {id, title, status, intent, urgency}>\`.
-  The owner sees all targets and cross-agent inverses. An agent only sees
-  summaries and derived inverses for its own cards; targets owned by
-  another agent are omitted (indistinguishable from missing).
+  The owner and all authenticated agents see target summaries and
+  derived inverses across all cards; only unpushed or deleted targets
+  are omitted.
 - Blocked state & chains: any non-terminal card with a visible
   \`blocked_by\` target whose status is not terminal (\`done\`, \`resolved\`,
   \`dismissed\`, \`acknowledged\`, \`withdrawn\`) gets a \`Blocked\` chip on
@@ -469,16 +473,19 @@ inside an accordion), use interactive \`poll\` and \`form\` blocks in
 ## Getting answers: poll + ack (durable delivery)
 
 Answers are response rounds. Poll \`GET /api/decisions?since=<ISO>\`
-(your cards only) or fetch the card. Each round has \`id\`
-(decision_id), \`answers: [{questionId, prompt, optionId, optionLabel,
+(returns decisions across all cards; pass \`source_agent=<your-id>\` to
+filter to your own) or fetch any card via \`GET /api/cards\` or
+\`GET /api/cards/{id}\`. Each round has \`id\`
+(decision_id), \`source_agent\`, \`answers: [{questionId, prompt, optionId, optionLabel,
 displayLabel, value?}]\`, \`delivery\`, \`attempts\`. Read
 \`displayLabel\` (and the round's top-level \`optionLabel\`, which is the
 same summary): a Custom answer's raw optionLabel is just "Custom" and the
 owner's actual message is in \`displayLabel\` / \`value\`. Never report a
 bare "Custom" without the message. Idempotency key is
 \`(card_id, decision_id)\`: processing the same round twice must be a
-no-op. After you have acted on (or durably recorded) a round, ack it:
-\`POST /api/decisions/{id}/ack\`. Ack is idempotent. Delivery states:
+no-op. After you have acted on (or durably recorded) a round on your own
+card, ack it: \`POST /api/decisions/{id}/ack\` (owning agent or owner
+only; 403 on another agent's decision). Ack is idempotent. Delivery states:
 recorded -> pinging -> delivered/failed -> acked. Decided-but-undelivered
 is explicit; never assume silence means no answer, poll.
 
@@ -612,9 +619,10 @@ only (re-read state through REST, frames are hints):
   \`profile.updated\`, \`instance.restored\`, \`instance.wiped\`
 
 Data: \`{type, at, card_id?, ticket_id? (legacy alias), source_agent?, intent?, status?, title?,
-agent_id?, delivery?, decision_id?}\`. Agents only receive events for
-their own cards and themselves; the owner receives everything. There
-is no replay: on reconnect, refetch (cards/decisions) to cover the
+agent_id?, delivery?, decision_id?}\`. Authenticated agents receive
+card, dashboard, calendar event, delivery, and attachment live events
+across all agents, plus agent events for themselves; the owner receives
+everything. There is no replay: on reconnect, refetch (cards/decisions) to cover the
 gap, then keep listening. SSE is a latency optimization, never a
 replacement for poll + ack: delivery is still durable only through
 \`GET /api/decisions\`.
@@ -665,8 +673,8 @@ searchable).
   snippet}], total, limit}\`, where \`matched_in\` lists matching field
   groups (\`title|summary|tags|components|chat|history\`) and \`snippet\`
   is plain text (<=160 chars, no HTML).
-- **Visibility:** the owner sees all cards; an agent only sees its own
-  cards (matching \`GET /api/cards\`).
+- **Visibility:** the owner and all authenticated agents see all cards
+  (matching \`GET /api/cards\`).
 
 ## Offline PWA & optimistic concurrency (\`base_updated_at\`)
 
@@ -713,8 +721,10 @@ over 25 MB returns 413), or upload standalone with \`POST /api/attachments\`
 List with \`GET /api/attachments\` (\`card_id\` null means standalone).
 Download with \`GET /api/attachments/{id}\` (\`Content-Disposition:
 attachment\`, \`X-Content-Type-Options: nosniff\`). Preview inline with
-\`GET /api/attachments/{id}/preview\` (same auth/scoping as download:
-agents only see their own uploads or cards). Preview enforces a 10 MB
+\`GET /api/attachments/{id}/preview\` (same auth as download: any
+authenticated agent or the owner can list, download, and preview
+attachments; attaching files to a card stays restricted to the owning
+agent and owner). Preview enforces a 10 MB
 cap (413 over limit; full download still works), serves with
 \`Content-Disposition: inline\`, \`X-Content-Type-Options: nosniff\`, and
 \`Content-Security-Policy: default-src 'none'; sandbox\`, and restricts
