@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
 import * as React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, test } from "bun:test"
@@ -278,6 +280,32 @@ describe("YourDayCard rendering", () => {
     expect(html).toContain("Dec 24")
     expect(html).not.toContain("—")
   })
+
+  test("does not apply h-full on YourDayCard in card or summary mode so it cannot overflow below SectionHeading", async () => {
+    const freshToday = makeCard({
+      id: "today-fresh",
+      dedupe_key: "today",
+      title: "Today",
+      updated_at: new Date(2026, 11, 27, 9, 0).toISOString(),
+    })
+
+    const cardModel = buildYourDay([freshToday], now)
+    expect(cardModel.mode).toBe("card")
+    const cardHtml = await renderInProviders(<YourDayCard model={cardModel} onOpenCard={() => {}} now={now} />)
+    expect(cardHtml).toContain("h-auto")
+    expect(cardHtml).toContain("flex-auto")
+    expect(cardHtml).not.toMatch(/data-slot="card"[^>]*\bh-full\b/)
+
+    const summaryModel = buildYourDay([], now)
+    expect(summaryModel.mode).toBe("summary")
+    const summaryHtml = await renderInProviders(<YourDayCard model={summaryModel} onOpenCard={() => {}} now={now} />)
+    expect(summaryHtml).toContain("flex-auto")
+    expect(summaryHtml).not.toMatch(/data-slot="card"[^>]*\bh-full\b/)
+
+    const homeSource = readFileSync(resolve(import.meta.dir, "../../routes/index.tsx"), "utf8")
+    expect(homeSource).toContain('<div className="flex min-w-0 flex-col">\n          <SectionHeading title="Your day" />')
+    expect(homeSource).toContain('<DashboardCardSkeleton className="h-auto flex-auto" lines={5} />')
+  })
 })
 
 describe("DashboardSection tab bar rendering", () => {
@@ -336,5 +364,28 @@ describe("DashboardSection tab bar rendering", () => {
     expect(fallbackHtml).toContain("Daily calories")
     expect(fallbackHtml).not.toContain("Bills due")
     expect(fallbackHtml).not.toContain("—")
+  })
+
+  test("omits orange ring/outline focus box aura on dashboard tabs while keeping neutral focus-visible indicator", async () => {
+    const cards = [
+      makeCard({ id: "h-1", title: "Daily calories", dashboard: { section: "Health", span: "full", order: 1 } }),
+      makeCard({ id: "m-1", title: "Bills due", dashboard: { section: "Money", span: "third", order: 2 } }),
+    ]
+
+    const html = await renderInProviders(<DashboardSection cards={cards} onOpenCard={() => {}} />)
+    const triggerMatch = html.match(/<button[^>]*data-dashboard-tab="health"[^>]*>[\s\S]*?<\/button>/)
+    expect(triggerMatch).toBeTruthy()
+    const triggerHtml = triggerMatch![0]
+
+    expect(triggerHtml).not.toContain("focus-visible:ring-ring")
+    expect(triggerHtml).not.toContain("focus-visible:border-ring")
+    expect(triggerHtml).not.toContain("focus-visible:outline-ring")
+    expect(triggerHtml).not.toContain("focus-visible:ring-[3px]")
+    expect(triggerHtml).not.toContain("focus-visible:outline-1")
+    expect(triggerHtml).toContain("focus-visible:ring-0")
+    expect(triggerHtml).toContain("focus-visible:outline-none")
+    expect(triggerHtml).toContain("focus-visible:text-foreground")
+    expect(triggerHtml).toContain("group-focus-visible/tab:underline")
+    expect(triggerHtml).toContain("group-focus-visible/tab:decoration-foreground/50")
   })
 })

@@ -305,10 +305,10 @@ function Home() {
             </CardList>
           )}
         </div>
-        <div className="min-w-0">
+        <div className="flex min-w-0 flex-col">
           <SectionHeading title="Your day" />
           {isPending ? (
-            <DashboardCardSkeleton lines={5} />
+            <DashboardCardSkeleton className="h-auto flex-auto" lines={5} />
           ) : (
             <YourDayCard model={yourDay} onOpenCard={openCard} />
           )}

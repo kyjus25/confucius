@@ -2,6 +2,7 @@ import { CalendarIcon, ChevronRightIcon, ClockIcon, HourglassIcon } from "lucide
 import { agentName } from "@/lib/agents"
 import type { YourDayModel } from "@/lib/dashboard"
 import { clock, parseDeadline } from "@/lib/format"
+import { cn } from "@/lib/utils"
 import { Card as UiCard, CardContent, CardTitle } from "@/components/ui/card"
 import { DashboardCard } from "./dashboard-card"
 import { preloadCardDrawer } from "./card-drawer"
@@ -34,13 +35,21 @@ export function YourDayCard({
   model,
   onOpenCard,
   now = Date.now(),
+  className,
 }: {
   model: YourDayModel
   onOpenCard: (cardId: string) => void
   now?: number
+  className?: string
 }) {
   if (model.mode === "card") {
-    return <DashboardCard card={model.card} onOpen={() => onOpenCard(model.card.id)} />
+    return (
+      <DashboardCard
+        card={model.card}
+        onOpen={() => onOpenCard(model.card.id)}
+        className={cn("h-auto flex-auto", className)}
+      />
+    )
   }
 
   const { events, dueToday, decisionsToday, staleTodayCard } = model
@@ -57,7 +66,10 @@ export function YourDayCard({
     .join(" · ")
 
   return (
-    <UiCard data-your-day="summary" className="flex h-full min-w-0 flex-col gap-0 overflow-hidden py-0 shadow-none">
+    <UiCard
+      data-your-day="summary"
+      className={cn("flex min-w-0 flex-auto flex-col gap-0 overflow-hidden py-0 shadow-none", className)}
+    >
       <div className="flex items-baseline justify-between gap-2 border-b border-border/50 px-4 py-3.5 sm:px-5">
         <CardTitle suppressHydrationWarning className="text-sm font-semibold tracking-tight">{dateHeading}</CardTitle>
         {counts && <span className="text-xs text-muted-foreground tabular">{counts}</span>}

@@ -99,9 +99,11 @@ export function DashboardSection({
                   key={tab.id}
                   value={tab.id}
                   data-dashboard-tab={tab.id}
-                  className="flex-none shrink-0 px-0 text-[13px] group-data-[orientation=horizontal]/tabs:after:bottom-0"
+                  className="group/tab flex-none shrink-0 rounded-none px-0 text-[13px] outline-none focus-visible:border-transparent focus-visible:text-foreground focus-visible:ring-0 focus-visible:ring-transparent focus-visible:outline-0 focus-visible:outline-none focus-visible:outline-transparent focus-visible:after:opacity-50 group-data-[orientation=horizontal]/tabs:after:bottom-0"
                 >
-                  <span>{tab.label}</span>
+                  <span className="group-focus-visible/tab:underline group-focus-visible/tab:decoration-foreground/50 group-focus-visible/tab:underline-offset-4">
+                    {tab.label}
+                  </span>
                   <span className="rounded-full bg-muted px-1.5 py-px text-[11px] font-medium text-muted-foreground tabular">
                     {tab.cards.length}
                   </span>
