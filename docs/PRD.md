@@ -222,9 +222,9 @@ GET    /api/me                    current user (id, name, role); cookie or beare
 POST   /api/cards                 create or update by dedupe_key
 PATCH  /api/cards/:id             partial update + change_note
 POST   /api/cards/:id/withdraw    agent withdraws (resolved elsewhere)
-GET    /api/cards?status=open     list (agent view: own cards)
-GET    /api/cards/:id             card + decision if made
-GET    /api/decisions?since=...   poll for decisions on own cards
+GET    /api/cards?status=open     list (read-only across all agents; optional source_agent filter)
+GET    /api/cards/:id             card + decision if made (read-only across all agents)
+GET    /api/decisions?since=...   list decisions (all cards; optional source_agent filter)
 POST   /api/cards/:id/decide      human only (UI)
 POST   /api/cards/:id/snooze     human only (UI)
 GET    /api/schema                component + card schema, versioned

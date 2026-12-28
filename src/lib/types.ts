@@ -345,7 +345,7 @@ export type BlockSubmission =
       updated_at: string
     }
 
-export type AgentScope = "own-cards"
+export type AgentScope = "read-all-write-own"
 
 export interface AgentCapability {
   id: string

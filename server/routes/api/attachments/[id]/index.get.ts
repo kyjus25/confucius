@@ -8,7 +8,7 @@ defineRouteMeta({
   openAPI: {
     summary: "Download an attachment",
     description:
-      "Serves the full attachment bytes with Content-Disposition: attachment and X-Content-Type-Options: nosniff. Agents can only download their own uploads or attachments on their own cards; the owner can download all.",
+      "Serves the full attachment bytes with Content-Disposition: attachment and X-Content-Type-Options: nosniff. Any authenticated agent or the owner can download attachments.",
     tags: ["Attachments"],
     security: [{ bearerAuth: [] }],
     responses: {

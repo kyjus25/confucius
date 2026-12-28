@@ -41,7 +41,7 @@ function buildEnrollPrompt(origin: string, enrollmentToken: string): string {
     ),
     ``,
     `2. Save the response fields right away (shown once):`,
-    `- token (cfx_...): your scoped agent API key. Store it securely and send Authorization: Bearer <token> on API calls. It is scoped to your own cards only.`,
+    `- token (cfx_...): your agent API key. Store it securely and send Authorization: Bearer <token> on API calls. You can read all cards and decisions read-only; writes stay restricted to your own cards.`,
     `- wakeSecret (cfw_...): returned only when you include wakeUrl without your own wakeToken. Put it in your wake receiver to verify incoming pings (Authorization: Bearer and X-Confucius-Secret). Do not send wakeSecret to the API (it returns 401). Omit wakeUrl to poll GET /api/decisions instead.`,
     ``,
     `3. Fetch the manual at GET ${origin}/api/guide for the card model, calendar rules, and decision polling/ack flow.`,

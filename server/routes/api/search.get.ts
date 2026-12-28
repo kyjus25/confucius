@@ -7,7 +7,7 @@ import { validateSearchParams } from "../../validate"
 
 defineRouteMeta({
   openAPI: {
-    summary: "Search and filter cards (full-text + filters; agents see only their own)",
+    summary: "Search and filter cards (full-text + filters across all agents)",
     description:
       "Full-text search across title, short_title, summary, tags, component block text, chat bodies, and history notes, combined with agent, intent, status, age, and created_at date range filters. Ranked with title matches first, then recency. Returns matching cards with matched_in field hints and plain-text snippets (<=160 chars, no HTML).",
     tags: ["Cards"],

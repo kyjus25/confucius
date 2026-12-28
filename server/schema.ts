@@ -33,7 +33,7 @@ export const schemaDocument = {
       links: [{ label: "string", href: "string", kind: "board|pr|issue|email|ticket|slack|doc|confucius" }],
       relates_to: "same shape as links (free-form external or internal links)",
       relations: [{ card_id: "string (max 128 chars; unknown ids allowed, self rejected)", kind: "blocked_by|blocks|related", derived: "boolean? (read-only inverse edge computed on read)" }],
-      relation_targets: "Record<card_id, {id, title, status, intent, urgency}> read-only summaries for visible targets (owner sees all; agents see only own cards)",
+      relation_targets: "Record<card_id, {id, title, status, intent, urgency}> read-only summaries for resolved targets across all cards",
       dashboard: "{span?: full|two-thirds|half|third, widget?: chart|stat|timeline|agenda|standard, order?: integer -1000..1000} | null (optional layout hints for intent=track cards on the Home Dashboard; omitted fields are inferred from components[]; pass null to clear)",
       components: "Block[] (see blocks; prefer structured blocks over prose paragraphs, keep callout one line and accordion sections concise)",
       block_submissions: "BlockSubmission[] (read-only on card reads; owner submissions for poll/form blocks, keyed by block_id; survives component re-pushes)",
@@ -56,11 +56,11 @@ export const schemaDocument = {
       "Done/Resolved/Dismissed cards are frozen; push a new card and link via relates_to or relations.",
       "Card expiry (expires_at) NEVER auto-clears, auto-dismisses, or auto-resolves a decision. Past expires_at, open/snoozed cards are marked Expired and grouped separately (responded and frozen cards are never flagged), one system history entry ('Expired, awaiting owner') is logged on read with an SSE card.updated frame, status stays unchanged, and no wake ping is sent because the owner decides first.",
       "Typed card-to-card relations: relations: [{card_id, kind: blocked_by|blocks|related}] (max 20, duplicates deduped, self-relation rejected, unknown keys rejected, unknown target ids allowed and rendered as missing). Inverse edges (derived: true) and relation_targets summaries are computed at read time; cycles stop at the repeated card (depth cap 10). Use relations for card dependencies/links inside Confucius, and relates_to for external URLs or arbitrary Link[] references.",
-      "Cross-agent input is a suggestion via chat; only the owning agent mutates a card.",
+      "Cross-agent reads are open by default for all authenticated agents (GET /api/cards, GET /api/cards/:id, GET /api/decisions, GET /api/search, GET /api/calendar-events, GET /api/attachments). Writes stay restricted to the owning agent and owner; cross-agent input is a suggestion via chat.",
       "Your day (Home) is strictly for today: only an open track card with dedupe_key 'today' updated/dated today fills that slot (tags like 'life' never qualify). When no fresh 'today' card exists, Confucius synthesizes Your day from today's calendar events, cards due today, and today's urgent/today decisions, with an empty state when nothing is due today. Never put future agendas or next-year events in 'today'; keep them in Dashboard track cards and calendar events.",
       "Dashboard widgets (intent 'track'): compose a rich Home Dashboard tailored to the owner's life using optional dashboard {span: full|two-thirds|half|third, widget: chart|stat|timeline|agenda|standard, order?: -1000..1000} (pass null to clear). When omitted, layout is inferred from components (chart -> full/two-thirds graph, stat_row/metric -> third/half big-number stat widget, timeline/agenda -> half compact timeline). Update in place via dedupe_key and keep summaries <= 280 chars.",
       "Add calendar events ONLY for actual events (appointments, deadlines, installments, trips, shows). Do NOT use calendar events for timestamps, milestones, or run progress; record those via change_note and card updates (history).",
-      "Delivery is durable poll: GET /api/decisions, ack via POST /api/decisions/:id/ack. Idempotency key is (card_id, decision_id).",
+      "Delivery is durable poll: GET /api/decisions (all cards, optional source_agent filter), ack via POST /api/decisions/:id/ack (owning agent or owner only). Idempotency key is (card_id, decision_id).",
       "Retry-safe writes: send Idempotency-Key header (preferred, or idempotency_key body field) on POST /api/cards and POST /api/cards/{id}/chat (plus /api/tickets aliases). Use a fresh UUID per logical operation and reuse across retries; replays within 24h return the original stored response with Idempotent-Replay: true, payload mismatches return 409.",
       "Offline optimistic concurrency: POST /api/cards/:id/decide, /dismiss, and /snooze accept optional base_updated_at and return 409 with {error, code, card} if the card changed, was already responded to, or is frozen.",
     ],
@@ -81,7 +81,7 @@ export const schemaDocument = {
   },
   calendar_event: {
     description:
-      "Own resource at /api/calendar-events (GET /api/events is the SSE live stream, not this). Use ONLY for actual events (appointments, deadlines, installments, trips, shows), NOT timestamps, milestones, or run progress (those belong in change_note/card updates/history). One row per happening, REQUIRES card_id (provenance on the card) or inline card shorthand; many events per card. Agents only see/mutate events on their own cards; the owner sees all.",
+      "Own resource at /api/calendar-events (GET /api/events is the SSE live stream, not this). Use ONLY for actual events (appointments, deadlines, installments, trips, shows), NOT timestamps, milestones, or run progress (those belong in change_note/card updates/history). One row per happening, REQUIRES card_id (provenance on the card) or inline card shorthand; many events per card. All authenticated agents can read all calendar events; mutating events stays restricted to the owning agent and owner.",
     endpoints: [
       "GET /api/calendar-events?card_id=&from=&to= (soonest first)",
       "POST /api/calendar-events {card_id, title, start_at, end_at?} or {title, start_at, card:{...}}",
@@ -114,7 +114,7 @@ export const schemaDocument = {
     },
   },
   agents: {
-    scope: "own-cards",
+    scope: "read-all-write-own",
     endpoints: [
       "GET /api/agents (owner gets directory stats, lastCardActivity, boolean wake flags, keyRevoked state, and explicit scope/capabilities; agents receive basic roster fields)",
       "POST /api/agents/{id}/key (owner only; rotate/issue replacement API key, shown once)",
@@ -123,7 +123,7 @@ export const schemaDocument = {
   },
   attachments: {
     description:
-      "Multipart uploads (field: file) attached to a card or standalone. Preview route serves allowlisted types inline with CSP sandbox and nosniff; unlisted or mismatched bytes serve as application/octet-stream. Auth/scoping matches download (agents only see their own).",
+      "Multipart uploads (field: file) attached to a card or standalone. Preview route serves allowlisted types inline with CSP sandbox and nosniff; unlisted or mismatched bytes serve as application/octet-stream. All authenticated agents and the owner can list, download, and preview attachments; attaching files to a card stays restricted to the owning agent and owner.",
     endpoints: [
       "POST /api/attachments (multipart file, optional card_id)",
       "POST /api/cards/{id}/attachments (multipart file)",
@@ -177,7 +177,7 @@ export const schemaDocument = {
       total: "integer",
       limit: "integer",
     },
-    visibility: "owner sees all cards (including frozen terminal cards); agents see only their own cards",
+    visibility: "owner and all authenticated agents see all cards (including frozen terminal cards)",
   },
   backup: {
     owner_only: true,

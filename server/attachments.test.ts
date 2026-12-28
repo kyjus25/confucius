@@ -205,7 +205,7 @@ describe("GET /api/attachments/{id}/preview and download routes", () => {
     }
   })
 
-  test("enforces auth and agent scoping identically to download", async () => {
+  test("enforces auth and allows cross-agent read access on preview and download", async () => {
     const { ownerToken, sageToken, sagePrincipal, atlasToken, atlasPrincipal } = setupPrincipals()
 
     const card = service.pushCard(
@@ -213,7 +213,7 @@ describe("GET /api/attachments/{id}/preview and download routes", () => {
       validatePush({
         dedupe_key: "northwind-att-scope",
         title: "Northwind scope check",
-        summary: "Verify attachment preview auth scoping.",
+        summary: "Verify attachment preview auth and cross-agent read access.",
       }),
     )
     const cardAtt = service.uploadAttachment(sagePrincipal, card.id, {
@@ -239,11 +239,15 @@ describe("GET /api/attachments/{id}/preview and download routes", () => {
     expect((await callPreview(cardAtt.id, sageToken)).status).toBe(200)
     expect((await callPreview(standaloneAtt.id, atlasToken)).status).toBe(200)
 
-    // Other agent gets 404 on both preview and download
-    expect((await callPreview(cardAtt.id, atlasToken)).status).toBe(404)
-    expect((await callDownload(cardAtt.id, atlasToken)).status).toBe(404)
-    expect((await callPreview(standaloneAtt.id, sageToken)).status).toBe(404)
-    expect((await callDownload(standaloneAtt.id, sageToken)).status).toBe(404)
+    // Other authenticated agent can also preview and download read-only
+    expect((await callPreview(cardAtt.id, atlasToken)).status).toBe(200)
+    expect((await callDownload(cardAtt.id, atlasToken)).status).toBe(200)
+    expect((await callPreview(standaloneAtt.id, sageToken)).status).toBe(200)
+    expect((await callDownload(standaloneAtt.id, sageToken)).status).toBe(200)
+
+    // Missing attachment still returns 404
+    expect((await callPreview("att-does-not-exist", atlasToken)).status).toBe(404)
+    expect((await callDownload("att-does-not-exist", atlasToken)).status).toBe(404)
   })
 
   test("refuses preview over 10 MB with 413 while full download still succeeds with attachment + nosniff", async () => {

@@ -89,7 +89,7 @@ describe("hydrateCardRelations (inverses & agent scoping)", () => {
     expect(byId.get("c")!.relations).toEqual([{ card_id: "a", kind: "related" }])
   })
 
-  test("redacts cross-agent targets and suppresses cross-agent derived edges for agent callers", () => {
+  test("resolves cross-agent targets and derived edges for both owner and agent callers", () => {
     const sageCard = indexEntry("sage-1", {
       source_agent: "sage",
       title: "Sage deploy",
@@ -115,19 +115,18 @@ describe("hydrateCardRelations (inverses & agent scoping)", () => {
     expect(ownerAtlas.relations).toEqual([{ card_id: "sage-1", kind: "blocks", derived: true }])
     expect(ownerAtlas.relation_targets?.["sage-1"]?.title).toBe("Sage deploy")
 
-    // Sage sees its own target (sage-2) but atlas-1 is redacted/missing.
+    // Agents also see cross-agent targets and derived inverses (read-only across all cards).
     const [sageView] = hydrateCardRelations([sageCard], all, { role: "agent", agentId: "sage" })
     expect(sageView.relations).toEqual([
       { card_id: "atlas-1", kind: "blocked_by" },
       { card_id: "sage-2", kind: "related" },
     ])
     expect(sageView.relation_targets?.["sage-2"]?.title).toBe("Sage checklist")
-    expect(sageView.relation_targets?.["atlas-1"]).toBeUndefined()
+    expect(sageView.relation_targets?.["atlas-1"]?.title).toBe("Atlas security audit")
 
-    // Atlas does NOT receive a derived inverse pointing at Sage's card.
     const [atlasView] = hydrateCardRelations([atlasCard], all, { role: "agent", agentId: "atlas" })
-    expect(atlasView.relations).toEqual([])
-    expect(atlasView.relation_targets).toEqual({})
+    expect(atlasView.relations).toEqual([{ card_id: "sage-1", kind: "blocks", derived: true }])
+    expect(atlasView.relation_targets?.["sage-1"]?.title).toBe("Sage deploy")
   })
 })
 

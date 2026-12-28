@@ -34,7 +34,7 @@ const SAGE_AGENT: Agent = {
   keyRevoked: false,
   keyRevokedAt: null,
   lastCardActivity: "2026-12-26T15:30:00.000Z",
-  scope: "own-cards",
+  scope: "read-all-write-own",
   capabilities: [
     { id: "cards:push", label: "Push cards", allowed: true },
     { id: "cards:patch_own", label: "Patch & close own cards", allowed: true },
@@ -112,7 +112,7 @@ describe("normalizeAgentDirectoryItem", () => {
     expect(item.keyStatus).toBe("active")
     expect(item.wakeStatus).toBe("wake-secret")
     expect(item.wakeLabel).toBe("Wake")
-    expect(item.scopeLabel).toBe("Own cards")
+    expect(item.scopeLabel).toBe("Read all, write own")
     expect(item.summaryChips).toEqual(["Push", "Patch own", "Poll decisions", "Chat"])
     expect(item.allowedCapabilities).toHaveLength(4)
     expect(item.deniedCapabilities).toHaveLength(1)
@@ -173,7 +173,7 @@ describe("AgentDirectoryCard & RevokeAgentKeyDialog rendering", () => {
     const html = await renderCard(SAGE_AGENT)
     expect(html).toContain("Sage")
     expect(html).toContain("cfx_sage_abc")
-    expect(html).toContain("Own cards")
+    expect(html).toContain("Read all, write own")
     expect(html).toContain("Push")
     expect(html).toContain("Patch own")
     expect(html).toContain("View cards")

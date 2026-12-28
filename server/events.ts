@@ -5,8 +5,9 @@
 // carry ids/status so the client invalidates its query caches and
 // re-reads through the normal REST endpoints.
 //
-// Scoping matches card visibility: the owner sees everything, an
-// agent only sees events for its own cards and itself.
+// Visibility matches card reads: the owner sees everything; authenticated
+// agents see card, dashboard, calendar event, delivery, and attachment
+// live events across all agents, plus agent events for themselves.
 
 import type { Principal } from "./db"
 
@@ -64,9 +65,27 @@ const g = globalThis as typeof globalThis & {
 }
 const subscribers = (g.__confuciusSubscribers ??= new Set<Subscriber>())
 
+const CROSS_AGENT_READ_EVENTS = new Set<LiveEventType>([
+  "card.created",
+  "card.updated",
+  "card.responded",
+  "card.done",
+  "card.dismissed",
+  "card.snoozed",
+  "card.resolved",
+  "card.withdrawn",
+  "card.acknowledged",
+  "dashboard.updated",
+  "calendar_event.created",
+  "calendar_event.updated",
+  "calendar_event.deleted",
+  "delivery.updated",
+  "attachment.created",
+])
+
 function visibleTo(event: LiveEvent, p: Principal): boolean {
   if (p.role === "owner") return true
-  if (event.source_agent) return event.source_agent === p.agentId
+  if (CROSS_AGENT_READ_EVENTS.has(event.type)) return true
   if (event.agent_id) return event.agent_id === p.agentId
   return false
 }

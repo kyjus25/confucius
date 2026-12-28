@@ -58,7 +58,7 @@ export interface NormalizedAgentDirectoryItem {
 }
 
 const SCOPE_LABELS: Record<string, string> = {
-  "own-cards": "Own cards",
+  "read-all-write-own": "Read all, write own",
 }
 
 const INTENT_ORDER: { intent: CardIntent; label: string }[] = [
@@ -70,6 +70,7 @@ const INTENT_ORDER: { intent: CardIntent; label: string }[] = [
 ]
 
 const SUMMARY_CAPABILITY_SHORT_LABELS: Record<string, string> = {
+  "cards:read_all": "Read all",
   "cards:push": "Push",
   "cards:patch_own": "Patch own",
   "decisions:poll": "Poll decisions",
@@ -138,7 +139,7 @@ export function normalizeAgentDirectoryItem(
   const allowedCapabilities = capabilities.filter((c) => c.allowed)
   const deniedCapabilities = capabilities.filter((c) => !c.allowed)
 
-  const scopeKey = typeof agent.scope === "string" && agent.scope.trim() ? agent.scope.trim() : "own-cards"
+  const scopeKey = typeof agent.scope === "string" && agent.scope.trim() ? agent.scope.trim() : "read-all-write-own"
   const scopeLabel = SCOPE_LABELS[scopeKey] ?? scopeKey
 
   const summaryChips: string[] = []
