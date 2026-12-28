@@ -1,14 +1,14 @@
-import { createFileRoute, Link } from "@tanstack/react-router"
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import * as React from "react"
 import { ArrowRightIcon, BellOffIcon, CheckCircle2Icon, HourglassIcon, InboxIcon, ZapIcon } from "lucide-react"
 import { groupInbox, isExpired, isOpen } from "@/lib/selectors"
 import { useMe, useCards } from "@/lib/queries"
 import { relative } from "@/lib/format"
-import { buildYourDay, dashboardSpanClass, resolveDashboardLayout, selectDashboardCards } from "@/lib/dashboard"
+import { buildYourDay, groupDashboardSections, selectDashboardCards, type DashboardTab } from "@/lib/dashboard"
 import { Page, SectionHeading } from "@/components/page"
 import { Sunrise } from "@/components/sunrise"
 import { CardList, CardRow } from "@/components/card/card-row"
-import { DashboardCard } from "@/components/card/dashboard-card"
+import { DashboardSection } from "@/components/card/dashboard-section"
 import { YourDayCard } from "@/components/card/your-day-card"
 import { preloadCardDrawer, useCardDrawer } from "@/components/card/card-drawer"
 import { DashboardCardSkeleton, CardRowsSkeleton } from "@/components/skeletons"
@@ -17,7 +17,16 @@ import { Card, CardAction, CardDescription, CardFooter, CardHeader, CardTitle } 
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 
-export const Route = createFileRoute("/")({ component: Home })
+type HomeSearch = {
+  tab?: string
+}
+
+export const Route = createFileRoute("/")({
+  validateSearch: (search: Record<string, unknown>): HomeSearch => ({
+    tab: typeof search.tab === "string" && search.tab.trim() ? search.tab.trim() : undefined,
+  }),
+  component: Home,
+})
 
 function greeting() {
   const h = new Date().getHours()
@@ -28,6 +37,8 @@ function Home() {
   const { data: cards = [], isPending } = useCards()
   const { data: me } = useMe()
   const { openCard } = useCardDrawer()
+  const search = Route.useSearch()
+  const navigate = useNavigate()
   const g = groupInbox(cards)
   const today = new Date().toDateString()
   const closedToday = cards.filter((c) => c.resolution && new Date(c.resolution.at).toDateString() === today && c.intent !== "track" && c.intent !== "note")
@@ -52,7 +63,39 @@ function Home() {
   const needs = [...g.today, ...g.review].filter((c) => c.intent !== "know").slice(0, 5)
   const yourDay = buildYourDay(cards)
   const otherDash = selectDashboardCards(cards)
+  const dashboardTabs = React.useMemo(() => groupDashboardSections(otherDash), [otherDash])
   const pending = cards.filter((c) => c.decision && ["retrying", "failed"].includes(c.decision.delivery))
+
+  // If the URL points at a section that disappeared (e.g. closed via SSE), clear ?tab back to Overview.
+  React.useEffect(() => {
+    if (isPending || !search.tab) return
+    const target = search.tab.toLowerCase()
+    const exists =
+      dashboardTabs.hasSections &&
+      dashboardTabs.tabs.some(
+        (t) => !t.isOverview && (t.id === target || t.label.toLowerCase() === target),
+      )
+    if (!exists) {
+      void navigate({
+        to: "/",
+        search: {},
+        replace: true,
+        resetScroll: false,
+      })
+    }
+  }, [isPending, search.tab, dashboardTabs, navigate])
+
+  const handleSelectDashboardTab = React.useCallback(
+    (tab: DashboardTab) => {
+      void navigate({
+        to: "/",
+        search: tab.isOverview ? {} : { tab: tab.label },
+        replace: true,
+        resetScroll: false,
+      })
+    },
+    [navigate],
+  )
 
   return (
     <Page crumbs={[{ label: "Home" }]}>
@@ -273,33 +316,14 @@ function Home() {
       </section>
 
       {/* Dashboard */}
-      <section>
-        <SectionHeading title="Dashboard" count={isPending ? undefined : otherDash.length} />
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-6">
-          {isPending ? (
-            <>
-              <DashboardCardSkeleton className="md:col-span-6" lines={4} />
-              <DashboardCardSkeleton className="md:col-span-6 lg:col-span-4" lines={4} />
-              <DashboardCardSkeleton className="md:col-span-3 lg:col-span-2" lines={3} />
-              <DashboardCardSkeleton className="md:col-span-3" lines={3} />
-              <DashboardCardSkeleton className="md:col-span-3" lines={3} />
-            </>
-          ) : otherDash.length === 0 ? (
-            <p className="rounded-xl border border-dashed bg-card p-8 text-center text-sm text-muted-foreground md:col-span-6">
-              No dashboard cards yet. Agents keep standing summaries here by pushing intent &quot;track&quot; cards.
-            </p>
-          ) : (
-            otherDash.map((c) => {
-              const layout = resolveDashboardLayout(c)
-              return (
-                <div key={c.id} className={dashboardSpanClass(layout.span)}>
-                  <DashboardCard card={c} layout={layout} onOpen={() => openCard(c.id)} />
-                </div>
-              )
-            })
-          )}
-        </div>
-      </section>
+      <DashboardSection
+        cards={otherDash}
+        model={dashboardTabs}
+        isPending={isPending}
+        selectedTab={search.tab}
+        onSelectTab={handleSelectDashboardTab}
+        onOpenCard={openCard}
+      />
     </Page>
   )
 }

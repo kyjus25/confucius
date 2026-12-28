@@ -708,7 +708,7 @@ export const MOCK_CARDS: Card[] = [
     summary: "Averaging 2,140 kcal over the last 14 days, 160 under the 2,300 goal.",
     urgency: "normal",
     tags: ["health", "nutrition"],
-    dashboard: { span: "full", widget: "chart", order: 1 },
+    dashboard: { section: "Health", span: "full", widget: "chart", order: 1 },
     created_at: daysAgo(40),
     updated_at: ago(35),
     change_note: "Logged lunch (580 kcal)",
@@ -745,7 +745,7 @@ export const MOCK_CARDS: Card[] = [
     summary: "184.4 lb this morning, down 6.8 lb since Oct 1 and on pace for the Feb goal.",
     urgency: "normal",
     tags: ["health"],
-    dashboard: { span: "two-thirds", widget: "chart", order: 2 },
+    dashboard: { section: "Health", span: "two-thirds", widget: "chart", order: 2 },
     created_at: daysAgo(80),
     updated_at: hoursAgo(9),
     components: [
@@ -781,7 +781,7 @@ export const MOCK_CARDS: Card[] = [
     summary: "Beating the 8,000 target five days running.",
     urgency: "normal",
     tags: ["health", "movement"],
-    dashboard: { span: "third", widget: "stat", order: 3 },
+    dashboard: { section: "Health", span: "third", widget: "stat", order: 3 },
     created_at: daysAgo(21),
     updated_at: hoursAgo(2),
     change_note: "Morning trail walk synced",
@@ -916,6 +916,118 @@ export const MOCK_CARDS: Card[] = [
       },
     ],
     provenance: { basis: "Work logs + git commits", infoAge: hoursAgo(1) },
+  }),
+  card({
+    id: "0f6f8730-6b4d-48e0-a6a8-3f2c4e9b71a1",
+    intent: "track",
+    source_agent: "sage",
+    title: "Monthly spend",
+    short_title: "Monthly spend",
+    summary: "$3,420 spent in December, $580 under the $4,000 monthly budget.",
+    urgency: "normal",
+    tags: ["money", "budget"],
+    dashboard: { section: "Money", span: "two-thirds", widget: "chart", order: 10 },
+    created_at: daysAgo(45),
+    updated_at: hoursAgo(4),
+    change_note: "Synced December card transactions",
+    components: [
+      {
+        type: "stat_row",
+        stats: [
+          { label: "Spent", value: "$3,420", delta: "-14% vs budget", tone: "ok" },
+          { label: "Remaining", value: "$580", delta: "4 days left", tone: "neutral" },
+        ],
+      },
+      {
+        type: "chart",
+        variant: "bar",
+        x: "month",
+        goal: 4000,
+        unit: "$",
+        series: [{ key: "spend", label: "Spend" }],
+        data: [
+          { month: "Jul", spend: 3890 },
+          { month: "Aug", spend: 3640 },
+          { month: "Sep", spend: 4120 },
+          { month: "Oct", spend: 3780 },
+          { month: "Nov", spend: 3910 },
+          { month: "Dec", spend: 3420 },
+        ],
+      },
+      {
+        type: "accordion",
+        items: [
+          {
+            title: "Category breakdown",
+            blocks: [
+              {
+                type: "table",
+                columns: [
+                  { key: "category", label: "Category" },
+                  { key: "amount", label: "Spent", align: "right" },
+                ],
+                rows: [
+                  { category: "Housing and utilities", amount: "$1,620" },
+                  { category: "Groceries", amount: "$840" },
+                  { category: "Dining", amount: "$410" },
+                  { category: "Transport", amount: "$290" },
+                  { category: "Other", amount: "$260" },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+    provenance: { basis: "Bank transaction feed", infoAge: hoursAgo(4) },
+  }),
+  card({
+    id: "3e2c79a4-2c18-4d62-9c12-8b7a5e4d90c2",
+    intent: "track",
+    source_agent: "sage",
+    title: "Bills due",
+    short_title: "Bills due",
+    summary: "$618 across 3 upcoming bills in the next 14 days.",
+    urgency: "normal",
+    tags: ["money", "bills"],
+    dashboard: { section: "Money", span: "third", widget: "stat", order: 11 },
+    created_at: daysAgo(20),
+    updated_at: hoursAgo(2),
+    change_note: "Server renewal added for tonight",
+    components: [
+      {
+        type: "metric",
+        label: "Next 14 days",
+        value: "$618",
+        delta: "3 bills",
+        tone: "warn",
+        note: "Next: Backup server ($240) tonight",
+      },
+      {
+        type: "accordion",
+        items: [
+          {
+            title: "Upcoming bills",
+            blocks: [
+              {
+                type: "table",
+                columns: [
+                  { key: "bill", label: "Bill" },
+                  { key: "due", label: "Due" },
+                  { key: "amount", label: "Amount", align: "right" },
+                ],
+                rows: [
+                  { bill: "Backup server", due: "Tonight", amount: "$240" },
+                  { bill: "Electric utility", due: "Jan 4", amount: "$198" },
+                  { bill: "Fiber internet", due: "Jan 9", amount: "$180" },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+    provenance: { basis: "Billing emails and autopay schedule", infoAge: hoursAgo(2) },
   }),
 
   // ───────────────────────── Responded / closed / history ─────────────────────────

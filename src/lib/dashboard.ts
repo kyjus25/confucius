@@ -10,7 +10,11 @@ import type {
   Urgency,
 } from "./types"
 
+export const DASHBOARD_OVERVIEW_TAB_ID = "__overview__"
+export const DASHBOARD_OVERVIEW_LABEL = "Overview"
+
 export interface ResolvedDashboardLayout {
+  section?: string
   span: DashboardSpan
   widget: DashboardWidgetKind
   order?: number
@@ -18,6 +22,27 @@ export interface ResolvedDashboardLayout {
     span: boolean
     widget: boolean
   }
+}
+
+export interface DashboardTab {
+  /** Stable tab key: DASHBOARD_OVERVIEW_TAB_ID for unsectioned Overview,
+   * or the lowercase normalized section key for named sections. */
+  id: string
+  /** Display label rendered in the tab bar. */
+  label: string
+  /** True only for the default unsectioned Overview tab. */
+  isOverview: boolean
+  /** Cards in this tab, sorted by sortDashboardCards. */
+  cards: Card[]
+}
+
+export interface DashboardTabsModel {
+  /** True when at least one dashboard card declares a non-empty section. */
+  hasSections: boolean
+  /** Ordered tabs to render; empty sections never appear. */
+  tabs: DashboardTab[]
+  /** Default / fallback tab id (Overview whenever unsectioned cards exist). */
+  defaultTabId: string
 }
 
 export interface YourDayEventItem {
@@ -113,11 +138,23 @@ function inferSpan(widget: DashboardWidgetKind, blocks: readonly ContentBlock[])
   return "half"
 }
 
+/** Normalize an optional dashboard.section string. Empty strings and the
+ * reserved default label "Overview" (case-insensitive) map to undefined so
+ * they land in the default Overview view without duplicating tabs. */
+export function normalizeDashboardSection(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined
+  const trimmed = raw.trim()
+  if (!trimmed) return undefined
+  if (trimmed.toLowerCase() === DASHBOARD_OVERVIEW_LABEL.toLowerCase()) return undefined
+  return trimmed
+}
+
 /** Resolve a track card's Dashboard presentation. Explicit card.dashboard fields
  * always win; omitted span/widget values are inferred from card.components so
  * existing cards look great with zero live data migration. */
 export function resolveDashboardLayout(card: Pick<Card, "components" | "dashboard">): ResolvedDashboardLayout {
   const blocks = visibleBlocksOf(card.components ?? [])
+  const section = normalizeDashboardSection(card.dashboard?.section)
   const explicitWidget = card.dashboard?.widget
   const explicitSpan = card.dashboard?.span
 
@@ -125,6 +162,7 @@ export function resolveDashboardLayout(card: Pick<Card, "components" | "dashboar
   const span = explicitSpan ?? inferSpan(widget, blocks)
 
   return {
+    ...(section !== undefined ? { section } : {}),
     span,
     widget,
     order: card.dashboard?.order,
@@ -248,4 +286,110 @@ export function buildYourDay(cards: readonly Card[], now = Date.now()): YourDayM
 export function selectDashboardCards(cards: readonly Card[], now = Date.now()): Card[] {
   const trackCards = cards.filter((c) => c.intent === "track" && c.status === "open" && c.dedupe_key !== "today")
   return sortDashboardCards(trackCards, now)
+}
+
+/** Group dashboard track cards into Overview (unsectioned) plus named section tabs.
+ * - When no card declares dashboard.section, hasSections is false and all cards stay in Overview.
+ * - Empty sections never appear (tabs are derived directly from present cards).
+ * - Named sections are ordered deterministically by minimum card dashboard.order
+ *   (sections with explicit order before unordered sections), then alphabetically by name.
+ * - Cards inside each tab keep sortDashboardCards ordering. */
+export function groupDashboardSections(cards: readonly Card[], now = Date.now()): DashboardTabsModel {
+  const sorted = sortDashboardCards(cards, now)
+  const overviewCards: Card[] = []
+  const bySection = new Map<
+    string,
+    { id: string; label: string; cards: Card[]; minOrder: number | null }
+  >()
+
+  for (const card of sorted) {
+    const section = normalizeDashboardSection(card.dashboard?.section)
+    if (!section) {
+      overviewCards.push(card)
+      continue
+    }
+    const key = section.toLowerCase()
+    const order = card.dashboard?.order
+    const existing = bySection.get(key)
+    if (existing) {
+      existing.cards.push(card)
+      if (order !== undefined && (existing.minOrder === null || order < existing.minOrder)) {
+        existing.minOrder = order
+      }
+    } else {
+      bySection.set(key, {
+        id: key,
+        label: section,
+        cards: [card],
+        minOrder: order ?? null,
+      })
+    }
+  }
+
+  if (bySection.size === 0) {
+    return {
+      hasSections: false,
+      tabs: [
+        {
+          id: DASHBOARD_OVERVIEW_TAB_ID,
+          label: DASHBOARD_OVERVIEW_LABEL,
+          isOverview: true,
+          cards: sorted,
+        },
+      ],
+      defaultTabId: DASHBOARD_OVERVIEW_TAB_ID,
+    }
+  }
+
+  const orderedSections = [...bySection.values()].sort((a, b) => {
+    if (a.minOrder !== null && b.minOrder !== null && a.minOrder !== b.minOrder) {
+      return a.minOrder - b.minOrder
+    }
+    if (a.minOrder !== null && b.minOrder === null) return -1
+    if (a.minOrder === null && b.minOrder !== null) return 1
+    const byName = a.label.localeCompare(b.label, "en", { sensitivity: "base" })
+    if (byName !== 0) return byName
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
+  })
+
+  const tabs: DashboardTab[] = []
+  if (overviewCards.length > 0) {
+    tabs.push({
+      id: DASHBOARD_OVERVIEW_TAB_ID,
+      label: DASHBOARD_OVERVIEW_LABEL,
+      isOverview: true,
+      cards: overviewCards,
+    })
+  }
+  for (const sec of orderedSections) {
+    tabs.push({
+      id: sec.id,
+      label: sec.label,
+      isOverview: false,
+      cards: sec.cards,
+    })
+  }
+
+  return {
+    hasSections: true,
+    tabs,
+    defaultTabId: tabs[0].id,
+  }
+}
+
+/** Resolve the active dashboard tab from a selected tab id or label (e.g. URL ?tab=Money).
+ * Falls back to model.defaultTabId (Overview when unsectioned cards exist) if the selected
+ * section is absent or disappeared after a live update. */
+export function resolveActiveDashboardTab(
+  model: DashboardTabsModel,
+  selected: string | undefined | null,
+): DashboardTab {
+  if (!model.hasSections || !selected) {
+    return model.tabs[0]
+  }
+  const normalized = selected.trim().toLowerCase()
+  if (!normalized || normalized === DASHBOARD_OVERVIEW_TAB_ID || normalized === DASHBOARD_OVERVIEW_LABEL.toLowerCase()) {
+    return model.tabs.find((t) => t.isOverview) ?? model.tabs[0]
+  }
+  return model.tabs.find((t) => t.id === normalized || t.label.toLowerCase() === normalized) ?? model.tabs[0]
 }
