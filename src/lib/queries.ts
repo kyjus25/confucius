@@ -402,6 +402,34 @@ export function useAttachments() {
   })
 }
 
+/** Upload files to a card one after another; files that fail are reported by name. */
+export function useUploadAttachments() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, files }: { id: string; files: File[] }) => {
+      const api = await loadApi()
+      let added = 0
+      for (const file of files) {
+        try {
+          await api.uploadAttachment(id, file)
+          added++
+        } catch (err) {
+          toast.error(`${file.name}: ${err instanceof ApiError && err.message ? err.message : "Upload failed"}`)
+        }
+      }
+      return added
+    },
+    onSuccess: (added) => {
+      if (added > 0) toast.success(added === 1 ? "File attached" : `${added} files attached`)
+    },
+    onSettled: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: queryKeys.cards }),
+        qc.invalidateQueries({ queryKey: queryKeys.attachments }),
+      ]),
+  })
+}
+
 export function useCreateCalendarEvent() {
   return useCalendarEventMutation(
     async (input: { card_id: string; title: string; start_at: string; end_at?: string }) =>

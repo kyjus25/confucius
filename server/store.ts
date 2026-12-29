@@ -357,8 +357,10 @@ function cardParams(t: Card): (string | number | null)[] {
   ]
 }
 
-/** Upsert a whole Card (row + history/responses/chat/attachments) atomically. */
-export function persistCard(t: Card): Card {
+/** Upsert a whole Card (row + history/responses/chat/attachments) atomically.
+ * `claimAttachmentIds` names standalone uploads (card_id null) that this write
+ * moves onto the card; the caller has already checked who may move them. */
+export function persistCard(t: Card, opts: { claimAttachmentIds?: readonly string[] } = {}): Card {
   const db = ensureMigrated()
   // Snapshot pre-write state so the live stream can name the change
   // (created vs status transition vs delivery vs plain update). Every
@@ -372,10 +374,15 @@ export function persistCard(t: Card): Card {
   )?.delivery
   // Preserve on-disk attachment paths/metadata that the Card shape doesn't carry.
   const existingPaths = new Map(
-    (db.prepare("SELECT id, storage_path, bytes FROM attachments WHERE card_id = ?").all(t.id) as AttachmentRow[]).map(
+    (db.prepare("SELECT id, storage_path, bytes, created_at FROM attachments WHERE card_id = ?").all(t.id) as AttachmentRow[]).map(
       (a) => [a.id, a],
     ),
   )
+  const claimIds = opts.claimAttachmentIds ?? []
+  for (const id of claimIds) {
+    const row = db.prepare("SELECT id, storage_path, bytes, created_at FROM attachments WHERE id = ? AND card_id IS NULL").get(id) as AttachmentRow | null
+    if (row) existingPaths.set(row.id, row)
+  }
   const tx = db.transaction(() => {
     const cols = CARD_COLS.join(", ")
     const ph = CARD_COLS.map(() => "?").join(", ")
@@ -396,6 +403,7 @@ export function persistCard(t: Card): Card {
 
     // Attachments first (chat rows cascade them; reinsert after chat).
     db.prepare("DELETE FROM attachments WHERE card_id = ?").run(t.id)
+    for (const id of claimIds) db.prepare("DELETE FROM attachments WHERE id = ? AND card_id IS NULL").run(id)
     db.prepare("DELETE FROM chat_messages WHERE card_id = ?").run(t.id)
     const chat = db.prepare("INSERT INTO chat_messages (id, card_id, at, from_principal, body, suggestion, pending) VALUES (?, ?, ?, ?, ?, ?, ?)")
     for (const m of t.chat)
@@ -404,12 +412,14 @@ export function persistCard(t: Card): Card {
     const att = db.prepare(
       "INSERT INTO attachments (id, card_id, chat_message_id, name, size, mime, from_principal, storage_path, bytes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
-    const insertAtt = (a: Attachment, chatId: string | null) => {
+    const insertAtt = (a: Attachment, chatId: string | null, fallbackAt: string) => {
       const prev = existingPaths.get(a.id)
-      att.run(a.id, t.id, chatId, a.name, a.size, a.mime, a.from, prev?.storage_path ?? null, prev?.bytes ?? null, t.created_at)
+      // Rows are rewritten on every card write: keep the original upload date.
+      const createdAt = prev?.created_at ? String(prev.created_at) : (a.created_at ?? fallbackAt)
+      att.run(a.id, t.id, chatId, a.name, a.size, a.mime, a.from, prev?.storage_path ?? null, prev?.bytes ?? null, createdAt)
     }
-    for (const a of t.attachments) insertAtt(a, null)
-    for (const m of t.chat) for (const a of m.attachments ?? []) insertAtt(a, m.id)
+    for (const a of t.attachments) insertAtt(a, null, t.updated_at)
+    for (const m of t.chat) for (const a of m.attachments ?? []) insertAtt(a, m.id, m.at)
 
     syncCardSearchIndex(db, t)
   })
@@ -475,6 +485,14 @@ export function getResponse(id: string): StoredResponse | null {
 
 export interface DecisionPollRow extends StoredResponse {}
 
+/** Stored timestamps are UTC `toISOString()` text, so `since` must take the
+ * same form before SQLite compares them. A time without a zone means UTC. */
+function toUtcIso(value: string): string {
+  const v = value.trim()
+  const zoneless = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/i.test(v)
+  return new Date(zoneless ? `${v}Z` : v).toISOString()
+}
+
 export function pollResponses(sinceIso: string | undefined, sourceAgent: string | undefined): DecisionPollRow[] {
   const db = ensureMigrated()
   const where: string[] = []
@@ -485,7 +503,7 @@ export function pollResponses(sinceIso: string | undefined, sourceAgent: string 
   }
   if (sinceIso) {
     where.push("r.at > ?")
-    params.push(sinceIso)
+    params.push(toUtcIso(sinceIso))
   }
   const rows = db
     .prepare(

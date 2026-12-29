@@ -9,7 +9,6 @@ import {
   LockIcon,
   Maximize2Icon,
   MessageCircleIcon,
-  PaperclipIcon,
   RotateCwIcon,
   ShieldCheckIcon,
   SparklesIcon,
@@ -18,6 +17,7 @@ import {
   ZapIcon,
 } from "lucide-react"
 import { useAcknowledge, useCards, useRetryDelivery, useSubmitBlock, useUnsnooze } from "@/lib/queries"
+import { cardFileAttachments, cardFiles } from "@/lib/card-attachments"
 import type { Card } from "@/lib/types"
 import { agentName } from "@/lib/agents"
 import { dateTime, isStale, relative } from "@/lib/format"
@@ -26,7 +26,6 @@ import { prepareCardDetail } from "@/lib/card-summary"
 import { isCardBlocked, isTerminalStatus } from "@/lib/relations"
 import { cn } from "@/lib/utils"
 import { AccordionBlock, Blocks } from "@/components/blocks/blocks"
-import { AttachmentDetailRow } from "@/components/blocks/attachment-preview"
 import { Markdown, MarkdownLite } from "@/components/blocks/markdown-lite"
 import { ActivityTimeline } from "@/components/card/activity-timeline"
 import { ChangeNote } from "@/components/card/change-note"
@@ -52,6 +51,7 @@ import {
   SnoozeMenu,
   StatusCheckButton,
 } from "@/components/card/actions"
+import { CardAttachments } from "@/components/card/card-attachments"
 import { CardChat } from "@/components/card/card-chat"
 import { CardOfflineQueueNotice, CardQueuedBadge } from "@/components/offline-banner"
 import { useCardOfflineQueue } from "@/lib/offline"
@@ -75,7 +75,6 @@ function CardInspectorSections({
   onOpenCard?: (cardId: string) => void
 }) {
   const hasRelations = (card.relations?.length ?? 0) > 0
-  const hasAttachments = card.attachments.length > 0
   const hasLinks = card.links.length > 0 || card.relates_to.length > 0
 
   return (
@@ -179,24 +178,6 @@ function CardInspectorSections({
         <p className="text-xs text-muted-foreground">Observed {relative(card.provenance.infoAge)}</p>
       </section>
 
-      {/* Attachments */}
-      {hasAttachments && (
-        <>
-          <Separator />
-          <section className="space-y-2">
-            <h3 className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
-              <PaperclipIcon className="size-3.5" />
-              Attachments ({card.attachments.length})
-            </h3>
-            <div className="space-y-1.5">
-              {card.attachments.map((a) => (
-                <AttachmentDetailRow key={a.id} attachment={a} />
-              ))}
-            </div>
-          </section>
-        </>
-      )}
-
       {/* Sources & Relates-to */}
       {hasLinks && (
         <>
@@ -281,13 +262,13 @@ function CardInspectorSections({
   )
 }
 
-export type CardDetailTab = "overview" | "thread" | "details"
+export type CardDetailTab = "overview" | "thread" | "attachments" | "details"
 
 export function getCardDetailCounts(card: Card) {
   return {
     thread: card.chat.length,
+    attachments: cardFiles(card).length,
     details:
-      card.attachments.length +
       card.links.length +
       card.relates_to.length +
       (card.relations?.length ?? 0) +
@@ -428,6 +409,17 @@ function CardDetailWorkspace({
               )}
             </TabsTrigger>
             <TabsTrigger
+              value="attachments"
+              className="flex-none px-0 text-[13px] group-data-[orientation=horizontal]/tabs:after:bottom-0"
+            >
+              Attachments
+              {counts.attachments > 0 && (
+                <span className="rounded-full bg-muted px-1.5 py-px text-[11px] font-medium text-muted-foreground tabular">
+                  {counts.attachments}
+                </span>
+              )}
+            </TabsTrigger>
+            <TabsTrigger
               value="details"
               className="flex-none px-0 text-[13px] group-data-[orientation=horizontal]/tabs:after:bottom-0"
             >
@@ -493,6 +485,10 @@ function CardDetailWorkspace({
           <CardChat card={card} />
         </TabsContent>
 
+        <TabsContent value="attachments" className={cn("py-4 sm:py-5", isDrawer && "px-4 sm:px-6")}>
+          <CardAttachments card={card} />
+        </TabsContent>
+
         <TabsContent value="details" className={cn("py-4 sm:py-5", isDrawer && "px-4 sm:px-6")}>
           <CardInspectorSections card={card} allCards={allCards} onNavigate={onNavigate} onOpenCard={onOpenCard} />
         </TabsContent>
@@ -547,7 +543,7 @@ export function CardDetailContent({
   const blockContext = {
     cardId: card.id,
     sourceAgent: card.source_agent,
-    attachments: card.attachments,
+    attachments: cardFileAttachments(card),
     options: card.questions.flatMap((q) => q.options),
     disabled: card.status !== "open",
     frozen,

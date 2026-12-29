@@ -5,6 +5,7 @@ import { useMe, useSendChat } from "@/lib/queries"
 import { cancelOfflineAction, discardOfflineConflict, isCurrentlyOffline, useCardOfflineQueue } from "@/lib/offline"
 import { toast } from "@/lib/toast"
 import { agentName } from "@/lib/agents"
+import { useFileDrop } from "@/hooks/use-file-drop"
 import { clock, relative } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import {
@@ -155,9 +156,15 @@ export function CardChat({ card }: { card: Card }) {
   const displayName = (from: string) => (from === "owner" && me?.name ? me.name : agentName(from))
   const [body, setBody] = React.useState("")
   const [files, setFiles] = React.useState<File[]>([])
+  const [sending, setSending] = React.useState(false)
+  // Files already on the server, so retrying a failed send doesn't upload them twice.
+  const uploaded = React.useRef(new WeakMap<File, Attachment>())
   const fileInput = React.useRef<HTMLInputElement>(null)
   const endRef = React.useRef<HTMLDivElement>(null)
   const frozen = card.status !== "open" && card.status !== "snoozed" && card.status !== "responded"
+
+  const addFiles = (picked: File[]) => setFiles((fs) => [...fs, ...picked])
+  const { dragging, dropProps } = useFileDrop(addFiles, frozen || sending)
 
   // Scroll to the newest message only when one arrives, never on open:
   // the drawer/detail page should start at the headline.
@@ -170,20 +177,39 @@ export function CardChat({ card }: { card: Card }) {
   }, [card.chat.length])
 
   const send = async () => {
-    if (!body.trim() && !files.length) return
+    if (sending || (!body.trim() && !files.length)) return
     if (files.length && isCurrentlyOffline()) {
       toast.error("Attachments require a connection")
       return
     }
-    let attachments: Attachment[] | undefined
-    if (files.length) {
-      const { api } = await import("@/lib/api")
-      attachments = []
-      for (const f of files) attachments.push(await api.uploadAttachment(card.id, f))
+    if (!files.length) {
+      sendChat.mutate({ id: card.id, body: body.trim() })
+      setBody("")
+      return
     }
-    sendChat.mutate({ id: card.id, body: body.trim() || `Attached ${files[0].name}`, attachments })
-    setBody("")
-    setFiles([])
+    // Keep the draft until the reply is saved, so a failure loses nothing.
+    setSending(true)
+    try {
+      const { api } = await import("@/lib/api")
+      const attachments: Attachment[] = []
+      for (const f of files) {
+        try {
+          const att = uploaded.current.get(f) ?? (await api.uploadAttachment(card.id, f))
+          uploaded.current.set(f, att)
+          attachments.push(att)
+        } catch (err) {
+          toast.error(`${f.name}: ${err instanceof Error && err.message ? err.message : "Upload failed"}`)
+          return
+        }
+      }
+      await sendChat.mutateAsync({ id: card.id, body: body.trim() || `Attached ${files.map((f) => f.name).join(", ")}`, attachments })
+      setBody("")
+      setFiles([])
+    } catch {
+      // useSendChat already showed the error.
+    } finally {
+      setSending(false)
+    }
   }
 
   return (
@@ -280,17 +306,18 @@ export function CardChat({ card }: { card: Card }) {
           This card is closed and frozen. New information becomes a new, linked card.
         </p>
       ) : (
-        <div className="space-y-2">
+        <div className="space-y-2" {...dropProps}>
           {files.length > 0 && (
             <div className="flex flex-wrap gap-2">
               {files.map((f, i) => (
-                <AttachmentChip key={`${f.name}-${i}`} a={{ id: String(i), name: f.name, size: `${Math.max(1, Math.round(f.size / 1024))} KB`, mime: (f.type || "application/octet-stream") as Attachment["mime"], from: "owner" }} onRemove={() => setFiles((fs) => fs.filter((_, j) => j !== i))} />
+                <AttachmentChip key={`${f.name}-${i}`} a={{ id: String(i), name: f.name, size: `${Math.max(1, Math.round(f.size / 1024))} KB`, mime: (f.type || "application/octet-stream") as Attachment["mime"], from: "owner" }} onRemove={sending ? undefined : () => setFiles((fs) => fs.filter((_, j) => j !== i))} />
               ))}
             </div>
           )}
-          <InputGroup className="bg-background">
+          <InputGroup className={cn("bg-background", dragging && "border-primary bg-primary/5 ring-2 ring-primary/30")}>
             <InputGroupTextarea
               value={body}
+              readOnly={sending}
               onChange={(e) => setBody(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) {
@@ -299,7 +326,7 @@ export function CardChat({ card }: { card: Card }) {
                 }
                 e.stopPropagation()
               }}
-              placeholder={`Message ${agentName(card.source_agent)}…`}
+              placeholder={dragging ? "Drop to attach" : `Message ${agentName(card.source_agent)}…`}
               className="min-h-14"
             />
             <InputGroupAddon align="block-end">
@@ -307,13 +334,14 @@ export function CardChat({ card }: { card: Card }) {
                 size="icon-xs"
                 variant="ghost"
                 aria-label="Attach file"
+                disabled={sending}
                 onClick={() => fileInput.current?.click()}
               >
                 <PaperclipIcon />
               </InputGroupButton>
-              <input ref={fileInput} type="file" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) setFiles((fs) => [...fs, f]); e.target.value = "" }} />
-              <span className="text-[11px] text-muted-foreground">Enter to send · wakes {agentName(card.source_agent)}</span>
-              <InputGroupButton size="icon-xs" variant="default" className="ml-auto rounded-full" onClick={send} disabled={!body.trim() && !files.length} aria-label="Send">
+              <input ref={fileInput} type="file" multiple className="hidden" onChange={(e) => { addFiles(Array.from(e.target.files ?? [])); e.target.value = "" }} />
+              <span className="text-[11px] text-muted-foreground">{sending ? "Sending…" : `Enter to send · wakes ${agentName(card.source_agent)}`}</span>
+              <InputGroupButton size="icon-xs" variant="default" className="ml-auto rounded-full" onClick={send} disabled={sending || (!body.trim() && !files.length)} aria-label="Send">
                 <ArrowUpIcon />
               </InputGroupButton>
             </InputGroupAddon>

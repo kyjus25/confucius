@@ -4,6 +4,7 @@
 
 import * as React from "react"
 import { HelpCircleIcon, SparklesIcon } from "lucide-react"
+import { cardFileAttachments } from "@/lib/card-attachments"
 import type { Card } from "@/lib/types"
 import { useSubmitBlock } from "@/lib/queries"
 import { dateTime } from "@/lib/format"
@@ -27,7 +28,7 @@ export function CardRowExpanded({ card }: { card: Card }) {
   const blockContext = {
     cardId: card.id,
     sourceAgent: card.source_agent,
-    attachments: card.attachments,
+    attachments: cardFileAttachments(card),
     options: card.questions.flatMap((q) => q.options),
     disabled: card.status !== "open",
     frozen,

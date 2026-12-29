@@ -19,6 +19,7 @@ import {
   deleteCalendarEvent,
   findCardsByDedupe,
   getBlockSubmission,
+  getAttachment,
   getCalendarEvent,
   getResponse,
   getCard,
@@ -42,7 +43,7 @@ import {
   type StoredResponse,
   type CardFilters,
 } from "./store"
-import { scheduleWake } from "./wake"
+import { scheduleDecisionWake, scheduleWake } from "./wake"
 import { emitWebhookEvent } from "./webhooks"
 import {
   scheduleCardPush,
@@ -51,6 +52,7 @@ import {
   shouldNotifyCardUpdate,
   shouldNotifyChat,
   shouldNotifyFollowUp,
+  type PushSender,
 } from "./push"
 import {
   assertEventRange,
@@ -327,28 +329,34 @@ const log = (t: Card, who: HistoryEntry["who"], kind: HistoryEntry["kind"], note
 // --- Reads -------------------------------------------------------------------
 
 /** A snoozed card whose return time has passed goes back to open.
- * There is no background job: reads sweep first, so the first list or
- * detail fetch after the deadline returns the card (persisted, with a
- * system history entry, and the usual card.updated live event). */
+ * Both the background sweep (server/snooze-sweep.ts) and card reads call
+ * returnOverdueSnoozed, so a card returns on time with the app closed and
+ * is never served as snoozed past its deadline. */
 export function isSnoozeOverdue(t: Pick<Card, "status" | "snoozed_until">, now = Date.now()): boolean {
   if (t.status !== "snoozed" || !t.snoozed_until) return false
   const until = new Date(t.snoozed_until).getTime()
   return !Number.isNaN(until) && until <= now
 }
 
-export function returnOverdueSnoozed(now = Date.now()): Card[] {
+/** Return every overdue card to open (persisted, with a system history entry
+ * and the usual card.updated live event) and notify once per inbox card.
+ * Reading and persisting is synchronous, so whichever caller gets here first
+ * is the only one that sees the card as snoozed, and the only one to notify. */
+export function returnOverdueSnoozed(now = Date.now(), opts?: { sender?: PushSender }): Card[] {
   return listCards({ status: "snoozed" })
     .filter((t) => isSnoozeOverdue(t, now))
-    .map((t) =>
-      persistCard(
+    .map((t) => {
+      const saved = persistCard(
         log(
           { ...t, status: "open" as const, snoozed_until: undefined, updated_at: nowIso() },
           "system",
           "snoozed",
           "Snooze ended, returned to inbox",
         ),
-      ),
-    )
+      )
+      if (shouldNotifyCardUpdate(t, saved)) scheduleCardPush(saved, { sender: opts?.sender })
+      return saved
+    })
 }
 
 export const EXPIRED_HISTORY_NOTE = "Expired, awaiting owner"
@@ -670,7 +678,7 @@ export function respond(p: Principal, id: string, answersRaw: unknown, baseUpdat
     responses: [...t.responses, submission],
   }
   const saved = persistCard(log(next, "owner", "responded", `Round ${round}: ${answerSummary(answers)}`))
-  scheduleWake(saved, "decide")
+  scheduleDecisionWake(saved)
   void emitWebhookEvent(saved, "confucius.decide")
   return hydrateCardFor(p, saved)
 }
@@ -702,7 +710,7 @@ export function dismiss(p: Principal, id: string, reason: string, baseUpdatedAt?
     responses: [...t.responses, dismissal],
   }
   const saved = persistCard(log(next, "owner", "dismissed", reason.trim()))
-  scheduleWake(saved, "dismissed")
+  scheduleDecisionWake(saved)
   void emitWebhookEvent(saved, "confucius.dismissed")
   return hydrateCardFor(p, saved)
 }
@@ -826,12 +834,43 @@ export function addQuestions(p: Principal, id: string, questionsRaw: unknown, no
 
 // --- Chat ------------------------------------------------------------------------
 
+/** Resolve chat attachments that name an already uploaded file. The upload
+ * created the attachment row, so the message takes that row over (it moves from
+ * the card, or from standalone, to the message) instead of inserting the same
+ * id a second time. Ids with no stored file pass through as plain metadata. */
+function claimChatAttachments(p: Principal, t: Card, requested: Attachment[], isSuggestion: boolean) {
+  const attachments: Attachment[] = []
+  const standaloneIds: string[] = []
+  const seen = new Set<string>()
+  for (const a of requested) {
+    if (seen.has(a.id)) continue
+    seen.add(a.id)
+    const stored = getAttachment(a.id)
+    if (!stored) {
+      attachments.push(a)
+      continue
+    }
+    if (stored.card_id && stored.card_id !== t.id) throw badRequest("Attachment belongs to another card")
+    if (t.chat.some((m) => m.attachments?.some((x) => x.id === a.id)))
+      throw conflict("Attachment is already on another message in this thread")
+    if (p.role === "agent" && stored.from !== p.agentId && (isSuggestion || !stored.card_id))
+      throw forbidden("Agents can only send attachments they uploaded")
+    if (!stored.card_id) standaloneIds.push(a.id)
+    // Stored metadata wins over whatever the client echoed back.
+    attachments.push({ id: stored.id, name: stored.name, size: stored.size, mime: stored.mime, from: stored.from })
+  }
+  return { attachments, standaloneIds, cardAttachments: t.attachments.filter((a) => !seen.has(a.id)) }
+}
+
 export function postChat(p: Principal, id: string, body: string, attachmentsRaw?: unknown): Card {
   const t = load(id)
   assertNotFrozen(t)
   if (!body?.trim() && !attachmentsRaw) throw badRequest("Chat message requires a body or attachments")
-  const attachments = attachmentsRaw ? validateAttachments(attachmentsRaw, p.agentId) : undefined
   const isSuggestion = p.role === "agent" && t.source_agent !== p.agentId
+  const claimed = attachmentsRaw
+    ? claimChatAttachments(p, t, validateAttachments(attachmentsRaw, p.agentId), isSuggestion)
+    : undefined
+  const attachments = claimed?.attachments
   const msg: ChatMessage = isSuggestion
     ? {
         id: uid(),
@@ -842,11 +881,11 @@ export function postChat(p: Principal, id: string, body: string, attachmentsRaw?
         suggestion: { by: p.agentId as NonNullable<ChatMessage["suggestion"]>["by"], summary: body ?? "" },
       }
     : { id: uid(), at: nowIso(), from: p.agentId as ChatMessage["from"], body: body ?? "", attachments }
-  const next: Card = { ...t, chat: [...t.chat, msg] }
+  const next: Card = { ...t, attachments: claimed?.cardAttachments ?? t.attachments, chat: [...t.chat, msg] }
   // Suggestions don't bump the card or its updated_at; owner/owning-agent
   // messages are ordinary chat. (No simulated agent replies: the owning
   // agent answers by POSTing chat with its own key.)
-  const saved = persistCard(next)
+  const saved = persistCard(next, { claimAttachmentIds: claimed?.standaloneIds })
   if (p.role === "owner") {
     scheduleWake(saved, "chat")
     void emitWebhookEvent(saved, "confucius.chat")
@@ -869,7 +908,7 @@ export function retryDelivery(p: Principal, id: string): Card {
     responses: t.responses.map((r) => (r.id === latest.id ? { ...r, delivery: "recorded" as const, attempts: r.attempts + 1, lastAttemptAt: at } : r)),
   }
   const saved = persistCard(next)
-  scheduleWake(saved, "decide")
+  scheduleDecisionWake(saved)
   return hydrateCardFor(p, saved)
 }
 

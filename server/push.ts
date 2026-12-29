@@ -787,11 +787,11 @@ export async function sendTestPush(): Promise<PushSendResult> {
 }
 
 /** Fire-and-forget card notification: never blocks or throws into mutations. */
-export function scheduleCardPush(card: Card, opts?: { kind?: "card" | "follow-up" }): void {
+export function scheduleCardPush(card: Card, opts?: { kind?: "card" | "follow-up"; sender?: PushSender }): void {
   try {
     if (countPushSubscriptions() === 0) return
     const payload = buildCardPushPayload(card, openInboxBadgeCount(), opts)
-    void sendPushToAll(payload, { urgency: pushUrgencyFor(card.urgency) }).catch((err) => {
+    void sendPushToAll(payload, { urgency: pushUrgencyFor(card.urgency), sender: opts?.sender }).catch((err) => {
       console.error("[confucius] push dispatch error:", err instanceof Error ? err.message : String(err))
     })
   } catch (err) {

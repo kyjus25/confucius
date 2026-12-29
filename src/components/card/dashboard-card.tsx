@@ -1,6 +1,7 @@
 import * as React from "react"
 import { Link } from "@tanstack/react-router"
 import { ChevronRightIcon, ClockIcon, HourglassIcon, MoreHorizontalIcon, ZapIcon } from "lucide-react"
+import { cardFileAttachments } from "@/lib/card-attachments"
 import type { Card, ContentBlock, Tone } from "@/lib/types"
 import { clock, parseDeadline, relative, isStale } from "@/lib/format"
 import { partitionDashboardFace } from "@/lib/card-summary"
@@ -374,7 +375,7 @@ export function DashboardCard({
   const blockContext: BlockContext = {
     cardId: card.id,
     sourceAgent: card.source_agent,
-    attachments: card.attachments,
+    attachments: cardFileAttachments(card),
     options: card.questions.flatMap((q) => q.options),
     disabled: card.status !== "open",
     frozen,

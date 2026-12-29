@@ -12,7 +12,7 @@ import {
 import { createQueryClient } from "@/lib/queries"
 import type { Card } from "@/lib/types"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { CardDetailContent, getCardDetailCounts } from "./card-detail"
+import { CardDetailContent, getCardDetailCounts, type CardDetailTab } from "./card-detail"
 
 function makeCard(overrides: Partial<Card> = {}): Card {
   return {
@@ -69,7 +69,7 @@ function makeCard(overrides: Partial<Card> = {}): Card {
   }
 }
 
-async function renderCardDetail(card: Card, variant: "page" | "drawer", initialTab: "overview" | "thread" | "details" = "overview") {
+async function renderCardDetail(card: Card, variant: "page" | "drawer", initialTab: CardDetailTab = "overview") {
   const qc = createQueryClient()
   const rootRoute = createRootRoute({
     component: () => (
@@ -104,11 +104,12 @@ async function renderCardDetail(card: Card, variant: "page" | "drawer", initialT
 }
 
 describe("getCardDetailCounts", () => {
-  test("counts thread messages and details across attachments, links, relates_to, and events", () => {
+  test("counts thread messages and attachments separately from details across links, relates_to, and events", () => {
     const card = makeCard()
     expect(getCardDetailCounts(card)).toEqual({
       thread: 2,
-      details: 4,
+      attachments: 1,
+      details: 3,
     })
   })
 
@@ -123,6 +124,7 @@ describe("getCardDetailCounts", () => {
     })
     expect(getCardDetailCounts(card)).toEqual({
       thread: 0,
+      attachments: 0,
       details: 0,
     })
   })
@@ -136,8 +138,42 @@ describe("getCardDetailCounts", () => {
     })
     expect(getCardDetailCounts(card)).toEqual({
       thread: 2,
-      details: 6,
+      attachments: 1,
+      details: 5,
     })
+  })
+})
+
+describe("Attachments tab", () => {
+  test("shows with an empty state and drop area when the card has no files", async () => {
+    const html = await renderCardDetail(makeCard({ attachments: [] }), "drawer", "attachments")
+    expect(html).toContain("No attachments yet")
+    expect(html).toContain("Drop files here")
+  })
+
+  test("lists card files and thread files together", async () => {
+    const card = makeCard({
+      chat: [
+        {
+          id: "m-1",
+          from: "owner",
+          at: "2026-12-26T10:05:00.000Z",
+          body: "Here it is",
+          attachments: [{ id: "att-2", name: "form.csv", mime: "text/csv", size: "2 KB", from: "owner" }],
+        },
+      ],
+    })
+    expect(getCardDetailCounts(card).attachments).toBe(2)
+    const html = await renderCardDetail(card, "page", "attachments")
+    expect(html).toContain("intake.pdf")
+    expect(html).toContain("form.csv")
+    expect(html).toContain("in thread")
+  })
+
+  test("closed cards keep the tab but take no new files", async () => {
+    const html = await renderCardDetail(makeCard({ attachments: [], status: "done" }), "page", "attachments")
+    expect(html).toContain("No attachments yet")
+    expect(html).not.toContain("Drop files here")
   })
 })
 
@@ -155,7 +191,8 @@ describe("CardDetailContent shared tabbed workspace", () => {
       expect(html).toContain("Thread")
       expect(html).toContain("Details")
       expect(html).toContain(">2<")
-      expect(html).toContain(">4<")
+      expect(html).toContain("Attachments")
+      expect(html).toContain(">3<")
       expect(html).toContain(card.title)
       expect(html).toContain("2 messages")
       expect(html).toContain("Urgent")

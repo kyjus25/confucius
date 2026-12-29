@@ -317,7 +317,7 @@ export function AttachmentPreview({
  * shows a lazy image thumbnail (tap to enlarge) for images, icon badge for
  * other types, plus real Open (new tab) and Download actions.
  */
-export function AttachmentDetailRow({ attachment }: { attachment: Attachment }) {
+export function AttachmentDetailRow({ attachment, note }: { attachment: Attachment; note?: string }) {
   const safeName = attachment.name || "Untitled attachment"
   const previewUrl = attachmentPreviewUrl(attachment.id)
   const downloadUrl = attachmentDownloadUrl(attachment.id)
@@ -367,7 +367,7 @@ export function AttachmentDetailRow({ attachment }: { attachment: Attachment }) 
       <div className="min-w-0 flex-1 basis-32">
         <p className="truncate text-xs font-medium text-foreground">{safeName}</p>
         <p className="truncate text-[11px] text-muted-foreground tabular">
-          {[attachment.size || undefined, attachment.from ? agentName(attachment.from) : undefined]
+          {[attachment.size || undefined, attachment.from ? agentName(attachment.from) : undefined, note]
             .filter(Boolean)
             .join(" · ")}
         </p>

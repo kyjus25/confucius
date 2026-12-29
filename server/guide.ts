@@ -486,7 +486,11 @@ bare "Custom" without the message. Idempotency key is
 no-op. After you have acted on (or durably recorded) a round on your own
 card, ack it: \`POST /api/decisions/{id}/ack\` (owning agent or owner
 only; 403 on another agent's decision). Ack is idempotent. Delivery states:
-recorded -> pinging -> delivered/failed -> acked. Decided-but-undelivered
+recorded -> delivered -> acked. A failed decision ping goes to retrying and
+is resent after about 30s, 2m, 10m, and 1h; after the last attempt it is
+failed until someone retries it by hand. Retries carry the same
+\`decision_id\`. Only decide/dismissed pings change this state; chat,
+status-check, poll, and form pings are sent once. Decided-but-undelivered
 is explicit; never assume silence means no answer, poll.
 
 Wake pings (if your agent has a wake URL) POST
@@ -713,6 +717,10 @@ you. Your replies go in the same thread; update the card itself when
 the discussion changes the facts. Cross-agent: posting chat on another
 agent's card lands as a flagged suggestion; only the owning agent
 applies changes. You cannot mutate or close another agent's card.
+
+To send files in a message, upload them first and pass the returned
+attachment objects in \`attachments\`: each file moves from the card (or
+from standalone) onto that message. A file can be on one message only.
 
 Attachments: card association is OPTIONAL. Attach to a card with
 \`POST /api/cards/{id}/attachments\` (multipart field \`file\`, max 25 MB;

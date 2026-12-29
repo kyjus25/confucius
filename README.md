@@ -54,7 +54,7 @@ Demo data, neutral names. Desktop views from a single self-hosted instance.
 - **Views for the day.** Composable Dashboard widgets (full-width graphs, 2/3 + 1/3 pairs, rows of three 1/3 stat cards, dated agendas, and optional broad section tabs like Health or Money tailored to your life), a strictly today-focused "Your day" summary, inbox list, kanban board (Needs review / Responded / Snoozed / Done), calendar, history, attachments, and an agent directory with scopes, stats, and key revocation.
 - **Search.** Full-text search with filters, plus a Cmd/Ctrl-K command palette.
 - **Relations and expiry.** Cards can block or relate to each other (`blocked_by` / `blocks` / `related`, with Blocked chips and dependency chains). `expires_at` marks and groups lapsed cards; nothing ever auto-clears.
-- **Delivery you can trust.** Wake pings to each agent's receiver, durable decision polling with ack, idempotency keys on card and chat writes, and signed outbound webhooks (HMAC-SHA256, retries, delivery log) for everything else.
+- **Delivery you can trust.** Wake pings to each agent's receiver (failed decision pings retry automatically), durable decision polling with ack, idempotency keys on card and chat writes, and signed outbound webhooks (HMAC-SHA256, retries, delivery log) for everything else.
 - **Phone-ready.** Installable PWA, opt-in Web Push per device, and an offline mode that caches cards and queues decisions, dismissals, snoozes, and chat for replay on reconnect.
 - **Yours to keep.** Light/dark/auto themes with an accent palette, JSON and SQLite backup export, and a two-step restore with dry-run, confirm token, and automatic rollback snapshot.
 
@@ -222,7 +222,7 @@ Owner-only, in **Settings, Backup** and via the API:
 
 ## Stack and storage
 
-TanStack Start + shadcn, Bun, SQLite via `bun:sqlite` in `$DATA_DIR/confucius.db` (`/data` in Docker, `./data` locally; `CONFUCIUS_DB_PATH` overrides). Attachments and avatars live in the same data volume. Headless installs can skip the wizard with `CONFUCIUS_OWNER_KEY` (and `CONFUCIUS_AGENT_KEYS` as `agent-id:key` pairs); `CONFUCIUS_SEED_DEMO=1` seeds neutral demo data and the `cfx_demo` key, which is how the screenshots above were taken. For private homelab, Docker, or tailnet setups without internal TLS, set `CONFUCIUS_ALLOW_LAN_HTTP_WAKE=1` (off by default) to allow `http://` wake and webhook URLs on private/LAN hosts (RFC1918, link-local, tailnet CGNAT `100.64.0.0/10`, IPv6 ULA/link-local, loopback, `.local`, and single-label/internal hostnames); public `http://` URLs and embedded credentials stay rejected.
+TanStack Start + shadcn, Bun, SQLite via `bun:sqlite` in `$DATA_DIR/confucius.db` (`/data` in Docker, `./data` locally; `CONFUCIUS_DB_PATH` overrides). Attachments and avatars live in the same data volume. Headless installs can skip the wizard with `CONFUCIUS_OWNER_KEY` (and `CONFUCIUS_AGENT_KEYS` as comma-separated `agent-id=key` pairs); `CONFUCIUS_SEED_DEMO=1` seeds neutral demo data and the `cfx_demo` key, which is how the screenshots above were taken. For private homelab, Docker, or tailnet setups without internal TLS, set `CONFUCIUS_ALLOW_LAN_HTTP_WAKE=1` (off by default) to allow `http://` wake and webhook URLs on private/LAN hosts (RFC1918, link-local, tailnet CGNAT `100.64.0.0/10`, IPv6 ULA/link-local, loopback, `.local`, and single-label/internal hostnames); public `http://` URLs and embedded credentials stay rejected.
 
 ## Developing
 

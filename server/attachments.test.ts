@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, test } from "bun:test"
+import { afterAll, beforeEach, describe, expect, setSystemTime, test } from "bun:test"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -302,6 +302,38 @@ describe("GET /api/attachments/{id}/preview and download routes", () => {
     expect(chunk.byteLength).toBeGreaterThan(ATTACHMENT_TEXT_PREVIEW_MAX_BYTES - 4)
     // Strict UTF-8 decode must succeed without replacement errors.
     expect(() => new TextDecoder("utf-8", { fatal: true }).decode(chunk)).not.toThrow()
+  })
+
+  test("keeps the upload date on card attachments, not the card's creation date", () => {
+    const { ownerPrincipal, sagePrincipal } = setupPrincipals()
+    const at = (iso: string) => setSystemTime(new Date(iso))
+    const dateOf = (id: string) => service.listAttachmentsFor(ownerPrincipal).find((a) => a.id === id)?.created_at
+    try {
+      at("2026-01-01T09:00:00.000Z")
+      const card = service.pushCard(
+        sagePrincipal,
+        validatePush({ dedupe_key: "northwind-att-date", title: "Northwind dates", summary: "Check upload dates." }),
+      )
+
+      at("2026-01-05T09:00:00.000Z")
+      const first = service.uploadAttachment(sagePrincipal, card.id, { name: "a.png", mime: "image/png", data: PNG_BYTES })
+      expect(dateOf(first.id)).toBe("2026-01-05T09:00:00.000Z")
+      expect(dateOf(first.id)).toBe(first.created_at)
+
+      // Later card writes rewrite the attachment rows; the date must survive them.
+      at("2026-01-09T09:00:00.000Z")
+      const second = service.uploadAttachment(sagePrincipal, card.id, { name: "b.png", mime: "image/png", data: PNG_BYTES })
+      service.postChat(ownerPrincipal, card.id, "Thanks", [{ name: "note.txt", mime: "text/plain" }])
+      at("2026-01-12T09:00:00.000Z")
+      const saved = service.postChat(sagePrincipal, card.id, "Welcome")
+
+      expect(dateOf(first.id)).toBe("2026-01-05T09:00:00.000Z")
+      expect(dateOf(second.id)).toBe("2026-01-09T09:00:00.000Z")
+      // A file named only in a chat message takes the message's date.
+      expect(saved.chat[0]!.attachments![0]!.created_at).toBe("2026-01-09T09:00:00.000Z")
+    } finally {
+      setSystemTime()
+    }
   })
 
   test("enforces 25 MB max upload limit in uploadAttachment with 413", () => {
